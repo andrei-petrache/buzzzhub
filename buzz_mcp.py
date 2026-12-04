@@ -29,9 +29,9 @@ TOOLS = [
                     "request with the context it needs, no thanks or acknowledgements. Its answer is not returned here; "
                     "ask it to write back with this same tool if you need one.",
      "inputSchema": {"type": "object", "required": ["to", "text"], "properties": {
-         "to": {"type": "string", "description": "The agent's name (as list_agents shows it) or its session id."},
+         "to": {"type": "string", "description": "The agent's name as list_agents shows it, its session id, a unique prefix of either, or a name it used as from_name."},
          "text": {"type": "string", "description": "The message."},
-         "from_name": {"type": "string", "description": "Your own name, so the other agent knows who wrote."}}}},
+         "from_name": {"type": "string", "description": "Your own name EXACTLY as list_agents shows it (or your session id), so the other agent can reply to you."}}}},
 ]
 
 

@@ -1678,6 +1678,63 @@ def _bridge_agents():
     return list(_latest.values())
 
 
+ALIASES = HERE / "cache" / "aliases.json"            # label an agent used as from_name -> session id (learned)
+
+
+def _aliases():
+    try:
+        return json.loads(ALIASES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def find_agents(agents, name):
+    """Agents a name stands for: session id, id prefix (6+ chars), exact title, learned alias, unique title prefix/part."""
+    n = norm(name).strip()
+    if not n:
+        return []
+    for test in (lambda a: a["id"].lower() == n,
+                 lambda a: len(n) >= 6 and a["id"].lower().startswith(n),
+                 lambda a: norm(a["title"]).strip() == n):
+        hits = [a for a in agents if test(a)]
+        if hits:
+            return hits
+    al = _aliases().get(n)
+    hits = [a for a in agents if a["id"] == al] if al else []
+    if hits:
+        return hits
+    if len(n) >= 4:
+        for test in (lambda a: norm(a["title"]).startswith(n), lambda a: n in norm(a["title"])):
+            hits = [a for a in agents if test(a)]
+            if len(hits) == 1:
+                return hits
+    return []
+
+
+def _learn_alias(label, sid):
+    n = norm(label).strip()
+    if not n or norm(label) == "another agent":
+        return
+    al = _aliases()
+    if al.get(n) != sid:
+        al[n] = sid
+        try:
+            ALIASES.write_text(json.dumps(al, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def _reply_exempt(sender, target):
+    """A reply is not rate limited when the target wrote to the sender through the bridge in the last 10 minutes
+    (capped at 4x the limit, so a runaway ping-pong still stops)."""
+    if not sender:
+        return False
+    msgs = [m for m in hub_messages() if m.get("via_bridge") and time.time() - m.get("t", 0) < 600]
+    got = [m for m in msgs if m.get("id") == sender["id"] and m.get("sender_id") == target["id"]]
+    sent = [m for m in msgs if m.get("id") == target["id"] and m.get("sender_id") == sender["id"]]
+    return bool(got) and len(sent) < BRIDGE_LIMIT * 4
+
+
 def bridge(d):
     agents = _bridge_agents()
     if d.get("op") == "list":
@@ -1690,21 +1747,35 @@ def bridge(d):
     text = str(d.get("text") or "").strip()[:8000]
     if not to or not text:
         return {"ok": False, "error": "Give both `to` and `text`."}
-    hits = [a for a in agents if a["id"] == to] or [a for a in agents if norm(a["title"]) == norm(to)]
+    hits = find_agents(agents, to)
     if not hits:
-        return {"ok": False, "error": f"No agent called “{to}”. Use list_agents for the names."}
+        return {"ok": False, "error": f"No agent called “{to}”. Use list_agents for the names (a session id also works)."}
     a = sorted(hits, key=lambda x: (x["status"] == "sleeping", x["age"]))[0]
+    label = short(d.get("from"), 60)
+    sh = sorted(find_agents(agents, label), key=lambda x: (x["status"] == "sleeping", x["age"])) if label else []
+    sender = sh[0] if sh else None
     recent = [m for m in hub_messages() if m.get("id") == a["id"] and m.get("via_bridge") and time.time() - m.get("t", 0) < 600]
-    if len(recent) >= BRIDGE_LIMIT:
-        return {"ok": False, "error": f"{a['title']} already got {len(recent)} bridge messages in 10 minutes; wait."}
-    who = short(d.get("from"), 60) or "another agent"
-    body = (f"[message from {who}, via the BuzzzHub bridge. If you need to answer, use the send_to_agent tool "
-            f"of the buzzzhub MCP server, to “{who}”.]\n{text}")
+    if len(recent) >= BRIDGE_LIMIT and not _reply_exempt(sender, a):
+        return {"ok": False, "error": f"{a['title']} already got {len(recent)} bridge messages in 10 minutes; wait "
+                                      f"(replies to an agent that wrote to you in the last 10 minutes are not limited)."}
+    if sender:
+        who = sender["title"]
+        _learn_alias(label, sender["id"])
+        ident = f"“{sender['title']}” (session {sender['id']})"
+    else:
+        who = label or "another agent"
+        ident = f"“{who}” (not a known agent name: call list_agents and pick the right one; if unsure, use the session id)"
+    body = (f"[message from {ident}, via the BuzzzHub bridge. To answer, use the send_to_agent tool of the buzzzhub "
+            f"MCP server with to=\"{sender['title'] if sender else who}\"" + (f" (or the session id {sender['id']})" if sender else "")
+            + f".]\n{text}")
     ok, code, params = send(a["id"], body)
     if ok:
-        _mark_last_message(a["id"], via_bridge=True, sender=who)
+        _mark_last_message(a["id"], via_bridge=True, sender=who, sender_id=sender["id"] if sender else None)
         return {"ok": True, "info": f"Delivered to {a['title']} ({a.get('engine', 'claude')}): {code}."}
-    return {"ok": False, "error": f"Not delivered to {a['title']}: {code} {params or ''}".strip()}
+    extra = f" The text is saved in {params['file']}; the user can paste it into the thread." if params.get("file") else ""
+    why = {"codex_locked": "the Codex app holds this thread, so Codex cannot take a message now",
+           "codex_busy": "it is working right now", "codex_running": "a BuzzzHub message is still running"}.get(code, code)
+    return {"ok": False, "error": f"NOT delivered to {a['title']}: {why} {params.get('err') or ''}.{extra}".replace(" .", ".")}
 
 
 # ---------------------------------------------------------------- HTTP

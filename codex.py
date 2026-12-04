@@ -36,6 +36,8 @@ def exe():
     if time.time() - _exe["t"] < 600:
         return _exe["v"]
     v = shutil.which("codex")
+    if v and os.name == "nt" and v.lower().endswith((".cmd", ".bat")):
+        v = None            # a wrapper script can point at an app version that was updated away: use the real exe
     if not v and os.name == "nt":
         try:
             r = subprocess.run(["powershell", "-NoProfile", "-Command",
@@ -48,6 +50,7 @@ def exe():
                     break
         except (OSError, subprocess.SubprocessError):
             pass
+        v = v or shutil.which("codex")
     _exe.update(t=time.time(), v=v)
     return v
 
@@ -367,6 +370,10 @@ def flags(choice):
     return out
 
 
+# `codex exec` has no one to approve MCP calls ("approval policy is never"): let its own bridge calls through
+BRIDGE_OK = ["-c", 'mcp_servers.buzzzhub.default_tools_approval_mode="approve"']
+
+
 def running(sid):
     pr = BG.get(sid)
     return bool(pr) and pr.poll() is None
@@ -378,7 +385,9 @@ def _spawn(args, cwd, tag):
     if not cwd or not Path(cwd).is_dir():
         cwd = str(Path.home())
     log = RELAY / f"codex-{tag}.log"
-    fh = open(log, "wb")
+    fh = open(log, "ab")                     # append: earlier runs stay readable
+    fh.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} codex {' '.join(args[:3])}\n".encode())
+    fh.flush()
     pr = subprocess.Popen([exe()] + args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
                           creationflags=NO_WIN)
     return pr, log
@@ -398,13 +407,78 @@ def thread_id_from(log, wait=40):
     return None
 
 
+PENDING = RELAY / "pending"
+
+
+def save_unsent(sid, text):
+    """Keeps a message that could not be delivered, so the user can paste it into the thread. Returns the file path."""
+    PENDING.mkdir(parents=True, exist_ok=True)
+    f = PENDING / f"{sid[:8]}-{time.strftime('%Y%m%d-%H%M%S')}.txt"
+    f.write_text(text, encoding="utf-8")
+    return str(f)
+
+
+def writer_locked(sid):
+    """True when the Codex app (or a window) holds the thread: `codex exec resume` then fails with
+    "already has an active writer". The writer keeps a byte-range lock on the lock file; try to take it ourselves."""
+    f = Path.home() / ".codex" / "thread-writer-locks" / f"{sid}.lock"
+    if os.name != "nt" or not f.exists():
+        return False
+    try:
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        class OV(ctypes.Structure):
+            _fields_ = [("a", ctypes.c_void_p), ("b", ctypes.c_void_p), ("lo", wintypes.DWORD),
+                        ("hi", wintypes.DWORD), ("h", wintypes.HANDLE)]
+        fd = os.open(str(f), os.O_RDWR)
+    except (OSError, ImportError):
+        return False
+    try:
+        h, ov = msvcrt.get_osfhandle(fd), OV()
+        k = ctypes.windll.kernel32
+        k.LockFileEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                                 ctypes.POINTER(OV)]
+        if k.LockFileEx(h, 3, 0, 0xFFFFFFFF, 0xFFFFFFFF, ctypes.byref(ov)):      # exclusive + fail immediately
+            k.UnlockFileEx(h, 0, 0xFFFFFFFF, 0xFFFFFFFF, ctypes.byref(ov))
+            return False
+        return True
+    except Exception:
+        return False
+    finally:
+        os.close(fd)
+
+
 def resume_bg(sid, text, cwd, choice=None):
-    """A message to a closed thread: `codex exec resume <id> <text>` in the background (same thread)."""
+    """A message to a closed thread: `codex exec resume <id> <text>` in the background (same thread).
+    Fails honestly (and keeps the text in relay/pending/) if the thread is held by the Codex app or the run dies at once."""
     if running(sid):
         return False, "codex_running", {}
-    pr, _ = _spawn(["exec", "resume", sid, "--skip-git-repo-check", "--json"] + flags(choice) + [text],
-                   cwd, sid[:8])
+    if writer_locked(sid):
+        return False, "codex_locked", {"file": save_unsent(sid, text)}
+    try:
+        mark = (RELAY / f"codex-{sid[:8]}.log").stat().st_size       # this run's output starts here
+    except OSError:
+        mark = 0
+    pr, log = _spawn(["exec", "resume", sid, "--skip-git-repo-check", "--json"] + BRIDGE_OK + flags(choice) + [text],
+                     cwd, sid[:8])
     BG[sid] = pr
+    end = time.time() + 8                      # a start that is going to fail fails within seconds
+    while time.time() < end and pr.poll() is None:
+        time.sleep(0.4)
+        try:
+            if '"turn.started"' in log.read_bytes()[mark:].decode("utf-8", "replace"):
+                return True, "codex_started_msg", {}
+        except OSError:
+            pass
+    if pr.poll() not in (None, 0):
+        try:
+            err = short(log.read_bytes()[mark:].decode("utf-8", "replace").strip().splitlines()[-1], 200)
+        except (OSError, IndexError):
+            err = f"exit {pr.poll()}"
+        BG.pop(sid, None)
+        return False, "codex_failed", {"err": err, "file": save_unsent(sid, text)}
     return True, "codex_started_msg", {}
 
 
@@ -412,7 +486,7 @@ def new_bg(text, cwd, choice=None):
     """A new thread working in the background; it may edit files inside its folder only."""
     tag = "new-" + str(int(time.time()))
     pr, log = _spawn(["exec", "-C", cwd, "--skip-git-repo-check", "-s", "workspace-write", "--json"]
-                     + flags(choice) + [text], cwd, tag)
+                     + BRIDGE_OK + flags(choice) + [text], cwd, tag)
     tid = thread_id_from(log)
     if tid:
         BG[tid] = pr
