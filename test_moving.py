@@ -158,6 +158,43 @@ class MovingTests(unittest.TestCase):
         self.assertEqual(self.new.call_args[0][2], str(self.other))
         self.sleep.assert_called_once()
 
+    def test_move_with_summary_keeps_one_agent(self):
+        self.assertEqual(self._move("summary"), (True, "mv_handed"))
+        self.assertEqual(self.new.call_args[0][0]["name"], "T")           # the new agent keeps the name
+        h = server.load_config()["handed"][self.sid]
+        self.assertEqual(h["to"], "B")
+
+    def _agent(self, sid, mtime, title="T"):
+        return dict(id=sid, title=title, project="@other", engine="claude", mtime=mtime)
+
+    def test_moved_agent_is_hidden_until_used_or_shown(self):
+        now, new = __import__("time").time(), "99999999-2222-3333-4444-555555555555"
+        cfg = {"handed": {self.sid: {"to": "B", "t": now - 600}}}
+        server.save_config(cfg)
+        shown, moved = server._hide_moved([self._agent(self.sid, now - 650), self._agent(new, now)], server.load_config())
+        self.assertEqual([a["id"] for a in shown], [new])
+        self.assertEqual([(m["id"], m["to"]) for m in moved], [(self.sid, "B")])
+        # written to after the move: it was used again, so it shows, and keeps its mark
+        shown, moved = server._hide_moved([self._agent(self.sid, now - 60)], server.load_config())
+        self.assertEqual(([a["id"] for a in shown], moved), ([self.sid], []))
+        self.assertTrue(server.load_config()["handed"][self.sid]["shown"])
+        # the user shows it
+        server.save_config(cfg)
+        self.assertEqual(server.show_moved(self.sid)[:2], (True, "moved_shown"))
+        self.assertEqual(server._hide_moved([self._agent(self.sid, now - 650)], server.load_config())[1], [])
+        self.assertEqual(server.show_moved(new)[:2], (False, "not_found"))
+
+    def test_old_marks_are_dropped(self):
+        server.save_config({"handed": {self.sid: {"to": "B", "t": 1}}})
+        self.assertEqual(server._hide_moved([], server.load_config()), ([], []))
+        self.assertEqual(server.load_config()["handed"], {})
+
+    def test_the_new_agent_is_the_one_found_by_name(self):
+        old = dict(self._agent(self.sid, 1), handed={"to": "B", "t": 1, "shown": True})
+        new = self._agent("99999999-2222-3333-4444-555555555555", 2)
+        self.assertEqual(server.find_agents([old, new], "T"), [new])
+        self.assertEqual(server.find_agents([old], "T"), [old])
+
     def test_no_second_agent_while_the_first_still_runs(self):
         with patch.object(server, "_stop_for_move", return_value=(False, "still_running", {})):
             self.assertEqual(self._move("summary", running=True), (False, "still_running"))

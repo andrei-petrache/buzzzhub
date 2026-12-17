@@ -479,6 +479,8 @@ en: {
   trash_h:'🗑️ Trash ({n})', trash_title:'Deleted agents', trash_restore:'↩️ Restore', trash_purge:'Delete forever',
   trash_purge_confirm:'Delete “{t}” forever? The conversation can no longer be recovered afterwards.', trash_empty:'The trash is empty.',
   trash_from:'from {p} · deleted {a}',
+  moved_h:'Moved to another account ({n})', moved_sub:'Hidden from the list: the agent goes on, with the same name, on the new account.',
+  moved_from:'from {p} · moved to {to} {a}', moved_show:'👁️ Show in the list',
   ago_s:'{n}s ago', ago_m:'{n} min ago', ago_h:'{n} h ago', ago_d:'{n} days ago',
   robot:'🤖 dev robot · writes {l}', hobby:'hobby',
   animals:{cat:'cat', fox:'fox', bear:'bear', bunny:'bunny', frog:'frog', panda:'panda', owl:'owl', penguin:'penguin', dog:'puppy', hamster:'hamster'},
@@ -554,7 +556,8 @@ en: {
     model_pending:'Saved: it gets the new model/effort the next time you wake it.', model_restarted:'Restarted in the background with the new model/effort.',
     mv_done_on:'Moved to {to}. It goes on by itself, in {term}. If the window asks whether you trust the folder, confirm there.',
     mv_done:'Moved to {to} and opened in {term}. It had finished, so it waits for your message. If the window asks whether you trust the folder, confirm there.', mv_done_closed:'Moved to {to}, but it did not start ({err}). Wake it with 🖥️ Terminal.',
-    mv_handed:'“{name}” goes on from the summary. The old agent sleeps in the list.', mv_handed_app:'“{name}” goes on from the summary. The old agent was not changed.',
+    mv_handed:'“{name}” goes on from the summary on {to}. The old agent is hidden as moved (🗑️ Trash → Moved).', mv_handed_app:'“{name}” goes on from the summary on {to}. The old one is hidden as moved and shows again if you use it.',
+    moved_shown:'It is back in the list.',
     mv_no_account:'This account cannot be used for a move (missing or paused).', mv_same:'It already works on this account.', mv_signed_out:'{to} is not signed in, or its login is still being checked. Try again in a moment.',
     mv_summary_only:'Here only the summary can go, not the whole conversation.', mv_busy:'Another move is in progress.', mv_failed:'The move failed, nothing was changed: {err}', mv_working:'It is working now. Wait until it finishes, then move it.', wsl_no_move:"WSL sessions can't be moved from here.",
     model_restarted_term:'Restarted with the new model/effort and opened again in {term}.', wsl_no_model:"WSL sessions can't be changed from here.",
@@ -675,6 +678,8 @@ ro: {
   trash_h:'🗑️ Coș ({n})', trash_title:'Agenți șterși', trash_restore:'↩️ Recuperează', trash_purge:'Șterge definitiv',
   trash_purge_confirm:'Ștergi definitiv „{t}”? Conversația nu mai poate fi recuperată după aceea.', trash_empty:'Coșul e gol.',
   trash_from:'din {p} · șters {a}',
+  moved_h:'Mutați pe alt cont ({n})', moved_sub:'Ascunși din listă: agentul continuă, cu același nume, pe contul nou.',
+  moved_from:'din {p} · mutat pe {to} {a}', moved_show:'👁️ Arată în listă',
   ago_s:'acum {n}s', ago_m:'acum {n} min', ago_h:'acum {n} h', ago_d:'acum {n} zile',
   robot:'🤖 roboțel · scrie în {l}', hobby:'pasiune',
   animals:{cat:'pisică', fox:'vulpe', bear:'urs', bunny:'iepuraș', frog:'broscuță', panda:'panda', owl:'bufniță', penguin:'pinguin', dog:'cățel', hamster:'hamster'},
@@ -750,7 +755,8 @@ ro: {
     model_pending:'Salvat: primește noul model/efort data viitoare când îl trezești.', model_restarted:'Repornit în fundal cu noul model/efort.',
     mv_done_on:'Mutat pe {to}. Continuă singur, în {term}. Dacă fereastra te întreabă dacă ai încredere în folder, confirmă acolo.',
     mv_done:'Mutat pe {to} și deschis în {term}. Terminase, deci îți așteaptă mesajul. Dacă fereastra te întreabă dacă ai încredere în folder, confirmă acolo.', mv_done_closed:'Mutat pe {to}, dar nu a pornit ({err}). Trezește-l cu 🖥️ Terminal.',
-    mv_handed:'„{name}” continuă de la rezumat. Agentul vechi doarme în listă.', mv_handed_app:'„{name}” continuă de la rezumat. Agentul vechi nu a fost schimbat.',
+    mv_handed:'„{name}” continuă pe {to}, de la rezumat. Agentul vechi e ascuns ca mutat (🗑️ Coș → Mutați).', mv_handed_app:'„{name}” continuă pe {to}, de la rezumat. Cel vechi e ascuns ca mutat și reapare dacă îl folosești.',
+    moved_shown:'E din nou în listă.',
     mv_no_account:'Contul acesta nu poate fi folosit la mutare (lipsește sau e în pauză).', mv_same:'Lucrează deja pe contul acesta.', mv_signed_out:'{to} nu e conectat sau conectarea se verifică încă. Încearcă din nou imediat.',
     mv_summary_only:'De aici poate pleca doar rezumatul, nu toată conversația.', mv_busy:'O altă mutare e în curs.', mv_failed:'Mutarea nu a reușit, nimic nu s-a schimbat: {err}', mv_working:'Lucrează acum. Așteaptă să termine, apoi mută-l.', wsl_no_move:'Sesiunile din WSL nu pot fi mutate de aici.',
     model_restarted_term:'Repornit cu noul model/efort și redeschis în {term}.', wsl_no_model:'Sesiunile din WSL nu pot fi schimbate de aici.',
@@ -1347,7 +1353,7 @@ function renderHome(){
   const su = sumUsage(all), hub = DATA.hub_usage || {};
   if(DATA.profiles?.length)h+='<div class="quota-grid">'+DATA.profiles.map(p=>'<div class="account"><b>'+esc(p.name)+'</b><span class="who">'+esc(loginLabel(p))+'</span>'+quotaBars(p)+'</div>').join('')+'</div>';
   h += `<p class="sub">📊 ${t('u_home', {t: fmtTok(su.day.tok), c: fmtUsd(su.day.cost), h: fmtTok(su.hour.tok)})}${hub.msgs ? ' · ' + t('u_home_hub', {n: hub.msgs, t: fmtTok(hub.tok)}) : ''}</p>
-    ${(DATA.trash || []).length ? `<div class="ptools" style="margin:0 0 16px"><button id="trash">${t('trash_h', {n: DATA.trash.length})}</button></div>` : ''}<div class="grid">`;
+    ${binCount() ? `<div class="ptools" style="margin:0 0 16px"><button id="trash">${t('trash_h', {n: binCount()})}</button></div>` : ''}<div class="grid">`;
   const projects = [...DATA.projects, {name:'*', emoji:'🌈', color:'#e8875b', description:t('all_desc'), agents: all}];
   for (const p of projects){
     const cc = counts(p.agents);
@@ -2206,20 +2212,27 @@ async function deleteAgent(a){
   load();
 }
 
+/* deleted agents, and agents moved to another account with a summary (hidden: the new one has their name) */
+function binCount(){ return (DATA.trash || []).length + (DATA.moved || []).length; }
 function trashModal(){
-  const list = DATA.trash || [];
+  const list = DATA.trash || [], moved = DATA.moved || [];
   const rows = list.map(x => `<div class="trow"><span><b>${esc(x.title || x.id)}</b><br><small>${t('trash_from', {p: esc(projName(x.project || '@other')), a: ago(Date.now() / 1000 - x.t)})}</small></span>
     <button class="term" data-r="${x.id}">${t('trash_restore')}</button><button class="sleep" data-d="${x.id}">${t('trash_purge')}</button></div>`).join('');
-  const m = modal(t('trash_title'), rows || `<p class="sub">${t('trash_empty')}</p>`, null);
+  const mrows = moved.map(x => `<div class="trow"><span><b>${esc(x.title || x.id)}</b><br><small>${t('moved_from', {p: esc(projName(x.project || '@other')), to: esc(x.to || ''), a: ago(Date.now() / 1000 - x.t)})}</small></span>
+    <button class="term" data-s="${x.id}">${t('moved_show')}</button></div>`).join('');
+  const body = (rows || `<p class="sub">${t('trash_empty')}</p>`)
+    + (mrows ? `<div class="section-t">${t('moved_h', {n: moved.length})}</div><p class="sub">${t('moved_sub')}</p>${mrows}` : '');
+  const m = modal(t('trash_title'), body, null);
   const act = async (op, id) => {
-    const x = list.find(y => y.id === id);
+    const x = list.find(y => y.id === id) || {};
     if (op === 'trash_purge' && !confirm(t('trash_purge_confirm', {t: x.title || id}))) return;
     const r = await manage({op, id});
     toast(r);
     m.remove();
     await load();
-    if ((DATA.trash || []).length) trashModal();
+    if (binCount()) trashModal();
   };
+  m.querySelectorAll('[data-s]').forEach(b => b.onclick = () => act('moved_show', b.dataset.s));
   m.querySelectorAll('[data-r]').forEach(b => b.onclick = () => act('trash_restore', b.dataset.r));
   m.querySelectorAll('[data-d]').forEach(b => b.onclick = () => act('trash_purge', b.dataset.d));
 }

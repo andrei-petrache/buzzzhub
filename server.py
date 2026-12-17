@@ -610,6 +610,7 @@ def state(days, rng=None):
         since = min(since, rng[0])                   # every session that worked in the period
     live = running_sessions()
     by_process = processes.sessions()     # safety net: running sessions missing from `claude agents`
+    handed = cfg.get("handed") or {}      # agents moved to another account with a summary (see _move_summary)
     agents = []
     all_sent = []
     others = moving.homes()
@@ -633,7 +634,8 @@ def state(days, rng=None):
             stt, activity = status(p, subs, st.st_mtime, now_t)
             info = (live or {}).get(sid)
             if not info and not wsl:
-                pid = by_process.get(sid) or (p["title"] and by_process.get(p["title"]))
+                # by title only when no moved agent shares it: the new agent has the old one's name
+                pid = by_process.get(sid) or (p["title"] and sid not in handed and by_process.get(p["title"]))
                 if pid and not any(x.get("pid") == pid for x in (live or {}).values()):
                     # running in a terminal but not registered: show it as running, status from the transcript
                     info = {"pid": pid, "kind": "interactive", "name": p["title"], "status": "_process"}
@@ -697,6 +699,7 @@ def state(days, rng=None):
         rv = codex.REVIEWS.get(a["id"])
         if a["engine"] == "claude" and rv:
             a["review"] = rv
+    agents, moved = _hide_moved(agents, cfg)
     agents.sort(key=lambda a: a["age"])
     _latest.clear()
     _latest.update({a["id"]: a for a in agents})
@@ -743,7 +746,7 @@ def state(days, rng=None):
             hub["tok"] += m["relay_tok"]
             hub["cost"] += m.get("relay_cost") or 0
     return {"now": now_t, "projects": projects, "links": link_list, "live_ok": live is not None,
-            "hub_usage": hub, "global_auto_compact": _global_auto_compact(), "trash": trash_list(),
+            "hub_usage": hub, "global_auto_compact": _global_auto_compact(), "trash": trash_list(), "moved": moved,
             "codex": {"available": codex.available(), "rate": codex_rate, "models": codex.models()}}
 
 
@@ -1358,7 +1361,7 @@ def codex_delete(a):
     dest = TRASH / sid
     dest.mkdir(parents=True, exist_ok=True)
     cfg = load_config()
-    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved")}
+    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved", "handed")}
     meta = {"id": sid, "title": a["title"], "project": a["project"], "engine": "codex", "t": time.time(),
             "config": {k: v for k, v in saved.items() if v is not None}}
     (dest / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
@@ -1504,14 +1507,62 @@ def _move_summary(a, p, home, lang, text):
     except (OSError, ValueError) as e:
         return False, "mv_failed", {"err": str(e)}
     folder = a.get("cwd") if a.get("cwd") and Path(a["cwd"]).is_dir() else _launch_dir(a)
-    d = {"name": short(f"{a['title']} · {p['name']}", 60), "folder": folder, "text": text,
+    d = {"name": short(a["title"], 60), "folder": folder, "text": text,
          "engine": p["engine"], "project": a["project"]}
     if p["engine"] == a.get("engine", "claude"):
         d.update(model=a.get("model"), effort=a.get("effort"))
     ok, code, params = new_agent(d, lang, home, [] if p["engine"] == "codex" else ["--add-dir=" + str(note.parent)])
     if not ok:
         return False, code, params
-    return True, "mv_handed_app" if app or cx else "mv_handed", {"name": d["name"]}
+    # one agent in the list: the old one is hidden as moved, and comes back if it is used again or shown
+    cfg = load_config()
+    cfg.setdefault("handed", {})[sid] = {"to": p["name"], "t": time.time()}
+    save_config(cfg)
+    _latest.pop(sid, None)
+    return True, "mv_handed_app" if app or cx else "mv_handed", {"name": d["name"], "to": p["name"]}
+
+
+HANDED_GRACE = 120                                   # s: written to later than this after the move = used again
+HANDED_KEEP = 60 * 86400                             # s: marks older than this are dropped
+
+
+def _hide_moved(agents, cfg):
+    """(agents to list, moved agents kept out of the list). A moved agent shows again when it is used after the
+    move or when the user shows it; it keeps its mark, so the new agent with the same name stays the one found."""
+    handed = cfg.get("handed") or {}
+    if not handed:
+        return agents, []
+    now_t, changed, shown, moved = time.time(), False, [], []
+    for a in agents:
+        h = handed.get(a["id"])
+        if h and not h.get("shown") and a.get("mtime", 0) > h.get("t", 0) + HANDED_GRACE:
+            h["shown"] = changed = True
+        if not h:
+            shown.append(a)
+        elif h.get("shown"):
+            a["handed"] = h
+            shown.append(a)
+        else:
+            moved.append({"id": a["id"], "title": a["title"], "project": a["project"], "engine": a.get("engine"),
+                          "to": h.get("to"), "t": h.get("t")})
+    for sid in [s for s, h in handed.items() if now_t - (h.get("t") or 0) > HANDED_KEEP]:
+        handed.pop(sid)
+        changed = True
+    if changed:
+        save_config(cfg)
+    return shown, moved
+
+
+def show_moved(sid):
+    """Shows a moved agent in the list again."""
+    cfg = load_config()
+    h = (cfg.get("handed") or {}).get(sid)
+    if not h:
+        return False, "not_found", {}
+    h["shown"] = True
+    save_config(cfg)
+    _live["t"] = 0
+    return True, "moved_shown", {}
 
 
 # ---------------------------------------------------------------- creating, editing and deleting
@@ -1727,7 +1778,7 @@ def delete_agent(sid):
     dest = TRASH / sid
     dest.mkdir(parents=True, exist_ok=True)
     cfg = load_config()
-    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved")}
+    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved", "handed")}
     meta = {"id": sid, "title": a["title"], "project": a["project"], "from": str(f), "t": time.time(),
             "config": {k: v for k, v in saved.items() if v is not None}}
     try:
@@ -1843,7 +1894,7 @@ def find_agents(agents, name):
                  lambda a: norm(a["title"]).strip() == n):
         hits = [a for a in agents if test(a)]
         if hits:
-            return hits
+            return [a for a in hits if not a.get("handed")] or hits
     al = _aliases().get(n)
     hits = [a for a in agents if a["id"] == al] if al else []
     if hits:
@@ -2049,6 +2100,8 @@ class H(BaseHTTPRequestHandler):
                 return self._result(delete_agent(sid))
             if op in ("trash_restore", "trash_purge"):
                 return self._result(manage_trash(op, sid))
+            if op == "moved_show":
+                return self._result(show_moved(sid))
             if op == "review":
                 return self._result(review_with_codex(sid))
             if op == "review_send":
