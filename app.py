@@ -1,25 +1,41 @@
 """BuzzzHub as a desktop app (its own window, no browser).
 
-Starts the local server on a free port and shows it in a WebView2 window (WebKit on macOS).
+Starts the local server on its own port (a free one if that is taken) and shows it in a WebView2 window (WebKit on macOS).
 Run with:  pythonw app.py   (no console)  or through the Desktop shortcut.
 Errors go to buzzzhub.log, next to this file.
 """
+import socket
 import threading
 import traceback
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+OWN_PORT = 4778             # always the same: the window keeps its theme, language and choices per address
+
+
+def pick_port():
+    with socket.socket() as s:
+        s.settimeout(1)
+        return 0 if s.connect_ex(("127.0.0.1", OWN_PORT)) == 0 else OWN_PORT
+
+
+def listen(handler):
+    try:
+        return ThreadingHTTPServer(("127.0.0.1", pick_port()), handler)
+    except OSError:                               # reserved by Windows or by another program
+        return ThreadingHTTPServer(("127.0.0.1", 0), handler)
 
 
 def main():
     import webview
     import server
 
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H)
+    srv = listen(server.H)
     server.PORT = srv.server_address[1]
     server.write_port()                           # for buzz_mcp.py, the bridge agents use to write to each other
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    server.start_watch()
 
     webview.create_window(
         "BuzzzHub",

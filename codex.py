@@ -95,6 +95,7 @@ def meta(f: Path):
             sub = src.get("subagent") if isinstance(src, dict) else None
             spawn = (sub or {}).get("thread_spawn") if isinstance(sub, dict) else None
             m = {"id": p.get("id"), "cwd": p.get("cwd"), "originator": p.get("originator"),
+                 "creator_user_id": p.get("creator_user_id"),
                  "parent": p.get("parent_thread_id") or (spawn or {}).get("parent_thread_id"),
                  "sub": bool(sub), "nickname": p.get("agent_nickname") or (spawn or {}).get("agent_nickname"),
                  "sub_kind": (sub or {}).get("other") if isinstance(sub, dict) else None,

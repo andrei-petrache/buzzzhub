@@ -36,6 +36,9 @@ if str(HERE) not in sys.path:          # terminal.py / processes.py / usage.py l
     sys.path.insert(0, str(HERE))
 import usage  # noqa: E402  (needs the path above)
 import codex  # noqa: E402
+import routing  # noqa: E402
+import accounts  # noqa: E402
+import watch  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
 OLD_CONFIG = HERE / "proiecte.json"    # pre-1.0 Romanian config, migrated once
@@ -261,6 +264,7 @@ def sent_messages(path: Path, size: int):
 
 def parse(path: Path, st):
     lines, head = read_chunks(path, st.st_size)
+    owner = None
     title = agent_name = cwd = start = branch = model = last_prompt = first = effort = reply_ts = None
     cwds = {}                # folder -> number of entries (where the session spent most time)
     prompts = []             # first requests, used to guess the project
@@ -275,6 +279,8 @@ def parse(path: Path, st):
         except ValueError:
             continue
         t = d.get("type")
+        if t == "session-owner" and d.get("sessionId") == path.stem:
+            owner = accounts.tag(d.get("accountUuid"))
         if t == "custom-title":
             title = d.get("customTitle") or title
         elif t == "agent-name":
@@ -314,6 +320,7 @@ def parse(path: Path, st):
                 last = ("user", r[0], None)
     return {
         "title": title or agent_name,
+        "owner": owner,
         "effort": effort if isinstance(effort, str) else None,
         "first": short(first, 34) if first else None,
         "cwd": cwd, "branch": branch, "model": model, "reply_t": usage._ts(reply_ts) if reply_ts else 0,
@@ -566,6 +573,7 @@ def codex_agents(cfg, since, now_t, rng=None):
         live = bg or stt in ("working", "stuck")
         out.append({
             "id": sid, "engine": "codex",
+            "profile_key": accounts.tag(str(codex.HOME.resolve())), "owner": accounts.tag(m.get("creator_user_id")),
             "title": p["title"] or p["first"] or ("untitled · " + sid[:6]), "has_title": bool(p["title"]),
             "project": find_project(sid, p, cfg),
             "cwd": next((c for c, _ in p["cwds"] if not _generic(c, shared)), p["cwd_start"] or p["cwd"]),
@@ -652,6 +660,8 @@ def state(days, rng=None):
             a = {
                 "id": sid, "title": p["title"] or p["first"] or ("untitled · " + sid[:6]),
                 "has_title": bool(p["title"]),
+                "profile_key": accounts.tag(str(root.parent.resolve())) if not wsl and root.name == "projects" else None,
+                "owner": p.get("owner"), **{k: (usage.INDEX.files.get(str(f)) or {}).get(k) for k in ("app", "payer")},
                 "project": find_project(sid, p, cfg),
                 "cwd": next((c for c, _ in p["cwds"] if not _generic(c, shared)), p["cwd_start"] or p["cwd"]),
                 "cwd_start": p["cwd_start"] or p["cwd"],
@@ -1779,6 +1789,28 @@ def bridge(d):
     return {"ok": False, "error": f"NOT delivered to {a['title']}: {why} {params.get('err') or ''}.{extra}".replace(" .", ".")}
 
 
+# ---------------------------------------------------------------- alerts
+def set_alerts(d):
+    if d.get("clear") is True:
+        watch.clear()
+        return True
+    cfg = load_config()
+    new = {k: d[k] for k in watch.DEFAULTS if k in d}
+    got = watch.settings({"alerts": dict(cfg.get("alerts") or {}, **new)})
+    if not new or any(got[k] != v for k, v in new.items()):
+        return False
+    cfg["alerts"] = got
+    save_config(cfg)
+    return True
+
+
+def start_watch():
+    def read():
+        accounts.poll(CLAUDE)                    # also when no page is open
+        return state(1)["projects"], routing.options()
+    watch.start(read, load_config)
+
+
 # ---------------------------------------------------------------- HTTP
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -1806,6 +1838,10 @@ class H(BaseHTTPRequestHandler):
             q = dict(re.findall(r"(from|to)=(\d+(?:\.\d+)?)", self.path))
             rng = usage_range(float(q.get("from", 0)), float(q.get("to", 0)), time.time())
             out = state(float(m.group(1)) if m else 3, rng)
+            out["profiles"] = routing.options()
+            accounts.attach(out, CLAUDE)
+            out["alerts"] = dict(watch.settings(load_config()),
+                                 history=[r for r in watch.history() if not r.get("hidden")])
             out["range"] = {"from": rng[0], "to": rng[1], "step": rng[2]}
             return self._json(out)
         if self.path.split("?")[0].split("#")[0] in ("/", "/index.html"):
@@ -1837,6 +1873,35 @@ class H(BaseHTTPRequestHandler):
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))
             op = str(d.get("op") or "")
+            if op == "alerts":
+                return self._json({"ok": set_alerts(d)})
+            if op.startswith("profile_"):
+                if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                if op == "profile_brief":
+                    brief = routing.brief(d.get("text"))
+                    return self._json({"ok": bool(brief), "brief": brief})
+                if op == "profile_check":
+                    accounts.poll(CLAUDE, force=d.get("profile"))
+                action = routing.launch if op == "profile_launch" else routing.manage
+                if op == "profile_launch":
+                    try:
+                        p = next(p for p in routing.profiles() if p["name"] == d.get("profile"))
+                        actual = accounts.read(p, CLAUDE)
+                        if actual["kind"] not in ("signed", "api") or actual != d.get("expected"):
+                            accounts.lookup(p, CLAUDE, force=True)
+                            return self._json({"ok": False, "changed": True})
+                    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration, subprocess.SubprocessError):
+                        return self._json({"ok": False, "changed": True})
+                ok = action(d, CLAUDE)
+                if op in ("profile_check", "profile_login", "profile_pause"):
+                    try:
+                        for p in routing.profiles():
+                            if p["name"] == d.get("profile"):
+                                accounts.lookup(p, CLAUDE, force=True)
+                    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                        pass
+                return self._json({"ok": ok})
             if op.startswith("proj_"):
                 return self._result(manage_project(op, d))
             if op == "agent_new":
@@ -1914,6 +1979,7 @@ def main():
     url = f"http://127.0.0.1:{PORT}"
     if "--demo" not in sys.argv:
         write_port()
+        start_watch()
     print(f"BuzzzHub running: {url}   (Ctrl+C to stop)")
     print("Reading from:", *[str(r) for r in roots_cached()], sep="\n  ")
     if not {"--no-browser", "--fara-browser"} & set(sys.argv):

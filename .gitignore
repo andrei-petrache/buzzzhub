@@ -1,5 +1,6 @@
 # your local settings (session ids, project names), created from config.example.json
 config.json
+profiles.json
 # settings and message log of older versions (migrated automatically)
 proiecte.json
 mesaje.jsonl

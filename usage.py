@@ -7,7 +7,9 @@ cache/usage.json between starts.
 Each assistant message is written on several lines (one per content block) with the same usage, so
 messages are counted once, by message id.
 """
+import hashlib
 import json
+from datetime import datetime, timezone
 import re
 import threading
 import time
@@ -16,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CACHE_FILE = HERE / "cache" / "usage.json"
-VERSION = 7
+VERSION = 9
 
 CACHE_TTL = 3600            # Claude Code writes its prompt cache with a 1-hour lifetime
 REBUILD_MIN = 20_000
@@ -78,9 +80,35 @@ def total(u):
 
 def _ts(s):
     try:
-        return time.mktime(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
-    except (TypeError, ValueError):
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
+    except (TypeError, ValueError, AttributeError, OSError, OverflowError):
         return 0
+
+
+def tag(value):
+    """Short fingerprint of an account id: enough to compare two accounts, never the id itself."""
+    return hashlib.sha256(value.encode()).hexdigest()[:10] if isinstance(value, str) and value else None
+
+
+_ENTRY = re.compile(rb'"entrypoint":"([\w-]+)"')
+
+
+def _client(ln, s):
+    """Which client wrote this line (terminal or Claude app) and, in the app, which account pays.
+
+    "session-owner" in a transcript is the account of the terminal, also when the app uses another one."""
+    m = _ENTRY.search(ln)
+    if m and m[1].decode() != s.get("app"):
+        s["app"], s["payer"] = m[1].decode(), None
+    if b'"credential_org"' in ln:
+        try:
+            d = json.loads(ln)
+            a = d.get("attachment") or {}
+            if d.get("type") == "attachment" and a.get("type") == "credential_org":
+                s["payer"] = tag(a.get("accountUuid")) or s.get("payer")
+        except (ValueError, AttributeError):
+            pass
 
 
 # ---------------------------------------------------------------- per-file state
@@ -94,6 +122,9 @@ def _account(s, model, one, t, main=True):
     """Adds one request's tokens to file state s: per model, per hour, per 10-minute slot, context."""
     _add(s["models"].setdefault(model, _empty()), one)
     if t:
+        if t >= time.time() - 60:
+            s["recent"] = [row for row in s.get("recent", []) if row[0] >= time.time() - 60]
+            s["recent"].append([t, total(one) - one["cr"], one["cr"], one["cw5"] + one["cw1h"]])
         h = str(int(t // 3600))
         hb = s["hours"].setdefault(h, {"tok": 0, "cost": 0.0})
         hb["tok"] += total(one)
@@ -142,6 +173,7 @@ def _scan(path: Path, st, s):
         data = f.read(size - s["off"])
     end = data.rfind(b"\n") + 1
     for ln in data[:end].split(b"\n"):
+        _client(ln, s)
         if b"cross-session-message" in ln and b'"type":"user"' in ln.replace(b" ", b""):
             pending_cross = True             # the next request is a turn started by another session
             s["cross_msgs"] += 1
@@ -209,6 +241,18 @@ def _scan_codex(path: Path, st, s):
             except ValueError:
                 pass
             continue
+        if b'"token_count"' in ln and b'"rate_limits"' in ln:
+            try:
+                event = json.loads(ln)
+                payload = event.get("payload") or {}
+                rate = payload.get("rate_limits")
+                if (payload.get("type") == "token_count" and isinstance(rate, dict) and rate.get("primary")
+                        and rate.get("limit_id") in (None, "codex")):
+                    s["quota"] = dict(primary=rate["primary"], secondary=rate.get("secondary"),
+                                      blocked=bool(rate.get("spend_control_reached") or rate.get("rate_limit_reached_type")),
+                                      observed=_ts(event.get("timestamp")))
+            except (ValueError, AttributeError):
+                pass
         if b'"model_context_window"' in ln:
             mw = re.search(rb'"model_context_window":(\d+)', ln)
             if mw:
@@ -364,6 +408,17 @@ def window_of(own, subs, rng):
     return w
 
 
+def minute(own, subs, now):
+    """The last 60 s. "burn" leaves out the largest cache write of each transcript: a long conversation that wakes up
+    writes its whole context again once (100k+ tokens). That is one normal step, not an agent running wild."""
+    rows, burn = [], 0
+    for s in [own] + [v for _, v in subs]:
+        mine = [r for r in s.get("recent", []) if now - 60 < r[0] <= now]
+        burn += sum(r[1] for r in mine) - max((r[3] for r in mine if len(r) > 3), default=0)
+        rows += mine
+    return {"fresh": sum(r[1] for r in rows), "cached": sum(r[2] for r in rows), "requests": len(rows), "burn": burn}
+
+
 def summarize(own, subs, rng=None):
     """Compact usage summary of a session for the API (all numbers, no texts)."""
     now_h = int(time.time() // 3600)
@@ -413,6 +468,7 @@ def summarize(own, subs, rng=None):
 
     inputs = all_["in"] + all_["cr"] + all_["cw5"] + all_["cw1h"]
     return {
+        "minute": minute(own, subs, time.time()),
         "per_step": {"day": per_step(24), "week": per_step(24 * 7)}, "step_spark": step_spark(),
         "tok": total(all_), "cost": round(all_["cost"], 4),
         "in": all_["in"], "out": all_["out"], "cr": all_["cr"], "cw": all_["cw5"] + all_["cw1h"],

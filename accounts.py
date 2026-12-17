@@ -1,0 +1,205 @@
+"""Read only public client status, in memory. Never return credentials or raw account IDs."""
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import routing
+from usage import tag
+
+_lock = threading.Lock()
+_cache = {}
+_pending = set()
+TTL = 60
+SIGNED_TTL = 600            # a login that works is asked again rarely: each check starts the client
+
+
+LIMITS_TTL = 300            # s between two readings of the limits
+_asked = {}
+_LINE = re.compile(r"^Current (session|week \(all models\)): (\d+(?:\.\d+)?)% used(?:.*?resets (.+?))?\s*(?:\([^()]*\))?$", re.M)
+
+
+def reset_time(text, now):
+    """'Dec 17, 5:40pm' or '5:40pm' (local time, no year) -> seconds."""
+    m = re.fullmatch(r"(?:([A-Z][a-z]{2}) (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d\d))?(am|pm)", (text or "").strip())
+    if not m:
+        return None
+    here = datetime.fromtimestamp(now)
+    hour = int(m[3]) % 12 + (12 if m[5] == "pm" else 0)
+    try:
+        if m[1]:
+            month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split().index(m[1]) + 1
+            at = datetime(here.year, month, int(m[2]), hour, int(m[4] or 0))
+            if at < here - timedelta(days=30):
+                at = at.replace(year=here.year + 1)
+        else:
+            at = here.replace(hour=hour, minute=int(m[4] or 0), second=0, microsecond=0)
+            if at < here:
+                at += timedelta(days=1)
+        return int(at.timestamp())
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def limits(text, now):
+    out = {"observed": now}
+    for kind, used, reset in _LINE.findall(text):
+        at = reset_time(reset, now)
+        if at or float(used) == 0:
+            out["primary" if kind == "session" else "secondary"] = {
+                "used_percent": float(used), "resets_at": at, "observed": now}
+    return out
+
+
+def read_limits(p, claude):
+    """Claude's own /usage command: no request to a model, no tokens, works for every signed-in profile."""
+    exe, env = routing.client(p, claude)
+    r = subprocess.run([exe, "-p", "/usage", "--output-format", "json", "--no-session-persistence",
+                        "--strict-mcp-config", "--setting-sources", "project", "--tools", ""],
+                       env=env, cwd=p["home"], stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return limits(str(json.loads(r.stdout).get("result") or ""), time.time())
+
+
+def poll(claude, force=None):
+    """Reads the limits of each Claude account in the background, every few minutes."""
+    def refresh(p, key):
+        try:
+            got = read_limits(p, claude)
+            if len(got) > 1:
+                routing.reported[key] = got
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+            pass
+    try:
+        rows = routing.profiles()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return
+    for p in rows:
+        key = str(p["home"])
+        if p["engine"] != "claude" or lookup(p, claude).get("kind") != "signed":
+            continue
+        with _lock:
+            if p["name"] != force and time.monotonic() - _asked.get(key, -LIMITS_TTL) < LIMITS_TTL:
+                continue
+            _asked[key] = time.monotonic()
+        threading.Thread(target=refresh, args=(p, key), daemon=True).start()
+
+
+def codex_status(exe, env, home):
+    # Keep stdin open until the asynchronous reply arrives, then close only our own client.
+    messages = [
+        dict(id=1, method="initialize", params=dict(clientInfo=dict(name="buzzzhub", version="1.0"))),
+        dict(method="initialized", params={}),
+        dict(id=2, method="account/read", params=dict(refreshToken=False)),
+    ]
+    with subprocess.Popen([exe,"app-server"], cwd=home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)) as proc:
+        timeout = threading.Timer(12, proc.kill)
+        timeout.start()
+        try:
+            proc.stdin.write(b"".join(json.dumps(m).encode()+b"\n" for m in messages))
+            proc.stdin.flush()
+            for line in proc.stdout:
+                msg = json.loads(line)
+                if msg.get("id") == 2:
+                    return msg["result"]
+            raise ValueError("No account reply")
+        finally:
+            timeout.cancel()
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def read(p, claude):
+    exe, env = routing.client(p, claude)
+    home = p["home"]
+    if p["engine"] == "codex":
+        result = codex_status(exe, env, home)
+        a = result.get("account") or {}
+        mail, plan, owner = a.get("email"), a.get("planType"), result.get("userId")
+        kind = "api" if a.get("type") == "apiKey" else "signed" if a else "off"
+    else:
+        status = subprocess.run([exe,"auth","status","--json"], env=env, cwd=home, capture_output=True,
+                                timeout=12, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        a = json.loads(status.stdout)
+        mail, plan, owner = a.get("email"), a.get("subscriptionType"), None
+        if type(a.get("loggedIn")) is not bool:
+            raise ValueError("Incomplete Claude login status")
+        kind = "off" if not a["loggedIn"] else "api" if a.get("authMethod") in ("api_key","apiKey") else "signed"
+        config = Path.home()/".claude.json" if "CLAUDE_CONFIG_DIR" not in env else home/".claude.json"
+        if mail and kind == "signed":
+            try:
+                meta = json.loads(config.read_text(encoding="utf-8-sig")).get("oauthAccount") or {}
+                if meta.get("emailAddress") == mail and meta.get("organizationUuid") == a.get("orgId"):
+                    owner = meta.get("accountUuid")
+            except (OSError, ValueError, AttributeError):
+                pass
+    if kind != "signed":
+        return {"kind":kind}
+    return {"kind":kind, "email":mail if isinstance(mail,str) and "@" in mail else None,
+            "plan":plan if isinstance(plan,str) else None, "owner":tag(owner)}
+
+
+def lookup(p, claude, force=False):
+    key = (p["engine"],p["home"])
+    def refresh():
+        result = {"kind":"unknown"}
+        try:
+            result = read(p,claude)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+            pass
+        finally:
+            with _lock:
+                # Retry a transient CLI failure without presenting it as a logout.
+                if data and data.get("kind") == "signed" and result["kind"] in ("unknown","off"):
+                    result = {"kind":"retry","previous":data.get("email")}
+                _cache[key] = (time.monotonic(), result)
+                _pending.discard(key)
+    with _lock:
+        at, data = _cache.get(key, (0,None))
+        if force or data is None or time.monotonic()-at >= {"retry": 8, "signed": SIGNED_TTL}.get(data.get("kind"), TTL):
+            if key not in _pending:
+                _pending.add(key)
+                threading.Thread(target=refresh,daemon=True).start()
+            return data or {"kind":"checking"}
+        return data
+
+
+def attach(out, claude):
+    try:
+        profiles = routing.profiles()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        profiles = []
+    by_name = {}
+    for p in profiles:
+        by_name[p["name"]] = lookup(p,claude)
+    poll(claude)
+    owners = {(p["engine"], by_name[p["name"]].get("owner")): p["name"] for p in profiles
+              if by_name[p["name"]].get("owner")}
+    rows = {r["name"]: r for r in out.get("profiles") or []}
+    for row in list(rows.values()):
+        for m in row.pop("elsewhere", []):           # sessions of the Claude app go to the account that pays
+            payer = rows.get(owners.get(("claude", m.pop("payer"))))
+            if payer:
+                payer["agents"].append(m)
+    for row in out.get("profiles") or []:
+        row["account"] = by_name.get(row["name"], {"kind":"unknown"})
+        engine = row["engine"]
+        env, folder = ("CODEX_HOME",".codex") if engine == "codex" else ("CLAUDE_CONFIG_DIR",".claude")
+        default = Path(os.environ.get(env) or Path.home()/folder).resolve()
+        row["default"] = any(p["name"] == row["name"] and p["home"] == default for p in profiles)
+    for group in out["projects"]:
+        for a in group["agents"]:
+            a["desktop"] = a.get("app") == "claude-desktop"
+            if a["desktop"]:
+                a["profile"] = owners.get(("claude", a.get("payer")))
+            else:
+                a["profile"] = next((p["name"] for p in profiles if p["engine"] == a["engine"]
+                                     and tag(str(p["home"])) == a.get("profile_key")), None)

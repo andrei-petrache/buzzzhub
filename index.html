@@ -79,6 +79,11 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 .ag:hover{transform:translateY(-2px);border-color:var(--line)}
 .ag.sel{border-color:var(--orange)}
 .ag .top{display:flex;gap:12px;align-items:center}
+.who{display:block;min-width:0;font:600 12px/1.45 system-ui;color:var(--muted);overflow-wrap:anywhere;white-space:normal;margin:4px 0}
+.who.warn{color:var(--ink);background:color-mix(in srgb,#ffad32 24%,transparent);padding:3px 6px;border-radius:6px}
+.room>.who{margin:0 14px 7px}
+.bed .who{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag .top>div,.panel .ph>div{min-width:0}
 .ag .top svg{width:76px;height:76px;flex:none}
 .ag h3{margin:0;font-size:18px;word-break:break-word}
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;padding:2px 9px;border-radius:99px;margin-top:4px}
@@ -133,6 +138,30 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:var(--card);color:var(--ink);border-radius:20px;box-shadow:var(--shadow);width:min(520px,100%);max-height:90vh;overflow:auto;padding:22px}
 .modal h3{margin:0 0 14px}
+.modal:has(#burn-list){width:min(980px,100%)}
+.dispatch{display:grid;grid-template-columns:1.15fr 1fr;gap:22px}
+.dispatch section{min-width:0}
+.dispatch button{border:1px solid var(--line);border-radius:9px;padding:5px 9px;margin:3px 4px 3px 0;background:var(--card);color:var(--ink);cursor:pointer}
+.dispatch button:hover{border-color:var(--muted)}
+.dispatch h4{margin:8px 0}
+.account{border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+.quota-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;margin:0 0 18px}
+.quota-grid .account{background:var(--card);margin:0;padding:14px}
+.limits{margin:9px 0;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums}
+.limits .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
+.limits .qtrack{height:7px;overflow:hidden;border-radius:8px;background:var(--line);margin:3px 0}
+.limits .qtrack i{display:block;height:100%;border-radius:8px}
+.limits .qtrack.noreport{background:repeating-linear-gradient(120deg,var(--line) 0 4px,transparent 4px 7px)}
+.limits small{color:var(--muted);font-size:11px;display:block;margin-bottom:7px}
+.ag .limits{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+.ag .limits .qhead{grid-row:1;font-size:11px}
+.ag .limits .qtrack{grid-row:2;height:5px}
+.ag .limits small{display:none}
+.ag .limits .qhead span{font-size:0}
+.ag .limits .qhead span:after{content:attr(data-value);font-size:11px}
+.dispatch summary{font-weight:bold;cursor:pointer;margin:12px 0}
+.dispatch #request{min-height:145px}
+@media(max-width:820px){.dispatch{grid-template-columns:1fr}}
 .modal label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:12px 0 4px}
 .modal input,.modal textarea,.modal select{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .modal textarea{min-height:70px;resize:vertical}
@@ -331,6 +360,7 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
   <h1>🐝 BuzzzHub</h1>
   <span class="crumb" id="crumb"></span>
   <span class="sp"></span>
+  <button id="router" style="border-radius:16px;padding:7px 12px">⚡ AI</button>
   <span class="live"><i></i><span id="upd">live</span></span>
   <span class="themes" id="langs">
     <button data-l="en">EN</button>
@@ -1017,8 +1047,252 @@ async function load(){
   }catch(e){ $('#upd').textContent = t('server_down'); }
 }
 
+const rt = (ro,en) => LANG === 'ro' ? ro : en;
+function loginLabel(p){
+  const c=p?.account;
+  if(c?.kind==='retry')return rt('Reverificare · ultimul cont ','Rechecking · last account ')+(c.previous||'—');
+  if(c?.kind==='checking')return rt('Se verifică…','Checking…');
+  if(c?.kind==='off')return rt('Deconectat','Signed out');
+  if(c?.kind==='api')return rt('Cheie API','API key');
+  if(!c?.email)return rt('Cont neconfirmat','Unverified account');
+  return c.email+(c.plan?' · '+c.plan:'');
+}
+function agentAccount(a){
+  const ps=DATA?.profiles||[], p=ps.find(x=>x.name===a.profile && x.engine===a.engine);
+  const current=loginLabel(p);
+  if(a.desktop)return p?{text:rt('Cont · ','Account · ')+current+rt(' · aplicația Claude',' · Claude app')}:
+    {text:rt('Aplicația Claude · cont necunoscut','Claude app · unknown account')};
+  // A Claude terminal pays with the login of its folder, whoever started the conversation.
+  if(a.engine==='claude' && p?.account?.email)return {text:rt('Cont · ','Account · ')+current};
+  const owner=a.owner && ps.find(x=>x.engine===a.engine && x.account?.owner===a.owner);
+  const mismatch=!!(a.owner && p?.account?.owner && a.owner!==p.account.owner);
+  if(mismatch)return {warn:true,text:rt('Alt proprietar','Different owner')+' · '+(owner?loginLabel(owner):'#'+a.owner.slice(0,6))+' · '+rt('Client acum · ','Current client · ')+current};
+  if(owner && p?.account?.owner===a.owner)return {text:rt('Cont · ','Account · ')+current};
+  return {text:(p?rt('Client · ','Client · ')+current+' · ':'')+rt('Sesiune neconfirmată','Session unverified')};
+}
+function accountBadge(a){
+  const v=agentAccount(a);
+  return '<span class="who'+(v.warn?' warn':'')+'" title="'+esc(v.text)+'">'+(v.warn?'⚠ ':'👤 ')+esc(v.text)+'</span>';
+}
+const limit = () => DATA?.alerts?.limit || 50000;
+let ALERT_SEEN = null;
+function alertText(a){
+  const name=(a.critical?rt('CRITIC · ','CRITICAL · '):'')+a.name+' · ';
+  if(a.kind==='quota')return name+rt('limita de ','limit ')+({primary:rt('5 ore','5 hours'),secondary:rt('7 zile','7 days')}[a.slot]||rt('cheltuieli','spend'))+' · '+a.value+'% '+rt('consumat','used');
+  return name+a.value.toLocaleString(LANG==='ro'?'ro-RO':'en-GB')+rt(' tokeni noi / 60 s',' new tokens / 60 s');
+}
+function recentAgents(){
+  const rows = DATA.projects.flatMap(p => p.agents).filter(a => a.usage?.minute?.requests)
+    .map(a => ({...a.usage.minute, name:a.title, agent:a}));
+  for (const p of DATA.profiles || []) for (const m of p.agents){
+    if (!rows.some(x => x.agent?.id.endsWith(m.session)))
+      rows.push({...m, name:p.name+' · '+m.session,profile:p});
+  }
+  return rows.sort((a,b) => b.fresh-a.fresh);
+}
+function monitor(){
+  if (DATA.alerts && DATA.alerts.lang !== LANG && ['ro','en'].includes(LANG)){ DATA.alerts.lang = LANG; post('/api/manage',{op:'alerts',lang:LANG}); }
+  if ($('#new-account')) showNewAccount();
+  if ($('#accounts')) updateAccounts();
+  const rows = recentAgents(), hot = rows.filter(x => x.burn >= limit());
+  $('#router').textContent = (hot.length ? '⚠ '+hot.length+' · ' : '⚡ ') + rt('Orchestrator','Router');
+  $('#router').style.background = hot.length ? '#ffb454' : '';
+  $('#router').style.color = hot.length ? '#382005' : '';
+  const history = DATA.alerts?.history || [];
+  const fresh = ALERT_SEEN === null ? [] : history.filter(h => h.at > ALERT_SEEN);
+  ALERT_SEEN = Math.max(ALERT_SEEN || 0, ...history.map(h => h.at));
+  if (fresh.length) toast({ok:false,info:fresh.map(alertText).join('\n')});
+  const list = $('#burn-list');
+  if (!list) return;
+  $('#alert-history').innerHTML=history.map(h=>'<div class="note">'+new Date(h.at*1000).toLocaleString()+' · '+esc(alertText(h))+'</div>').join('') || '—';
+  list.innerHTML = rows.map((x,i) => `<div class="act">${x.burn>=limit()?'⚠ ':''}<b>${esc(x.name)}</b>
+    · ${fmtTok(x.fresh)} ${rt('noi','new')}${x.fresh-x.burn>=20000?' ('+fmtTok(x.fresh-x.burn)+rt(' recitire context',' context reload')+')':''} + ${fmtTok(x.cached)} cache · ${x.requests} req.
+    ${x.agent?accountBadge(x.agent):'<span class="who">👤 '+esc(loginLabel(x.profile))+'</span>'}
+    ${x.agent ? '<button data-check="'+i+'">'+rt('Verifică','Inspect')+'</button>' : ''}
+    ${x.agent?.running && !x.agent.wsl && (x.agent.engine!=='codex'||x.agent.mode==='background') ? '<button data-stop="'+i+'">'+rt('Oprește','Stop')+'</button>' : ''}
+    ${!x.agent || (x.agent.engine==='codex' && x.agent.mode!=='background') ? rt('Oprește în aplicația sursă','Stop in source app') : ''}</div>`).join('')
+    || rt('Nicio cerere în ultimul minut.','No requests in the last minute.');
+  list.querySelectorAll('[data-stop]').forEach(b=>b.onclick=async()=>{
+    const a=rows[+b.dataset.stop].agent;
+    if(!confirm(a.title+'\n'+rt('Oprești procesul? O editare poate fi întreruptă.','Stop process? An edit may be interrupted.'))) return;
+    b.disabled=true;
+    toast(await post('/api/sleep',{id:a.id})); load();
+  });
+  list.querySelectorAll('[data-check]').forEach(b=>b.onclick=()=>{
+    const a=rows[+b.dataset.check].agent;
+    list.closest('.modal-bg').querySelector('[data-x]').click();
+    SEL=a.id; LASTRES=null; renderPanel();
+  });
+}
+function quotaBars(p){
+  if(!p)return '';
+  const date=t=>new Date(t*1000).toLocaleString(LANG==='ro'?'ro-RO':'en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+  const bars=[['primary',rt('5 ore','5 hours')],['secondary',rt('7 zile','7 days')]].map(([key,title])=>{
+    const w=p.windows?.[key];
+    if(!w)return `<div class="qhead"><b>${title}</b><span data-value="—">${rt('Fără raport','No report')}</span></div><div class="qtrack noreport"></div>`;
+    const used=Number(w.used), color=used>=90?'#de534b':used>=70?'#d9922d':'#27a482';
+    const label=+used.toFixed(1)+'% '+rt('consumat','used')+' · '+ +(100-used).toFixed(1)+'% '+rt('rămas','left');
+    return `<div class="qhead" title="${label} · ${date(w.observed)}"><b>${title}</b><span data-value="${+used.toFixed(1)}% ${rt('folosit','used')}${w.stale?' *':''}">${label}</span></div>
+      <div class="qtrack" role="meter" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><i style="width:${used}%;background:${color}"></i></div>
+      <small>${w.reset?rt('Resetare','Reset')+' '+date(w.reset):rt('Nefolosit acum','Not in use now')} · ${rt('raport','reported')} ${date(w.observed)}${w.stale?rt(' · vechi',' · stale'):''}</small>`;
+  }).join('');
+  const setup=p.quotaSetup;
+  const note=setup==='error'?rt('Setările nu pot fi citite.','Cannot read settings.'):
+    setup==='enabled'&&!p.windows?.primary&&!p.windows?.secondary?rt('Se citesc limitele…','Reading the limits…'):'';
+  return '<div class="limits">'+bars+(note?'<small>'+note+'</small>':'')+'</div>';
+}
+function candidates(profiles,folder,task){
+  return profiles.filter(p=>p.folder===folder && p.tasks.includes(task) && !p.paused && !p.busy && !['retry','off','unknown','checking'].includes(p.account?.kind) && (p.left===null || p.left>(p.reserve??10)))
+    .sort((a,b)=>(b.left??-1)-(a.left??-1));
+}
+function updateAccounts(reset=false){
+  const ps=DATA.profiles||[], accounts=$('#accounts');
+  const html=ps.map((p,i)=>{
+    const state=p.paused?rt('Rutare în pauză','Routing paused'):p.occupied?rt('Terminal ocupat','Terminal busy'):
+      p.busy?rt('Activ recent','Recently active'):p.left===null?rt('Selecție manuală','Manual selection'):
+      p.left<=p.reserve?rt('În rezervă','Reserve'):rt('Disponibil','Available');
+    return `<div class="account"><b>${esc(p.name)}</b> · ${esc(p.engine)} · ${state}
+      <div class="who">👤 ${p.account?.kind==='signed'?rt('Conectat · ','Signed in · '):''}${esc(loginLabel(p))}</div>
+      ${p.paused && p.account?.kind==='signed'?'<div class="note">'+rt('Autentificare reușită. Activează rutarea pentru sarcini noi.','Sign-in complete. Enable routing to receive new tasks.')+'</div>':''}
+      ${quotaBars(p)}
+      <div class="note">${esc(p.folder)} · ${p.tasks.join(', ')} · ${rt('rezervă','reserve')} ${p.reserve}%</div>
+      <button data-op="pause">${p.paused?rt('Activează rutarea','Enable routing'):rt('Pauză rutare','Pause routing')}</button>
+      <button data-op="edit">${rt('Modifică','Edit')}</button>
+      <button data-op="check">${rt('Verifică login','Check login')}</button>
+      ${p.managed && p.paused?'<button data-op="login">'+(p.account?.kind==='signed'?rt('Schimbă contul','Switch account'):rt('Conectare','Sign in'))+'</button>':''}</div>`;
+  }).join('') || (DATA.profiles===null?rt('Verifică profiles.json','Check profiles.json'):rt('Adaugă primul profil','Add first profile'));
+  if(accounts._html!==html){
+    accounts._html=html; accounts.innerHTML=html;
+    [...accounts.children].forEach((el,i)=>el.querySelectorAll('[data-op]').forEach(b=>b.onclick=async()=>{
+      const p=ps[i], op=b.dataset.op;
+      if(op==='edit')return editProfile(p);
+      if(op==='login'&&!confirm(rt('Deschizi autentificarea oficială pentru ','Open official sign-in for ')+p.name+'?'))return;
+      b.disabled=true;
+      const r=await post('/api/manage',{op:'profile_'+op,profile:p.name,paused:!p.paused});
+      b.disabled=false;
+      const info=op==='check'?(r.ok?rt('Client autentificat','Client signed in'):rt('Autentificare neconfirmată','Login not verified')):
+        r.ok?(op==='login'?rt('Finalizează conectarea în client, apoi activează profilul.','Sign in in the client, then enable the profile.'):rt('Actualizat','Updated')):
+        rt('Operația a eșuat. Verifică autentificarea și configurarea.','Action failed. Check sign-in and configuration.');
+      $('#account-status').textContent=p.name+' · '+info;
+      await load();
+    }));
+  }
+  const folder=$('#target'), pick=$('#pick'), task=$('#task');
+  const folders=[...new Set(ps.map(p=>p.folder))], prev=folder.value;
+  if(folder._key!==JSON.stringify(folders)){
+    folder._key=JSON.stringify(folders);
+    folder.innerHTML=folders.map(f=>'<option>'+esc(f)+'</option>').join('');
+    if(folders.includes(prev))folder.value=prev;
+  }
+  const pool=candidates(ps,folder.value,task.value), selected=pick.value;
+  const key=JSON.stringify([folder.value,task.value,pool.map(p=>[p.name,p.left,loginLabel(p)])]);
+  if(reset||pick._key!==key){
+    const first=pick._key===undefined;
+    pick._key=key;
+    pick.innerHTML='<option value="">'+(!pool.length?rt('Niciun profil eligibil','No eligible profile'):rt('Alege profilul','Select profile'))+'</option>'+
+      pool.map(p=>'<option value="'+esc(p.name)+'">'+esc(p.name)+' · '+esc(loginLabel(p))+' · '+(p.left===null?'?':Math.floor(p.left)+'%')+'</option>').join('');
+    if(!reset&&!first)pick.value=pool.some(p=>p.name===selected)?selected:'';
+    else if(pool[0]?.left!=null)pick.value=pool[0].name;
+    $('#advice').textContent=pool[0]?.left!=null?rt('Cea mai mare cotă disponibilă · ','Most quota remaining · ')+pool[0].name:
+      pool.length?rt('Cotele lipsesc. Alege manual.','No quota data. Choose manually.'):rt('Verifică rolul, rezerva și terminalele deschise.','Check roles, reserves and open terminals.');
+  }
+}
+function editProfile(p){
+  const box=$('#profile-editor');
+  box.hidden=false;
+  $('#profile-name').value=p?.name||''; $('#profile-name').disabled=!!p;
+  $('#profile-engine').value=p?.engine||'codex'; $('#profile-engine').disabled=!!p;
+  $('#profile-dir').value=p?.folder||$('#target').value;
+  $('#profile-reserve').value=p?.reserve??10;
+  box.querySelectorAll('[type=checkbox]').forEach(c=>c.checked=!p||p.tasks.includes(c.value));
+  $('#save-profile').onclick=async e=>{
+    const button=e.currentTarget;
+    button.disabled=true;
+    const r=await post('/api/manage',{op:p?'profile_edit':'profile_add',profile:$('#profile-name').value,
+      engine:$('#profile-engine').value,folder:$('#profile-dir').value.trim(),reserve:$('#profile-reserve').valueAsNumber,
+      tasks:[...box.querySelectorAll(':checked')].filter(c=>c.type==='checkbox').map(c=>c.value)});
+    button.disabled=false;
+    if(r.ok){box.hidden=true;await load();}
+    $('#account-status').textContent=r.ok?(p?rt('Salvat','Saved'):rt('Profil în pauză. Apasă Conectare, apoi Activează.','Profile paused. Sign in, then enable.')):
+      rt('Verifică numele unic, dosarul existent, rolurile și rezerva 0–99.','Check unique name, existing folder, roles and reserve 0–99.');
+  };
+  box.scrollIntoView({block:'nearest'});
+}
+$('#router').onclick=()=>{
+  if (!DATA) return;
+  const body=`<div class="dispatch"><section>
+    <h4>${rt('Conturi și limite','Accounts and limits')}</h4>
+    <div id="accounts" style="max-height:49vh;overflow:auto"></div>
+    <button id="add-profile">＋ ${rt('Adaugă profil','Add profile')}</button>
+    <div id="account-status" role="status" class="note"></div>
+    <div class="account" id="profile-editor" hidden>
+      <label>${rt('Nume local','Local name')}</label><input id="profile-name" maxlength="48">
+      <label>AI</label><select id="profile-engine"><option value="codex">ChatGPT / Codex</option><option value="claude">Claude Code</option></select>
+      <label>${rt('Dosar de lucru','Workspace')}</label><input id="profile-dir" list="known-dirs">
+      <datalist id="known-dirs">${[...new Set(DATA.projects.flatMap(p=>p.agents.map(a=>a.cwd)).filter(Boolean))].map(s=>'<option value="'+esc(s)+'"></option>').join('')}</datalist>
+      <label>${rt('Rezervă minimă (%)','Minimum reserve (%)')}</label><input type="number" id="profile-reserve" min="0" max="99">
+      ${['code','plan','review'].map(k=>'<label class="radio"><input type="checkbox" value="'+k+'">'+k+'</label>').join('')}
+      <button id="save-profile">${rt('Salvează','Save')}</button><button id="cancel-profile">${rt('Renunță','Cancel')}</button>
+    </div>
+    <h4>${rt('Consum în 60 s','Usage in 60 s')}</h4>
+    <div id="burn-list" style="max-height:145px;overflow:auto"></div>
+    <details><summary>${rt('Alerte și istoric','Alerts and history')}</summary>
+    <label>${rt('Prag pe agent, tokeni noi pe minut · critic la dublu. Recitirea contextului după o pauză nu se numără.','New tokens per minute, per agent · critical at double. Reloading the context after a break does not count.')}</label>
+    <input type="number" id="burn" min="1" value="${limit()}"><button id="notify"></button>
+    <button id="clear-history">${rt('Șterge istoricul','Clear history')}</button><div id="alert-history"></div></details>
+    </section><section>
+    <h4>${rt('Sesiune nouă','New session')}</h4>
+    <label>${rt('Dosar','Folder')}</label><select id="target"></select>
+    <label>${rt('Sarcină','Task')}</label><select id="task"><option value="code">Code</option><option value="review">Review</option><option value="plan">Plan</option></select>
+    <label>${rt('Profil','Profile')}</label><select id="pick"></select><p class="note" id="advice"></p>
+    <label>${rt('Instrucțiuni','Instructions')}</label><textarea id="request" maxlength="8000"></textarea>
+    <button id="brief">${rt('Rezumă local','Summarize locally')} · Llama 3</button>
+    <div id="draft" hidden><label>${rt('Compară și verifică înainte de folosire','Compare and check before use')}</label><textarea id="proposal"></textarea>
+    <button id="use-brief">${rt('Înlocuiește textul','Replace text')}</button></div>
+    <p class="note" id="brief-status"></p>
+    <p class="note">${rt('Pauza profilului blochează doar lansările noi. Oprește execuția în terminal sau din lista de consum.','Pausing a profile blocks new launches only. Stop a running agent in its terminal or in the usage list.')}</p>
+    </section></div>`;
+  const launch=async()=>{
+    const p=(DATA.profiles||[]).find(x=>x.name===$('#pick').value), text=$('#request').value.trim();
+    if (!p || !text) return {ok:false,info:rt('Alege profilul și scrie cererea.','Select profile and enter prompt.')};
+    if (!confirm(p.name+' · '+p.engine+'\n'+loginLabel(p)+'\n'+p.folder+'\n'+rt('Pornești o sesiune nouă?','Start a new session?'))) return;
+    const r=await post('/api/manage',{op:'profile_launch',profile:p.name,engine:p.engine,folder:p.folder,task:$('#task').value,text,expected:p.account});
+    if(r.changed)return {ok:false,info:rt('Contul s-a schimbat sau nu a putut fi confirmat. Verifică din nou profilul.','Account changed or could not be verified. Check the profile again.')};
+    return {...r,info:r.ok?rt('Terminal lansat','Terminal launched'):rt('Verifică profilul, activitatea și cota.','Check profile, activity and quota.')};
+  };
+  const dialog=modal(rt('Orchestrator AI','AI router'),body,launch,rt('Pornește','Start'));
+  $('#add-profile').onclick=()=>editProfile(null);
+  $('#cancel-profile').onclick=()=>$('#profile-editor').hidden=true;
+  $('#clear-history').onclick=async()=>{await post('/api/manage',{op:'alerts',clear:true});load();};
+  $('#brief').onclick=async e=>{
+    const b=e.currentTarget, text=$('#request').value;
+    if(!text.trim())return;
+    b.disabled=true; $('#draft').hidden=true; $('#brief-status').textContent=rt('Se rezumă local. Prima încărcare poate dura câteva minute.','Summarizing locally. First load may take several minutes.');
+    const r=await post('/api/manage',{op:'profile_brief',text});
+    if(!dialog.isConnected)return;
+    b.disabled=false;
+    $('#brief-status').textContent=r.ok?text.length+' → '+r.brief.length+rt(' caractere',' characters'):rt('Niciun rezumat disponibil. Hub respinge textele mai lungi sau cu cifre schimbate. Verifică și Ollama.','No summary available. Longer drafts or changed numbers are rejected. Also check Ollama.');
+    if(r.ok){$('#proposal').value=r.brief; $('#draft').hidden=false;}
+  };
+  $('#use-brief').onclick=()=>{
+    const a=$('#request'), b=$('#proposal');
+    [a.value,b.value]=[b.value,a.value];
+  };
+  $('#burn').onchange=async e=>{const b=e.target, v=b.valueAsNumber; if(Number.isInteger(v)&&v>=1)await post('/api/manage',{op:'alerts',limit:v}); await load(); b.value=limit();};
+  const notify=$('#notify');
+  const label=()=>notify.textContent=rt('Notificări Windows','Windows notifications')+' · '+(DATA.alerts?.notify?'ON':'OFF');
+  label();
+  notify.onclick=async()=>{
+    await post('/api/manage',{op:'alerts',notify:!DATA.alerts?.notify});
+    await load(); label();
+  };
+  monitor();
+  $('#task').onchange=$('#target').onchange=()=>updateAccounts(true);
+};
+
 function render(){
   if (!DATA) return;
+  monitor();
   const p = PROJ && DATA.projects.find(x => x.name === PROJ);
   if (PROJ && !p && PROJ !== '*') { PROJ = null; }
   const tipOn = $('#tip') && $('#tip').style.display === 'block';
@@ -1041,12 +1315,13 @@ function renderHome(){
   let h = `<div class="hello">${t('pick', {g})}</div>
     <p class="sub" style="margin-bottom:4px">${t('summary', {w:c.working, a:c.waiting, s:c.stuck, z:c.sleeping})}</p>`;
   const su = sumUsage(all), hub = DATA.hub_usage || {};
+  if(DATA.profiles?.length)h+='<div class="quota-grid">'+DATA.profiles.map(p=>'<div class="account"><b>'+esc(p.name)+'</b><span class="who">'+esc(loginLabel(p))+'</span>'+quotaBars(p)+'</div>').join('')+'</div>';
   h += `<p class="sub">📊 ${t('u_home', {t: fmtTok(su.day.tok), c: fmtUsd(su.day.cost), h: fmtTok(su.hour.tok)})}${hub.msgs ? ' · ' + t('u_home_hub', {n: hub.msgs, t: fmtTok(hub.tok)}) : ''}</p>
     ${(DATA.trash || []).length ? `<div class="ptools" style="margin:0 0 16px"><button id="trash">${t('trash_h', {n: DATA.trash.length})}</button></div>` : ''}<div class="grid">`;
   const projects = [...DATA.projects, {name:'*', emoji:'🌈', color:'#e8875b', description:t('all_desc'), agents: all}];
   for (const p of projects){
     const cc = counts(p.agents);
-    const minis = p.agents.slice(0, 8).map(a => mascot(hue(a.title), a.status, a.title)).join('');
+    const minis = p.agents.slice(0, 8).map(a => '<span title="'+esc(a.title+' · '+agentAccount(a).text)+'">'+mascot(hue(a.title), a.status, a.title)+'</span>').join('');
     const desc = p.name === '@other' ? t('other_desc') : p.description;
     h += `<div class="proj" style="--c:${p.color};${p.agents.length?'':'opacity:.55'}" data-p="${esc(p.name)}">
       <div class="em">${p.emoji}</div><h3>${esc(projName(p.name))}</h3><p>${esc(desc)}</p>
@@ -1071,9 +1346,10 @@ function card(a){
   const subsActive = a.subagents.filter(s => !s.done && s.age < 300).length;
   return `<div class="ag ${SEL===a.id?'sel':''}" data-id="${a.id}">
     <div class="top">${mascot(hue(a.title), a.status, a.title)}
-      <div><h3>${esc(a.title)}${eng(a)}</h3>
+      <div><h3>${esc(a.title)}${eng(a)}</h3>${accountBadge(a)}
       ${pill(a)}
       ${persona(a.title) ? `<div class="persona">${esc(persona(a.title))}</div>` : ''}</div></div>
+    ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
     <div class="act">${esc(activity(a))}</div>
     <div class="meta">${a.running?`<span><span class="on-dot"></span> ${t(a.mode==='background'?'in_bg':a.mode==='app'?'in_codex':'in_term')}</span>`:''}<span>🕒 ${ago(a.age)}</span>${a.branch?`<span>🌿 ${esc(a.branch)}</span>`:''}${a.wsl?'<span>🐧 WSL</span>':''}${PROJ==='*'?`<span>📁 ${esc(projName(a.project))}</span>`:''}${a.usage && a.usage.tok ? `<span title="${esc(t('step_hint'))}">📊 ${t('per_step', {t: fmtTok(a.usage.context)})} · ${t('mini', {t: fmtTok(a.usage.day.tok)})}</span>` : ''}${a.model ? `<span>🧠 ${esc(modelEffort(a))}</span>` : ''}${cmpBadge(a)}</div>
     ${a.subagents.length ? `<div class="subs">${t('n_subs', {n: a.subagents.length})}${subsActive?` · <b style="color:var(--work)">${t('n_active', {n: subsActive})}</b>`:''}</div>` : ''}
@@ -1142,6 +1418,7 @@ function speech(a){
   return s.length > 70 ? s.slice(0, 69) + '…' : s;
 }
 const ROOM = `<div class="room-top"><span class="name"></span><span class="usage-mini"></span><span class="pillw"></span></div>
+  <span class="who"></span>
   <div class="scene"><div class="wall"></div><div class="planks"></div>
     <div class="prop p-mail">📮</div>
     <div class="prop p-terminal"><div class="screen"></div><div class="stand"></div></div>
@@ -1179,6 +1456,9 @@ function updateRoom(el, a){
   el.classList.toggle('asking', !!a.asks);
   el.classList.toggle('working', a.status === 'working');
   el.querySelector('.name').textContent = a.title;
+  const identity=agentAccount(a), badge=el.querySelector('.who');
+  badge.textContent=(identity.warn?'⚠ ':'👤 ')+identity.text;
+  badge.classList.toggle('warn',!!identity.warn);
   el.querySelector('.usage-mini').textContent = [a.model ? '🧠 ' + modelEffort(a) : '', a.usage && a.usage.context ? '📊 ' + t('per_step', {t: fmtTok(a.usage.context)}) : '', (compactInfo(a) || {}).warm ? '📝' : ''].filter(Boolean).join('  ');
   el.querySelector('.pillw').innerHTML = pill(a) + (a.mode ? ` <span title="${t(a.mode==='background'?'bg_title':'term_title_short')}">${a.mode==='background'?'👻':'🖥️'}</span>` : '');
   const bot = el.querySelector('.bot');
@@ -1223,12 +1503,12 @@ function renderWorkshop(p, head){
   nobody.hidden = awake.length > 0;
   if (!awake.length) nobody.innerHTML = `${mascot('#e8875b','sleeping')}<p>${t('all_asleep')}</p>`;
   const asleep = p.agents.filter(a => a.status === 'sleeping');
-  const dk = MASCOTS + SEL + asleep.map(a => a.id).join();
+  const dk = MASCOTS + SEL + asleep.map(a => a.id+agentAccount(a).text).join();
   const d = root.querySelector('.dorm-wrap');
   if (d.dataset.k !== dk){
     d.dataset.k = dk;
     d.innerHTML = asleep.length ? `<div class="dorm"><h4>${t('dorm', {n: asleep.length})}</h4><div class="beds">${asleep.map(a =>
-      `<div class="bed ${SEL===a.id?'sel':''}" data-id="${a.id}" title="${esc(a.title)} · ${esc(ago(a.age))}">${mascot(hue(a.title), 'sleeping', a.title)}<div>${esc(a.title.length > 24 ? a.title.slice(0,23)+'…' : a.title)}</div></div>`).join('')}</div></div>` : '';
+      `<div class="bed ${SEL===a.id?'sel':''}" data-id="${a.id}" title="${esc(a.title)} · ${esc(ago(a.age))}">${mascot(hue(a.title), 'sleeping', a.title)}<div>${esc(a.title.length > 24 ? a.title.slice(0,23)+'…' : a.title)}</div>${accountBadge(a)}</div>`).join('')}</div></div>` : '';
     d.querySelectorAll('.bed').forEach(el => el.onclick = () => { SEL = el.dataset.id; LASTRES = null; render(); });
   }
   envelopes();
@@ -1368,17 +1648,12 @@ function modelName(m){
 }
 const eng = a => a.engine === 'codex' ? `<span class="eng">${t('codex_badge')}</span>` : '';
 const CODEX_EFFORTS = ['low','medium','high','xhigh','max','ultra'];
-function codexRate(){
-  const r = (DATA.codex || {}).rate; if (!r || !r.primary) return '';
-  const h = r.primary.resets_at ? new Date(r.primary.resets_at * 1000).toLocaleTimeString(LANG === 'ro' ? 'ro-RO' : 'en-GB', {hour:'2-digit', minute:'2-digit'}) : '';
-  return t('codex_rate', {p: Math.round(r.primary.used_percent)}) + (r.secondary ? t('codex_rate_w', {p: Math.round(r.secondary.used_percent)}) : '') + (h ? t('codex_reset', {h}) : '');
-}
 const modelEffort = a => a.model ? `${modelName(a.model)}${a.effort ? ' · ' + a.effort : ''}` : '';
 function renderUsage(p, head){
   const all = p.agents.filter(a => a.usage && a.usage.req);
   const agents = all.filter(a => a.usage.win && a.usage.win.tok);
   const s = sumUsage(all), R = DATA.range || {from: 0, to: 0, step: 3600};
-  const key = LANG + JSON.stringify([R.from, s.tok, s.w.tok, all.map(a => a.id + a.status + (a.compact || {}).state), p.auto_compact, p.prompt_suggestions]);
+  const key = LANG + JSON.stringify([R.from, s.tok, s.w.tok, all.map(a => a.id + a.status + agentAccount(a).text + (a.compact || {}).state), p.auto_compact, p.prompt_suggestions]);
   if (USAGE_KEY === key && $('#usage')) return;
   USAGE_KEY = key;
   const loc = LANG === 'ro' ? 'ro-RO' : 'en-GB';
@@ -1425,7 +1700,7 @@ function renderUsage(p, head){
     <div class="box"><h3>${t('u_agents')}</h3>
       <table class="utable"><thead><tr><th>${t('u_col_agent')}</th><th class="num">${t('u_col_day')}</th><th></th><th class="num">${t('u_col_total')}</th><th class="num">${t('u_col_cost')}</th><th>${t('u_col_ctx')}</th><th class="num" title="${esc(t('step_hint'))}">${t('u_col_step')}</th><th class="num">${t('u_col_cache')}</th><th class="num">${t('u_col_subs')}</th><th>🧠</th></tr></thead><tbody>
       ${rows.map(a => { const u = a.usage, ci = u.in + u.cr + u.cw;
-        return `<tr class="click" data-id="${a.id}"><td><b>${esc(a.title)}</b>${PROJ === '*' ? ` <span class="usage-mini">· ${esc(projName(a.project))}</span>` : ''}${(a.tips||[]).length ? ' 💡' : ''}</td>
+        return `<tr class="click" data-id="${a.id}"><td><b>${esc(a.title)}</b>${PROJ === '*' ? ` <span class="usage-mini">· ${esc(projName(a.project))}</span>` : ''}${(a.tips||[]).length ? ' 💡' : ''}${accountBadge(a)}</td>
           <td class="num">${fmtTok(u.win.tok)}</td><td>${spark(u.win.bins)}</td><td class="num">${fmtTok(u.tok)}</td><td class="num">${fmtUsd(u.win.cost)}</td>
           <td><div class="gauge"><div class="track"><div class="fill" style="width:${Math.min(100, 100 * u.context / (u.window || 1e6))}%"></div></div><span>${fmtTok(u.context)}</span></div></td>
           <td class="num">${stepCell(u)}</td>
@@ -1511,6 +1786,7 @@ function linkMap(p){
     const st = a ? a.status : 'sleeping';
     const out = a && !inProj.has(a.title) ? ` <tspan style="fill:var(--muted);font-weight:600">· ${esc(projName(a.project))}</tspan>` : '';
     ns += `<g class="node" data-id="${a ? a.id : ''}" transform="translate(${x-55},${y-60})">
+      ${a?'<title>'+esc(agentAccount(a).text)+'</title>':''}
       ${mascot(hue(n), st, n).replace('<svg', '<svg width="110" height="110"')}
       <text x="55" y="124" text-anchor="middle" style="font-size:15px">${esc(n.length > 22 ? n.slice(0,21)+'…' : n)}${out}</text>
       ${a && a.running ? `<circle cx="88" cy="22" r="6" fill="#7cc576" stroke="var(--card)" stroke-width="2"/>` : ''}</g>`;
@@ -1567,7 +1843,7 @@ function renderPanel(){
   const mChoices = cx ? ((DATA.codex || {}).models || []).map(m => [m[0], 'ChatGPT']) : MODEL_CHOICES;
   const eChoices = cx ? CODEX_EFFORTS : EFFORT_CHOICES;
   P.querySelector('#pinfo').innerHTML = `<div class="ph">${mascot(hue(a.title), a.status, a.title)}
-      <div><h3 style="margin:0">${esc(a.title)}${eng(a)}</h3>${pill(a)}
+      <div><h3 style="margin:0">${esc(a.title)}${eng(a)}</h3>${accountBadge(a)}${pill(a)}
         ${persona(a.title) ? `<div class="persona">${esc(persona(a.title))}</div>` : ''}</div>
       <span style="margin-left:auto;display:flex;gap:2px;align-items:center">
         <button class="ibtn" id="a-edit" title="${esc(t('a_edit'))}">✏️</button>
@@ -1579,7 +1855,7 @@ function renderPanel(){
         <p><b>${t(a.asks==='approval'?'ask_approval':'ask_question')}</b>
         ${t(a.mode==='background'?'ask_bg':'ask_term')} ${t('ask_wait')}</p>
         <button class="term" id="term2" ${SENDING?'disabled':''}>${t(a.mode==='background'?'btn_answer':'btn_show')}</button></div>` : ''}
-      ${cx && codexRate() ? `<div class="usage-mini" style="margin:6px 0;white-space:normal">🟢 ${esc(codexRate())}</div>` : ''}
+      ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
       ${!cx && !a.wsl && (DATA.codex || {}).available ? (() => { const r = a.review;
         if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${t('rv_btn')}</button></div>`;
         if (r.state === 'running') return `<div class="act cmp">${t('rv_running')}</div>`;
@@ -1660,6 +1936,9 @@ function renderPanel(){
   box.oninput = () => DRAFT[a.id] = box.value;
   box.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#send').click(); };
   const run = async (path, body, clear) => {
+    const identity=agentAccount(a);
+    if(identity.warn && ['/api/send','/api/open'].includes(path) &&
+       !confirm(identity.text+'\n'+rt('Continui cu această sesiune?','Continue with this session?')))return;
     SENDING = true; LASTRES = null; renderPanel();
     LASTRES = await post(path, body);
     if (LASTRES.ok && clear){ DRAFT[a.id] = ''; const b = $('#msg'); if (b) b.value = ''; }
@@ -1799,6 +2078,10 @@ async function deleteProject(p){
   load();
 }
 
+function showNewAccount(){
+  const engine=$('#f-engine')?.value||'claude';
+  $('#new-account').textContent='👤 '+loginLabel((DATA.profiles||[]).find(p=>p.engine===engine && p.default));
+}
 function agentForm(projName){
   const all = DATA.projects.flatMap(p => p.agents);
   const mine = all.filter(a => a.project === projName && !a.wsl);
@@ -1812,6 +2095,7 @@ function agentForm(projName){
   const eOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? CODEX_EFFORTS : EFFORT_CHOICES).map(e => `<option>${e}</option>`).join('');
   const body = `<label>${t('f_name')}</label><input id="f-name" maxlength="60">
     ${cxOk ? `<label>${t('f_engine')}</label><select id="f-engine"><option value="claude">${t('e_claude')}</option><option value="codex">${t('e_codex')}</option></select>` : ''}
+    <div class="who" id="new-account"></div>
     <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>
     <label>${t('f_folder')}</label><input id="f-folder" list="f-folders" value="${esc(popular.length ? popular[0][0] : '')}">
       <datalist id="f-folders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist><p class="note">${t('f_folder_note')}</p>
@@ -1826,7 +2110,9 @@ function agentForm(projName){
     folder: val(m, 'f-folder'), model: val(m, 'f-model'), effort: val(m, 'f-effort'), text: val(m, 'f-text'),
     background: (m.querySelector('input[name=f-where]:checked') || {}).value === 'bg'}), t('b_start'));
   const eg = md && md.querySelector('#f-engine');
+  showNewAccount();
   if (eg) eg.onchange = () => { const cx = eg.value === 'codex';
+    showNewAccount();
     md.querySelector('#f-model').innerHTML = mOpts(cx); md.querySelector('#f-effort').innerHTML = eOpts(cx); };
 }
 
