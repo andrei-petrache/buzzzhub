@@ -64,6 +64,17 @@ Un terminal Claude consumă din contul conectat în dosarul lui, oricine a înce
 
 Confirmarea pornește un terminal nou al clientului oficial, doar cu cererea introdusă. Promptul este argument local al procesului, deci evită secretele. Nu se transferă conversația și nu se reîncearcă automat o acțiune care ar putea dubla editări. Verifică dacă alt agent lucrează deja în același dosar. Profilurile suplimentare au monitorizare separată în acest panou. Nu primesc automat toate comenzile atelierului.
 
+## Mută un agent pe alt cont
+
+În panoul agentului apasă **🔀 Mută**, alege contul și confirmă. Lângă fiecare cont vezi cât a rămas din limită. Hub nu mută niciodată singur.
+
+- **Toată conversația**: numai între conturi Claude. Hub oprește agentul, mută fișierul conversației în dosarul celuilalt cont și îl redeschide acolo. Numele, proiectul și istoricul rămân. Dacă agentul era în mijlocul lucrului sau l-a oprit limita, continuă singur de la pasul următor. Dacă terminase, îți așteaptă mesajul. Pasul întrerupt chiar în clipa mutării se poate repeta. Serverul încarcă o dată contextul pe contul nou, iar asta intră în limită. Poți muta agentul înapoi la fel.
+- **Un rezumat (agent nou)**: merge și între Claude și ChatGPT, și pentru sesiunile din aplicația Claude. Hub face local, fără tokeni, un fișier de predare în `relay/handoff`: ultimul rezumat, ultimele cereri, ultimele răspunsuri, pașii turei întrerupte și fișierele editate. Agentul nou îl citește și continuă direct, fără să refacă sau să reverifice. Cel vechi rămâne în listă. Fișierul de predare nu se șterge singur.
+
+Ce ai scris în căsuța de mesaj pleacă odată cu agentul. Dacă agentul aștepta un acord de la tine, te întreabă din nou.
+
+Pe alt cont Claude, agentul primește la pornire permisiunile, protecțiile (hooks), memoria proiectului și legătura cu ceilalți agenți de la contul principal. Parolele, cheile și celelalte servere MCP nu se copiază. Dacă folderul nu e marcat ca sigur pe contul nou, fereastra îți cere o confirmare.
+
 ## Alerte
 
 Pragul inițial este 50.000 de tokeni noi în ultimele 60 s per agent, cu subagenții lui. Citirile din cache nu se numără. Nici cea mai mare scriere în cache din fiecare jurnal nu se numără: după o pauză, o conversație lungă își rescrie o dată tot contextul. La dublul pragului alerta este critică. Același agent este anunțat cel mult o dată la cinci minute pentru fiecare nivel. Un cont ajuns la rezervă este anunțat o singură dată până la resetare.

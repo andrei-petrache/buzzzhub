@@ -62,7 +62,7 @@ def _script_path(sid, ext):
     return SCRIPTS / f"open-{sid[:8]}.{ext}"
 
 
-def _bash_script(sid, title, header, command, cwd, bye):
+def _bash_script(sid, title, header, command, cwd, bye, env=None):
     """command = list of arguments, quoted for bash."""
     p = _script_path(sid, "sh")
     lines = ["#!/usr/bin/env bash",
@@ -72,6 +72,8 @@ def _bash_script(sid, title, header, command, cwd, bye):
     for i, line in enumerate(header):
         colour = "1;33" if i == 0 else "0;37"
         lines.append(f"printf '\\033[{colour}m%s\\033[0m\\n' {shlex.quote(line)}")
+    if env:                                          # only for this command, not for the shell that stays after it
+        command = ["env"] + [f"{k}={v}" for k, v in env.items()] + list(command)
     lines += ["printf '\\n'",
               " ".join(shlex.quote(x) for x in command),
               # Claude turns on mouse reporting; when it is killed (😴 sleep) it can't turn it off, and every
@@ -84,27 +86,28 @@ def _bash_script(sid, title, header, command, cwd, bye):
     return p
 
 
-def _cmd_script(sid, title, header, command, cwd, bye):
+def _cmd_script(sid, title, header, command, cwd, bye, env=None):
     p = _script_path(sid, "cmd")
     esc = lambda s: re.sub(r'([&|<>^%"])', "", s)       # echo cannot easily print these
     q = lambda a: a if re.fullmatch(r"[\w.:\\/-]+", a) else '"' + a.replace('"', "") + '"'
     lines = ["@echo off", "chcp 65001 >nul", f"title {esc(title)}", f'cd /d "{cwd}" 2>nul', "echo."]
     lines += [f"echo {esc(line)}" if line else "echo." for line in header]
-    lines += ["echo.", " ".join(q(x) for x in command), "echo.", f"echo {esc(bye)}"]
+    lines += ["echo.", "setlocal"] + [f'set "{k}={v}"' for k, v in (env or {}).items()]
+    lines += [" ".join(q(x) for x in command), "endlocal", "echo.", f"echo {esc(bye)}"]
     p.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
     return p
 
 
 # ---------------------------------------------------------------- opening
-def open_window(sid, title, header, command, cwd, preferred="auto", bye=""):
-    """Opens a new terminal window. Returns (True, terminal name) or (False, error)."""
+def open_window(sid, title, header, command, cwd, preferred="auto", bye="", env=None):
+    """Opens a new terminal window; env = extra variables for the command. Returns (True, terminal name) or (False, error)."""
     cwd = cwd if cwd and Path(cwd).is_dir() else str(Path.home())
     kind = pick(preferred)
     full_title = _clean(title, 60) + " · BuzzzHub"
     try:
         if kind == "gitbash":
             g = git_bash()
-            s = _bash_script(sid, full_title, header, command, cwd, bye)
+            s = _bash_script(sid, full_title, header, command, cwd, bye, env)
             env = dict(os.environ, MSYSTEM="MINGW64", CHERE_INVOKING="1")
             icon = g / "mingw64" / "share" / "git" / "git-for-windows.ico"
             cmd = [str(g / "usr" / "bin" / "mintty.exe"), "-t", full_title, "-s", "120,34"]
@@ -114,16 +117,16 @@ def open_window(sid, title, header, command, cwd, preferred="auto", bye=""):
             subprocess.Popen(cmd, cwd=cwd, env=env, close_fds=True)
             return True, "Git Bash"
         if kind == "wt":
-            s = _cmd_script(sid, full_title, header, command, cwd, bye)
+            s = _cmd_script(sid, full_title, header, command, cwd, bye, env)
             subprocess.Popen(["wt", "-w", "new", "new-tab", "--title", full_title, "--suppressApplicationTitle",
                               "-d", cwd, "cmd", "/k", str(s)], cwd=cwd, close_fds=True)
             return True, "Windows Terminal"
         if kind == "cmd":
-            s = _cmd_script(sid, full_title, header, command, cwd, bye)
+            s = _cmd_script(sid, full_title, header, command, cwd, bye, env)
             subprocess.Popen(["cmd", "/k", str(s)], cwd=cwd, close_fds=True,
                              creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
             return True, "cmd"
-        s = _bash_script(sid, full_title, header, command, cwd, bye)
+        s = _bash_script(sid, full_title, header, command, cwd, bye, env)
         s.chmod(0o755)
         if kind == "terminal":
             script = f'tell application "Terminal" to do script "bash {s.as_posix()}"'

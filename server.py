@@ -19,6 +19,7 @@ import threading
 import time
 import unicodedata
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -38,6 +39,7 @@ import usage  # noqa: E402  (needs the path above)
 import codex  # noqa: E402
 import routing  # noqa: E402
 import accounts  # noqa: E402
+import moving  # noqa: E402
 import watch  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
@@ -107,6 +109,7 @@ def roots():
     cfg = load_config()
     for extra in cfg.get("extra_roots", []):
         out.append(Path(extra))
+    out += [h / "projects" for h in moving.homes()]  # the other Claude accounts
     if os.name == "nt" and cfg.get("scan_wsl", True):
         try:
             for distro in Path(r"\\wsl.localhost").iterdir():
@@ -201,9 +204,8 @@ PIPE_NAME = {}  # pipe address -> session name (learned from received messages +
 
 
 def pipes_from_registry():
-    d = Path.home() / ".claude" / "sessions"
     try:
-        for f in d.glob("*.json"):
+        for f in [f for h in [moving.MAIN] + moving.homes() for f in (h / "sessions").glob("*.json")]:
             try:
                 x = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -518,11 +520,13 @@ def running_sessions():
         return _live["val"]
     val = None
     if CLAUDE:
+        def ask(home):                               # each account keeps its own list
+            r = subprocess.run([CLAUDE, "agents", "--json"], capture_output=True, timeout=15, creationflags=NO_WIN,
+                               env=dict(os.environ, CLAUDE_CONFIG_DIR=str(home)) if home else None)
+            return {x["sessionId"]: x for x in json.loads(r.stdout.decode("utf-8", "replace")) if x.get("sessionId")}
         try:
-            r = subprocess.run([CLAUDE, "agents", "--json"], capture_output=True, timeout=15,
-                               creationflags=NO_WIN)
-            val = {x["sessionId"]: x for x in json.loads(r.stdout.decode("utf-8", "replace"))
-                   if x.get("sessionId")}
+            with ThreadPoolExecutor(4) as pool:
+                val = {k: v for d in pool.map(ask, [None] + moving.busy_homes()) for k, v in d.items()}
         except (OSError, ValueError, subprocess.SubprocessError):
             val = None
     _live.update(t=time.time(), val=val)
@@ -608,6 +612,7 @@ def state(days, rng=None):
     by_process = processes.sessions()     # safety net: running sessions missing from `claude agents`
     agents = []
     all_sent = []
+    others = moving.homes()
     for root in roots_cached():
         try:
             files = list(root.glob("*/*.jsonl"))
@@ -661,6 +666,7 @@ def state(days, rng=None):
                 "id": sid, "title": p["title"] or p["first"] or ("untitled · " + sid[:6]),
                 "has_title": bool(p["title"]),
                 "profile_key": accounts.tag(str(root.parent.resolve())) if not wsl and root.name == "projects" else None,
+                "home": str(root.parent) if not wsl and root.parent != moving.MAIN and root.parent in others else None,
                 "owner": p.get("owner"), **{k: (usage.INDEX.files.get(str(f)) or {}).get(k) for k in ("app", "payer")},
                 "project": find_project(sid, p, cfg),
                 "cwd": next((c for c, _ in p["cwds"] if not _generic(c, shared)), p["cwd_start"] or p["cwd"]),
@@ -794,6 +800,12 @@ def log_message(a, text, via, **extra):
     _live["t"] = 0
 
 
+def _env(a):
+    """Environment of a client that works on this agent: its own account (None = the default one)."""
+    more = moving.extra_env(a, load_config())
+    return dict(os.environ, **more) if more else None
+
+
 def _launch_dir(a):
     c = a.get("cwd_start") or a.get("cwd")
     return c if c and Path(c).is_dir() else str(Path.home())
@@ -822,20 +834,14 @@ def _project_settings(a, cfg=None):
     """The project's saving settings (config.json: auto_compact, prompt_suggestions) as --settings <file>."""
     cfg = cfg or load_config()
     proj = next((x for x in cfg.get("projects", []) if x.get("name") == a.get("project")), {})
-    s = {}
+    s = moving.inherited(_launch_dir(a)) if a.get("home") else {}
     win = proj.get("auto_compact")
     if isinstance(win, int) and 100_000 <= win <= 1_000_000:
         s["env"] = {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(win)}
     if proj.get("prompt_suggestions") is False:
         s["promptSuggestionEnabled"] = False      # one extra full-context read after every reply
-    if not s:
-        return []
-    body = json.dumps(s, sort_keys=True)
-    RELAY_DIR.mkdir(exist_ok=True)
-    f = RELAY_DIR / f"settings-{hashlib.sha1(body.encode()).hexdigest()[:10]}.json"
-    if not f.exists():
-        f.write_text(body, encoding="utf-8")
-    return ["--settings", str(f)]
+    out = moving.bridge_flag() if a.get("home") else []
+    return out + (["--settings", moving.scratch("settings", s)] if s else [])
 
 
 def set_project_settings(name, auto_compact, prompt_suggestions):
@@ -885,7 +891,7 @@ def _compact_run(a):
             break
         _live["t"] = 0
         time.sleep(1)
-    _forget_stopped_job(sid)
+    _forget_stopped_job(a)
     cmd = [CLAUDE, "-p", "--resume", sid, "--output-format", "json"]
     if str(a.get("model") or "").startswith("claude-"):
         cmd += ["--model", a["model"]]                # same model, or the cache is lost
@@ -894,7 +900,8 @@ def _compact_run(a):
     cmd += _project_settings(a) + ["/compact"]
     before = ((a.get("usage") or {}).get("context") or 0)
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=1200, cwd=_launch_dir(a), creationflags=NO_WIN)
+        r = subprocess.run(cmd, capture_output=True, timeout=1200, cwd=_launch_dir(a), env=_env(a),
+                           creationflags=NO_WIN)
         raw = r.stdout.decode("utf-8", "replace").strip()
         try:
             res = json.loads(raw)
@@ -953,23 +960,26 @@ def _shown_model(sid, p, cfg):
     return {"model": model, "effort": effort}
 
 
-def _forget_stopped_job(sid):
+def _forget_stopped_job(a):
     """A stopped background job keeps its record, and resuming its session with --bg then FORKS it into a
     new session id. Removing the record (`claude rm`; the conversation stays) makes --resume continue it."""
+    sid = a["id"]
     if not CLAUDE or (running_sessions() or {}).get(sid):
         return
     try:
-        r = subprocess.run([CLAUDE, "agents", "--json", "--all"], capture_output=True, timeout=15, creationflags=NO_WIN)
+        r = subprocess.run([CLAUDE, "agents", "--json", "--all"], capture_output=True, timeout=15, env=_env(a),
+                           creationflags=NO_WIN)
         for x in json.loads(r.stdout.decode("utf-8", "replace")):
             if x.get("sessionId") == sid and x.get("id"):
-                subprocess.run([CLAUDE, "rm", x["id"]], capture_output=True, timeout=15, creationflags=NO_WIN)
+                subprocess.run([CLAUDE, "rm", x["id"]], capture_output=True, timeout=15, env=_env(a),
+                               creationflags=NO_WIN)
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
 
 
 def start_background(a, text=""):
     """claude --resume <id> --bg [-n title] [--model m] [--effort e] [text]."""
-    _forget_stopped_job(a["id"])
+    _forget_stopped_job(a)
     cmd = [CLAUDE, "--resume", a["id"], "--bg"]
     if a.get("has_title"):
         cmd += ["-n", a["title"]]                    # otherwise it renames itself after the first message
@@ -978,7 +988,8 @@ def start_background(a, text=""):
     if text:
         cmd.append(text)
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=90, cwd=_launch_dir(a), creationflags=NO_WIN)
+        r = subprocess.run(cmd, capture_output=True, timeout=90, cwd=_launch_dir(a), env=_env(a),
+                           creationflags=NO_WIN)
     except (OSError, subprocess.SubprocessError) as e:
         return False, "start_failed", {"err": str(e)}
     out = (r.stdout + r.stderr).decode("utf-8", "replace").strip()
@@ -1059,7 +1070,7 @@ def send(sid, text, lang="en"):
             [CLAUDE, "-p", "--model", "haiku", "--no-session-persistence", "--output-format", "json",
              "--allowedTools", "SendMessage,ListAgents"],
             input=RELAY_PROMPT.format(to=a["live_name"], text=body).encode("utf-8"),
-            capture_output=True, timeout=150, cwd=RELAY_DIR, creationflags=NO_WIN)
+            capture_output=True, timeout=150, cwd=RELAY_DIR, env=_env(a), creationflags=NO_WIN)
     except (OSError, subprocess.SubprocessError) as e:
         return False, "relay_failed", {"err": str(e)}
     raw = r.stdout.decode("utf-8", "replace").strip()
@@ -1101,13 +1112,14 @@ def _put_to_sleep(sid):
     if a["mode"] == "background":
         try:
             r = subprocess.run([CLAUDE, "stop", a.get("job") or sid[:8]], capture_output=True, timeout=30,
-                               creationflags=NO_WIN)
+                               env=_env(a), creationflags=NO_WIN)
         except (OSError, subprocess.SubprocessError) as e:
             return False, "stop_failed", {"err": str(e)}
         if r.returncode != 0:
             return False, "stop_failed", {"err": short((r.stdout + r.stderr).decode("utf-8", "replace"), 200)}
         try:                                       # drop the job record too, or the next --resume forks it
-            subprocess.run([CLAUDE, "rm", a.get("job") or sid[:8]], capture_output=True, timeout=15, creationflags=NO_WIN)
+            subprocess.run([CLAUDE, "rm", a.get("job") or sid[:8]], capture_output=True, timeout=15, env=_env(a),
+                           creationflags=NO_WIN)
         except (OSError, subprocess.SubprocessError):
             pass
     else:
@@ -1143,12 +1155,12 @@ def _banner(a, lang, line):
             line]
 
 
-def open_in_terminal(sid, text="", lang="en"):
+def open_in_terminal(sid, text="", lang="en", a=None):
     """Shows the session in a terminal window where you can type and answer."""
     import terminal
     lang = _lang(lang)
     b = BANNER[lang]
-    a = _latest.get(sid)
+    a = a or _latest.get(sid)
     if not a:
         return False, "not_found", {}
     if a.get("engine") == "codex":
@@ -1180,7 +1192,7 @@ def open_in_terminal(sid, text="", lang="en"):
             # fallback: interactive, straight in a terminal (where the folder can be trusted once)
             cmd = ["claude", "--resume", sid] + _model_flags(a) + ([text] if text else [])
             ok, term = terminal.open_window(sid, a["title"], _banner(a, lang, b["trust"]), cmd,
-                                            _launch_dir(a), pref, b["left"])
+                                            _launch_dir(a), pref, b["left"], moving.extra_env(a, load_config()))
             if ok:
                 _pending_done(sid)
             if ok and text:
@@ -1200,7 +1212,8 @@ def open_in_terminal(sid, text="", lang="en"):
             time.sleep(0.5)
 
     ok, term = terminal.open_window(sid, a["title"], _banner(a, lang, b["attach"]),
-                                    ["claude", "attach", a.get("job") or sid[:8]], _launch_dir(a), pref, b["left"])
+                                    ["claude", "attach", a.get("job") or sid[:8]], _launch_dir(a), pref, b["left"],
+                                    moving.extra_env(a, load_config()))
     if not ok:
         return False, "term_failed", {"err": term}
     return True, ("woke_opened_msg" if woke and text else "woke_opened" if woke else "opened"), {"term": term}
@@ -1345,7 +1358,7 @@ def codex_delete(a):
     dest = TRASH / sid
     dest.mkdir(parents=True, exist_ok=True)
     cfg = load_config()
-    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending")}
+    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved")}
     meta = {"id": sid, "title": a["title"], "project": a["project"], "engine": "codex", "t": time.time(),
             "config": {k: v for k, v in saved.items() if v is not None}}
     (dest / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
@@ -1379,6 +1392,126 @@ def review_to_agent(sid, lang="en"):
     if ok:
         rv["sent"] = time.time()
     return ok, code, params
+
+
+# ---------------------------------------------------------------- moving to another account
+_moving = threading.Lock()
+
+
+def move(sid, account, way, lang="en", text=""):
+    """Moves an agent to another account, on the user's click. way "full": Claude to Claude, the same conversation
+    goes on there. way "summary": a new agent on that account starts from a hand-over file made without tokens.
+    text = what the user typed in the message box: it goes along."""
+    text = text.strip()
+    a = _latest.get(sid)
+    if not a:
+        return False, "not_found", {}
+    if a["wsl"]:
+        return False, "wsl_no_move", {}
+    try:
+        p = next(x for x in routing.profiles() if x["name"] == account)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return False, "mv_no_account", {}
+    cx, app = a.get("engine") == "codex", a.get("app") == "claude-desktop"
+    main = p["home"] == (codex.HOME if p["engine"] == "codex" else moving.MAIN).resolve()
+    same = p["engine"] == a.get("engine", "claude") and (cx or (None if main else str(p["home"])) == a.get("home"))
+    if same and not app:
+        return False, "mv_same", {}
+    if p.get("paused") or (p["engine"] == "codex" and not main):
+        return False, "mv_no_account", {}
+    if accounts.lookup(p, CLAUDE).get("kind") not in ("signed", "api", "retry"):
+        return False, "mv_signed_out", {"to": account}
+    if way == "full" and (cx or app or p["engine"] != "claude"):
+        return False, "mv_summary_only", {}
+    if not _moving.acquire(False):
+        return False, "mv_busy", {}
+    try:
+        home = None if main else str(p["home"])
+        return (_move_full if way == "full" else _move_summary)(a, p, home, lang, text)
+    finally:
+        _moving.release()
+
+
+def _wait_gone(sid):
+    """True when no client holds the session any more."""
+    import processes
+    for _ in range(24):
+        _live["t"] = processes._cache["t"] = 0
+        live = running_sessions()
+        if live is not None and not live.get(sid) and not processes.sessions().get(sid):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _stop_for_move(a):
+    """None when the agent no longer runs, else the answer that says why it could not be stopped."""
+    if a["running"]:
+        ok, code, params = put_to_sleep(a["id"])
+        if not ok and code != "already_asleep":
+            return False, code, params
+    return None if _wait_gone(a["id"]) else (False, "still_running", {})
+
+
+def _move_full(a, p, home, lang, text):
+    sid = a["id"]
+    f = _transcript(sid)
+    if not f:
+        return False, "not_found", {}
+    # stopped in the middle (by this move or by a limit): it goes on by itself. If it had finished, it waits for the
+    # next message and costs nothing until then.
+    try:
+        going = a["status"] == "working" or moving.unfinished(f)
+    except OSError:
+        going = False
+    text = text or (moving.TEXT[_lang(lang)]["on"] if going else "")
+    if refused := _stop_for_move(a):
+        return refused
+    _close_old_windows(sid)
+    _forget_stopped_job(a)
+    try:
+        moving.transfer(f, p["home"])
+    except FileExistsError:
+        return False, "restore_exists", {}
+    except OSError as e:
+        return False, "mv_failed", {"err": str(e)}
+    cfg = load_config()
+    cfg.setdefault("moved", {})[sid] = p["name"]
+    save_config(cfg)
+    _roots_cache["t"] = _live["t"] = 0
+    a = dict(a, home=home, running=False, mode=None, job=None, pid=None)
+    _latest[sid] = a
+    ok, code, params = open_in_terminal(sid, text, lang, a)
+    if not ok:                                       # it is there; only the window did not open
+        return True, "mv_done_closed", {"to": p["name"], "err": params.get("err") or params.get("out") or code}
+    return True, "mv_done_on" if text else "mv_done", {"to": p["name"], "term": params.get("term", "")}
+
+
+def _move_summary(a, p, home, lang, text):
+    sid, cx = a["id"], a.get("engine") == "codex"
+    app = a.get("app") == "claude-desktop"
+    if a["status"] == "working" and (cx or app):     # it cannot be stopped from here
+        return False, "mv_working", {}
+    f = next((x for x in codex.all_files() if x.stem.endswith(sid)), None) if cx else _transcript(sid)
+    if not f:
+        return False, "not_found", {}
+    # the new agent starts to work at once, so the old one stops first: two in one folder would step on each other,
+    # and only then are its last steps in the file
+    if not cx and not app and (refused := _stop_for_move(a)):
+        return refused
+    try:
+        note, text = moving.handoff(a, f, user_text, _lang(lang), text)
+    except (OSError, ValueError) as e:
+        return False, "mv_failed", {"err": str(e)}
+    folder = a.get("cwd") if a.get("cwd") and Path(a["cwd"]).is_dir() else _launch_dir(a)
+    d = {"name": short(f"{a['title']} · {p['name']}", 60), "folder": folder, "text": text,
+         "engine": p["engine"], "project": a["project"]}
+    if p["engine"] == a.get("engine", "claude"):
+        d.update(model=a.get("model"), effort=a.get("effort"))
+    ok, code, params = new_agent(d, lang, home, [] if p["engine"] == "codex" else ["--add-dir=" + str(note.parent)])
+    if not ok:
+        return False, code, params
+    return True, "mv_handed_app" if app or cx else "mv_handed", {"name": d["name"]}
 
 
 # ---------------------------------------------------------------- creating, editing and deleting
@@ -1467,9 +1600,9 @@ def manage_project(op, d):
     return False, "not_found", {}
 
 
-def new_agent(d, lang="en"):
+def new_agent(d, lang="en", home=None, flags=()):
     """A new Claude session with a name, in a folder and a project: in a terminal window, or in the background
-    when it gets a first request and the folder is trusted."""
+    when it gets a first request and the folder is trusted. home = another Claude account (None: the default)."""
     import terminal
     import uuid
     codex_engine = d.get("engine") == "codex"
@@ -1498,13 +1631,13 @@ def new_agent(d, lang="en"):
     if ch:
         cfg.setdefault("choice", {})[sid] = dict(ch, t=time.time())
     save_config(cfg)
-    a = {"id": sid, "title": name, "project": project, "cwd": folder, "cwd_start": folder}
-    args = ["--session-id", sid, "-n", name] + _model_flags(a)
+    a = {"id": sid, "title": name, "project": project, "cwd": folder, "cwd_start": folder, "home": home}
+    args = ["--session-id", sid, "-n", name] + list(flags) + _model_flags(a)
     line = b["new"]
     if text and d.get("background"):
         try:
             r = subprocess.run([CLAUDE] + args + ["--bg", text], capture_output=True, timeout=90, cwd=folder,
-                               creationflags=NO_WIN)
+                               env=_env(a), creationflags=NO_WIN)
             out = (r.stdout + r.stderr).decode("utf-8", "replace").strip()
         except (OSError, subprocess.SubprocessError) as e:
             return False, "start_failed", {"err": str(e)}
@@ -1517,7 +1650,8 @@ def new_agent(d, lang="en"):
             _live["t"] = 0
             return True, "agent_bg", {"name": name}
     ok, term = terminal.open_window(sid, name, _banner(a, lang, line), ["claude"] + args + ([text] if text else []),
-                                    folder, load_config().get("terminal", "auto"), b["left"])
+                                    folder, load_config().get("terminal", "auto"), b["left"],
+                                    moving.extra_env(a, load_config()))
     if not ok:
         return False, "term_failed", {"err": term}
     if text:
@@ -1586,14 +1720,14 @@ def delete_agent(sid):
             return False, "still_running", {}
         _close_old_windows(sid)
     if not a["wsl"]:
-        _forget_stopped_job(sid)
+        _forget_stopped_job(a)
     f = _transcript(sid)
     if not f:
         return False, "not_found", {}
     dest = TRASH / sid
     dest.mkdir(parents=True, exist_ok=True)
     cfg = load_config()
-    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending")}
+    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved")}
     meta = {"id": sid, "title": a["title"], "project": a["project"], "from": str(f), "t": time.time(),
             "config": {k: v for k, v in saved.items() if v is not None}}
     try:
@@ -1855,7 +1989,7 @@ class H(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
-        if self.path not in ("/api/assign", "/api/project", "/api/send", "/api/open", "/api/sleep", "/api/model",
+        if self.path not in ("/api/assign", "/api/project", "/api/send", "/api/open", "/api/sleep", "/api/model", "/api/move",
                              "/api/compact", "/api/psettings", "/api/manage", "/api/bridge"):
             return self.send_error(404)
         if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
@@ -1944,6 +2078,11 @@ class H(BaseHTTPRequestHandler):
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))
             return self._result(set_model(sid, str(d.get("model") or ""), str(d.get("effort") or ""), lang))
+        if self.path == "/api/move":
+            if "--demo" in sys.argv:
+                return self._result((False, "demo", {}))
+            return self._result(move(sid, str(d.get("to") or ""), "full" if d.get("way") == "full" else "summary", lang,
+                                     str(d.get("text") or "")[:6000]))
         if self.path == "/api/sleep":
             return self._result(put_to_sleep(sid, bool(d.get("compact"))))
         if self.path == "/api/compact":
