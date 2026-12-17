@@ -1,9 +1,11 @@
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -75,6 +77,36 @@ class WatchTests(unittest.TestCase):
     def test_settings(self):
         self.assertEqual(watch.settings({"alerts": {"limit": True, "notify": 1, "lang": "xx"}}), watch.DEFAULTS)
         self.assertEqual(watch.settings({"alerts": "bad"}), watch.DEFAULTS)
+
+    def test_webhook_only_on_this_computer(self):
+        for url in ("http://127.0.0.1:5678/webhook/x", "http://localhost:5678/webhook/x"):
+            self.assertEqual(watch.webhook({"alert_webhook": url}), url)
+        for url in (None, 5, "", "https://example.com/x", "http://example.com/x", "http://localhost@example.com/x",
+                    "http://localhost.example.com/x", "file:///c:/x", "http://[bad"):
+            self.assertEqual(watch.webhook({"alert_webhook": url}), "")
+
+    def test_push_sends_only_names_and_numbers(self):
+        got = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/"
+        alert = self.check([agent(120_000)])[0]
+        self.assertTrue(watch.push(url, alert, "ro"))
+        self.assertEqual(got, [{"title": "Constructor", "text": "120.000 tokeni noi în ultimul minut. Verifică agentul.",
+                                "kind": "burn", "critical": True}])
+        server.server_close()
+        self.assertFalse(watch.push(url, alert, "ro"))          # n8n is off: no crash
 
     @unittest.skipUnless(os.name == "nt", "Windows notification")
     def test_toast_text_is_not_code(self):

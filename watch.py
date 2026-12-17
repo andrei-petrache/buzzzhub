@@ -8,6 +8,8 @@ import os
 import subprocess
 import threading
 import time
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import repeats
@@ -146,6 +148,28 @@ def toast(title, body):
         return False
 
 
+def webhook(cfg):
+    """`alert_webhook` in config.json: where alerts are also sent, e.g. a local n8n. Only an address on this computer."""
+    url = cfg.get("alert_webhook")
+    try:
+        parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
+        return url if parts and parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost") else ""
+    except ValueError:
+        return ""
+
+
+def push(url, a, lang):
+    """Sends one alert as JSON; like the list, it holds only names and numbers."""
+    title, body = text(a, lang)
+    data = json.dumps({"title": title, "text": body, "kind": a["kind"], "critical": bool(a.get("critical"))}).encode()
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(urllib.request.Request(url, data, {"Content-Type": "application/json"}), timeout=5) as r:
+            return r.status < 300
+    except (OSError, ValueError):
+        return False
+
+
 def start(read, load_config):
     """read() -> (projects, profiles)."""
     def run():
@@ -158,6 +182,10 @@ def start(read, load_config):
                 if s["notify"]:
                     for a in new[:3]:
                         toast(*text(a, s["lang"]))
+                url = webhook(cfg)
+                if url:
+                    for a in new[:3]:
+                        push(url, a, s["lang"])
             except Exception:       # one bad read must not end the watch
                 pass
             time.sleep(EVERY)
