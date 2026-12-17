@@ -1,4 +1,5 @@
-"""Alerts that also work with the BuzzzHub window minimised: an agent that burns tokens fast, an account at its reserve.
+"""Alerts that also work with the BuzzzHub window minimised: an agent that burns tokens fast or meets the same error
+again and again, an account at its reserve.
 
 Reads the same local numbers as the dashboard, so it costs no tokens. It never stops an agent: that stays your choice.
 """
@@ -8,6 +9,8 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+
+import repeats
 
 FILE = Path(__file__).resolve().parent / "cache" / "alerts.json"
 EVERY = 15                  # s between two checks
@@ -65,16 +68,23 @@ def find(projects, profiles, limit, now):
     for a in (a for p in projects for a in p["agents"]):
         m = (a.get("usage") or {}).get("minute") or {}
         known.append(a["id"])
-        rows.append((a["id"], a["title"], m.get("burn", 0)))
+        rows.append((a["id"], a["title"], m))
     for p in profiles or []:
         for m in p["agents"]:
             if not any(sid.endswith(m["session"]) for sid in known):
-                rows.append((p["name"] + m["session"], p["name"] + " · " + m["session"], m.get("burn", 0)))
+                rows.append((p["name"] + m["session"], p["name"] + " · " + m["session"], m))
         for slot, w in p["windows"].items():
             if not w["stale"] and 100 - w["used"] <= p["reserve"]:
                 out.append({"key": f"quota:{p['name']}:{slot}:{int(w['reset'])}", "kind": "quota", "name": p["name"],
                             "slot": slot, "value": round(w["used"]), "until": w["reset"], "critical": w["used"] >= 100})
-    for sid, name, burn in rows:
+    for sid, name, m in rows:
+        loop = m.get("loop")
+        if loop:
+            critical = loop["n"] >= 2 * repeats.WARN
+            out.append({"key": f"loop:{sid}:{loop['key']}:{'critical' if critical else 'warning'}", "kind": "loop",
+                        "name": name, "value": loop["n"], "tool": loop["tool"], "critical": critical,
+                        "until": loop["at"] + repeats.WINDOW + 60})
+        burn = m.get("burn", 0)
         if burn >= limit:
             critical = burn >= 2 * limit
             out.append({"key": f"burn:{sid}:{'critical' if critical else 'warning'}", "kind": "burn", "name": name,
@@ -102,6 +112,9 @@ def text(a, lang):
         slot = {"primary": "5 ore" if ro else "5 hours", "secondary": "7 zile" if ro else "7 days"}.get(
             a["slot"], "cheltuieli" if ro else "spend")
         return a["name"], (f"Limita de {slot}: {a['value']}% consumat" if ro else f"{slot} limit: {a['value']}% used")
+    if a["kind"] == "loop":
+        return a["name"], (f"Aceeași eroare de {a['value']} ori ({a['tool']}). Verifică agentul." if ro
+                           else f"The same error {a['value']} times ({a['tool']}). Check the agent.")
     n = f"{a['value']:,}".replace(",", "." if ro else ",")
     return a["name"], (f"{n} tokeni noi în ultimul minut. Verifică agentul." if ro
                        else f"{n} new tokens in the last minute. Check the agent.")

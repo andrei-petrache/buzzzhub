@@ -68,6 +68,8 @@ Confirmarea pornește un terminal nou al clientului oficial, doar cu cererea int
 
 Pragul inițial este 50.000 de tokeni noi în ultimele 60 s per agent, cu subagenții lui. Citirile din cache nu se numără. Nici cea mai mare scriere în cache din fiecare jurnal nu se numără: după o pauză, o conversație lungă își rescrie o dată tot contextul. La dublul pragului alerta este critică. Același agent este anunțat cel mult o dată la cinci minute pentru fiecare nivel. Un cont ajuns la rezervă este anunțat o singură dată până la resetare.
 
+Hub anunță și un agent blocat: aceeași eroare în 3 pași diferiți, în 15 minute. La 6 pași alerta este critică. Merge pentru Claude și Codex, cu subagenții lor. Nu se numără acțiunile refuzate de tine și nici erorile din același pas. Hub păstrează doar amprenta erorii și numele uneltei, nu textul.
+
 Hub verifică la 15 secunde, și cu fereastra minimizată. Alertele apar în Hub și ca notificări Windows, pe care le poți opri din panou. Pragul și ultimele 20 de alerte se păstrează la repornire. Hub trebuie să fie pornit.
 
 Folosește **Verifică** și comanda de somn pentru sesiunile controlabile. Aceasta oprește procesul și poate întrerupe o editare. Pentru celelalte sesiuni oprește execuția în terminal sau în aplicația de origine. Nu există oprire automată sau garanție de buget.

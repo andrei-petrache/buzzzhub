@@ -52,6 +52,10 @@ class Dashboard(unittest.TestCase):
           DATA.alerts={limit:50000,notify:true,lang:'ro',history:[{at:1800000000,kind:'burn',name:'Test',value:130000,critical:true},
             {at:1800000000,kind:'quota',name:'Test',slot:'primary',value:92,critical:false}]};monitor();
           if(!$('#router').textContent.includes('⚠ 1'))throw Error('burn');
+          p.agents=[{session:'123',fresh:10,burn:10,cached:0,requests:1,loop:{n:4,tool:'Bash',at:Date.now()/1000-5}}];monitor();
+          if(!$('#router').textContent.includes('⚠ 1')||!$('#burn-list').textContent.includes('Aceeași eroare de 4 ori'))throw Error('loop');
+          p.agents[0].loop.at-=600;monitor();
+          if($('#router').textContent.includes('⚠'))throw Error('old loop still reported');
           if(!$('#alert-history').textContent.includes('CRITIC')||!$('#alert-history').textContent.includes('92%'))throw Error('alert');
           document.body.textContent='DASHBOARD_PASS';
         }catch(e){document.body.textContent='DASHBOARD_FAIL '+e.stack}

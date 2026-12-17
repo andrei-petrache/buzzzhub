@@ -1079,10 +1079,13 @@ let ALERT_SEEN = null;
 function alertText(a){
   const name=(a.critical?rt('CRITIC · ','CRITICAL · '):'')+a.name+' · ';
   if(a.kind==='quota')return name+rt('limita de ','limit ')+({primary:rt('5 ore','5 hours'),secondary:rt('7 zile','7 days')}[a.slot]||rt('cheltuieli','spend'))+' · '+a.value+'% '+rt('consumat','used');
+  if(a.kind==='loop')return name+rt('aceeași eroare de ','the same error ')+a.value+rt(' ori',' times')+' · '+a.tool;
   return name+a.value.toLocaleString(LANG==='ro'?'ro-RO':'en-GB')+rt(' tokeni noi / 60 s',' new tokens / 60 s');
 }
+// still failing: the last repeat is under two minutes old
+const looping = x => x.loop && Date.now()/1000-x.loop.at < 120;
 function recentAgents(){
-  const rows = DATA.projects.flatMap(p => p.agents).filter(a => a.usage?.minute?.requests)
+  const rows = DATA.projects.flatMap(p => p.agents).filter(a => a.usage?.minute?.requests || looping(a.usage?.minute||{}))
     .map(a => ({...a.usage.minute, name:a.title, agent:a}));
   for (const p of DATA.profiles || []) for (const m of p.agents){
     if (!rows.some(x => x.agent?.id.endsWith(m.session)))
@@ -1094,7 +1097,7 @@ function monitor(){
   if (DATA.alerts && DATA.alerts.lang !== LANG && ['ro','en'].includes(LANG)){ DATA.alerts.lang = LANG; post('/api/manage',{op:'alerts',lang:LANG}); }
   if ($('#new-account')) showNewAccount();
   if ($('#accounts')) updateAccounts();
-  const rows = recentAgents(), hot = rows.filter(x => x.burn >= limit());
+  const rows = recentAgents(), hot = rows.filter(x => x.burn >= limit() || looping(x));
   $('#router').textContent = (hot.length ? '⚠ '+hot.length+' · ' : '⚡ ') + rt('Orchestrator','Router');
   $('#router').style.background = hot.length ? '#ffb454' : '';
   $('#router').style.color = hot.length ? '#382005' : '';
@@ -1105,8 +1108,9 @@ function monitor(){
   const list = $('#burn-list');
   if (!list) return;
   $('#alert-history').innerHTML=history.map(h=>'<div class="note">'+new Date(h.at*1000).toLocaleString()+' · '+esc(alertText(h))+'</div>').join('') || '—';
-  list.innerHTML = rows.map((x,i) => `<div class="act">${x.burn>=limit()?'⚠ ':''}<b>${esc(x.name)}</b>
+  list.innerHTML = rows.map((x,i) => `<div class="act">${x.burn>=limit()||looping(x)?'⚠ ':''}<b>${esc(x.name)}</b>
     · ${fmtTok(x.fresh)} ${rt('noi','new')}${x.fresh-x.burn>=20000?' ('+fmtTok(x.fresh-x.burn)+rt(' recitire context',' context reload')+')':''} + ${fmtTok(x.cached)} cache · ${x.requests} req.
+    ${x.loop?'<br>↻ '+rt('Aceeași eroare de ','The same error ')+x.loop.n+rt(' ori în 15 minute',' times in 15 minutes')+' · '+esc(x.loop.tool):''}
     ${x.agent?accountBadge(x.agent):'<span class="who">👤 '+esc(loginLabel(x.profile))+'</span>'}
     ${x.agent ? '<button data-check="'+i+'">'+rt('Verifică','Inspect')+'</button>' : ''}
     ${x.agent?.running && !x.agent.wsl && (x.agent.engine!=='codex'||x.agent.mode==='background') ? '<button data-stop="'+i+'">'+rt('Oprește','Stop')+'</button>' : ''}

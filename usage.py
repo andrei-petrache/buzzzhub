@@ -16,6 +16,8 @@ import time
 from collections import deque
 from pathlib import Path
 
+import repeats
+
 HERE = Path(__file__).resolve().parent
 CACHE_FILE = HERE / "cache" / "usage.json"
 VERSION = 9
@@ -174,6 +176,7 @@ def _scan(path: Path, st, s):
     end = data.rfind(b"\n") + 1
     for ln in data[:end].split(b"\n"):
         _client(ln, s)
+        repeats.claude(ln, s)
         if b"cross-session-message" in ln and b'"type":"user"' in ln.replace(b" ", b""):
             pending_cross = True             # the next request is a turn started by another session
             s["cross_msgs"] += 1
@@ -234,6 +237,7 @@ def _scan_codex(path: Path, st, s):
         data = f.read(size - s["off"])
     end = data.rfind(b"\n") + 1
     for ln in data[:end].split(b"\n"):
+        repeats.codex(ln, s)
         if b'"thread_settings_applied"' in ln or b'"turn_context"' in ln:
             try:
                 p = json.loads(ln).get("payload") or {}
@@ -416,7 +420,8 @@ def minute(own, subs, now):
         mine = [r for r in s.get("recent", []) if now - 60 < r[0] <= now]
         burn += sum(r[1] for r in mine) - max((r[3] for r in mine if len(r) > 3), default=0)
         rows += mine
-    return {"fresh": sum(r[1] for r in rows), "cached": sum(r[2] for r in rows), "requests": len(rows), "burn": burn}
+    return {"fresh": sum(r[1] for r in rows), "cached": sum(r[2] for r in rows), "requests": len(rows), "burn": burn,
+            "loop": repeats.worst([own] + [v for _, v in subs], now)}
 
 
 def summarize(own, subs, rng=None):
