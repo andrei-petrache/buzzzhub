@@ -370,6 +370,21 @@ def flags(choice):
     return out
 
 
+_window = {"exe": None, "v": []}
+
+
+def window_flags():
+    """For a Codex opened in a window: since 0.178 it wants a shared background server, which the CLI inside the
+    desktop app cannot start ("this CLI has no complete local package"). Older versions don't know the option."""
+    v = exe()
+    if _window["exe"] != v:
+        ok, out = cli(["--help"], 20)
+        if not ok:
+            return []
+        _window.update(exe=v, v=["--no-daemon"] if "--no-daemon" in out else [])
+    return list(_window["v"])
+
+
 # `codex exec` has no one to approve MCP calls ("approval policy is never"): let its own bridge calls through
 BRIDGE_OK = ["-c", 'mcp_servers.buzzzhub.default_tools_approval_mode="approve"']
 

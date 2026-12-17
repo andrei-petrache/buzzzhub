@@ -1229,7 +1229,8 @@ def codex_open(a, text, lang):
     if g:
         return g
     b = BANNER[lang]
-    cmd = [codex.exe(), "resume", a["id"]] + codex.flags(_codex_choice(a["id"])) + ([text] if text else [])
+    cmd = ([codex.exe(), "resume", a["id"]] + codex.window_flags() + codex.flags(_codex_choice(a["id"]))
+           + ([text] if text else []))
     ok, term = terminal.open_window(a["id"], a["title"], _banner(a, lang, b["codex"]), cmd,
                                     a.get("cwd_start") or a.get("cwd") or str(Path.home()),
                                     load_config().get("terminal", "auto"), b["left"])
@@ -1311,7 +1312,7 @@ def codex_new(d, name, folder, text, project, lang):
         return True, "agent_bg", {"name": name}
     b = BANNER[lang]
     t0 = time.time()
-    cmd = [codex.exe(), "-C", folder] + codex.flags(ch) + ([text] if text else [])
+    cmd = [codex.exe(), "-C", folder] + codex.window_flags() + codex.flags(ch) + ([text] if text else [])
     ok, term = terminal.open_window("codex-" + str(int(t0)), name, _banner(a, lang, b["codex"]), cmd, folder,
                                     load_config().get("terminal", "auto"), b["left"])
     if not ok:
