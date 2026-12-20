@@ -41,6 +41,54 @@ class Config(unittest.TestCase):
         self.assertEqual(bad, [])
         self.assertEqual([f.name for f in server.CONFIG.parent.iterdir()], ["config.json"])
 
+    def test_two_changes_at_once_are_both_kept(self):
+        one, two = server.load_config(), server.load_config()
+        one["assignments"] = {"a": "p1", "b": "p1"}
+        one["choice"] = {"a": {"model": "opus"}}
+        server.save_config(one)
+        two.setdefault("assignments", {})["c"] = "p2"
+        two["projects"][0]["emoji"] = "x"
+        server.save_config(two)
+        got = server.load_config()
+        self.assertEqual(got["assignments"], {"a": "p1", "b": "p1", "c": "p2"})
+        self.assertEqual(got["choice"], {"a": {"model": "opus"}})
+        self.assertEqual(got["projects"][0]["emoji"], "x")
+
+    def test_removals_and_a_second_save(self):
+        server.save_config(dict(self.cfg, assignments={"a": "1", "b": "1"}))
+        one, two = server.load_config(), server.load_config()
+        one["assignments"].pop("a")
+        server.save_config(one)
+        two["assignments"]["b"] = "2"
+        server.save_config(two)
+        self.assertEqual(server.load_config()["assignments"], {"b": "2"})
+        one["assignments"]["d"] = "3"                # read before two was saved
+        server.save_config(one)
+        self.assertEqual(server.load_config()["assignments"], {"b": "2", "d": "3"})
+
+    def test_many_threads(self):
+        def add(i):
+            for k in range(10):
+                cfg = server.load_config()
+                cfg.setdefault("assignments", {})[f"{i}-{k}"] = "p"
+                server.save_config(cfg)
+        threads = [threading.Thread(target=add, args=(i,)) for i in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        got = server.load_config()
+        self.assertEqual(len(got["assignments"]), 60)
+        self.assertEqual(got["projects"], self.cfg["projects"])
+
+    def test_a_failed_read_does_not_erase_the_file(self):
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError):
+            cfg = server.load_config()
+        self.assertEqual(cfg, {"projects": [], "assignments": {}})
+        cfg["assignments"]["a"] = "p1"
+        server.save_config(cfg)
+        self.assertEqual(server.load_config(), dict(self.cfg, assignments={"a": "p1"}))
+
     def test_file_held_by_another_program(self):
         with mock.patch.object(Path, "replace", side_effect=PermissionError), mock.patch.object(server.time, "sleep"):
             server.save_config({"projects": []})

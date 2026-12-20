@@ -120,14 +120,31 @@ def mode_of(sid):
 
 def sandbox_of(sid):
     r = _started(sid)
-    if not r or r.get("engine") != "codex":
-        return None
-    return "workspace-write" if r.get("mode") == "acceptEdits" else "read-only"
+    return sandbox_for(r.get("mode")) if r and r.get("engine") == "codex" else None
+
+
+def sandbox_for(mode):
+    return "workspace-write" if mode == "acceptEdits" else "read-only"
+
+
+def given_mode(sid):
+    """The mode a session was started with here, whatever the engine, or None."""
+    r = _started(sid)
+    return r.get("mode") if r and r.get("mode") in MODES else None
+
+
+def moved(sid, engine, mode):
+    """The user moved a session started here and a new one took its place: the new one keeps the mode. It is the
+    user's from now on, so it does not count as open and stop_agent does not reach it."""
+    try:
+        _write("moved", id=sid, engine=engine, mode=mode)
+    except OSError:
+        pass
 
 
 def _started(sid):
     try:
-        return next((r for r in journal() if r.get("event") == "started" and r.get("id") == sid), None)
+        return next((r for r in journal() if r.get("event") in ("started", "moved") and r.get("id") == sid), None)
     except (OSError, ValueError):
         return None
 

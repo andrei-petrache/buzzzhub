@@ -50,6 +50,7 @@ class AgentAccount(unittest.TestCase):
         self.patch(server, "CLAUDE", "claude")
         self.patch(server, "load_config", lambda: {})
         self.patch(server, "save_config", mock.Mock())
+        self.patch(server, "log_message", mock.Mock())
         self.patch(server, "_project_settings", lambda a, cfg=None: [])
         self.patch(server, "_banner", lambda *a: [])
         self.patch(server.subprocess, "run",

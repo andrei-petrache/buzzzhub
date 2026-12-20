@@ -2,6 +2,11 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
+## Unreleased
+
+- Two changes saved to `config.json` at the same moment no longer undo each other.
+- An agent started by another agent keeps its permission mode (for example read-and-plan) when you move it with a summary.
+
 ## 0.4.0 (2026-12-20): Studio, several accounts and automations
 
 **New**

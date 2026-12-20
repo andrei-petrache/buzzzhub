@@ -35,6 +35,7 @@ class MovingTests(unittest.TestCase):
         self.enterContext(patch.object(moving, "MAIN", self.main))
         self.enterContext(patch.object(moving, "RELAY", self.root / "relay"))
         self.enterContext(patch.object(server, "CONFIG", self.root / "config.json"))
+        self.enterContext(patch.object(server.bridge_start, "JOURNAL", self.root / "starts.jsonl"))
         (self.root / "config.json").write_text("{}")
 
     def test_transfer_moves_the_whole_conversation(self):
@@ -106,13 +107,14 @@ class MovingTests(unittest.TestCase):
                  status="sleeping", project="@other", cwd=str(self.root), cwd_start=str(self.root), model=None, effort=None)
         a.update(agent_)
         rows = [dict(name="A", engine="claude", home=self.main), dict(name="B", engine="claude", home=self.other),
-                dict(name="P", engine="claude", home=self.root / "p", paused=True)]
+                dict(name="P", engine="claude", home=self.root / "p", paused=True),
+                dict(name="C", engine="codex", home=server.codex.HOME.resolve())]
         with (patch.object(server, "_latest", {self.sid: a}), patch.object(server.routing, "profiles", return_value=rows),
               patch.object(server.accounts, "lookup", return_value={"kind": kind}),
               patch.object(server, "_transcript", return_value=self.file), patch.object(server, "_wait_gone", return_value=True),
               patch.object(server, "_close_old_windows"), patch.object(server, "_forget_stopped_job"),
               patch.object(server, "put_to_sleep", return_value=(True, "slept", {})) as self.sleep,
-              patch.object(server, "new_agent", return_value=(True, "agent_term", {})) as self.new,
+              patch.object(server, "new_agent", return_value=(True, "agent_term", {"id": "new-id"})) as self.new,
               patch.object(server, "open_in_terminal", return_value=(True, "opened", {"term": "T"})) as self.opened):
             return server.move(self.sid, account, way)[:2]
 
@@ -142,6 +144,34 @@ class MovingTests(unittest.TestCase):
         self.sleep.assert_called_once()
         self.assertEqual(self.opened.call_args[0][3]["home"], str(self.other))
         self.assertEqual(server.load_config()["moved"], {self.sid: "B"})
+
+    def test_summary_keeps_the_mode_of_an_agent_started_by_an_agent(self):
+        bs = server.bridge_start
+        self.assertEqual(self._move("summary"), (True, "mv_handed"))
+        self.assertNotIn("--permission-mode", self.new.call_args[0][3])     # the user's own agent
+        self.assertIsNone(bs.mode_of("new-id"))
+        bs._write("started", id=self.sid, engine="claude", mode="plan")
+        self.assertEqual(self._move("summary"), (True, "mv_handed"))
+        self.assertEqual(self.new.call_args[0][3][-2:], ["--permission-mode", "plan"])
+        self.assertEqual(bs.mode_of("new-id"), "plan")
+        self.assertEqual(self._move("summary", account="C"), (True, "mv_handed"))
+        self.assertEqual(self.new.call_args[1]["sandbox"], "read-only")
+        self.new.call_args[1]["found"]("codex-id")
+        self.assertEqual(bs.sandbox_of("codex-id"), "read-only")
+        # it is the user's now: not one of the open sessions, and not for stop_agent
+        self.assertEqual(bs.open_count(bs.journal(), {"new-id": {"running": True}, "codex-id": {"running": True}}, True,
+                                       bs.time.time() + bs.GRACE + 1), 0)
+        self.assertFalse(bs.stop({"id": "new-id"}, None)["ok"])
+
+    def test_codex_window_sandbox(self):
+        with (patch.object(server.codex, "exe", return_value="codex"), patch.object(server.codex, "models", return_value=[]),
+              patch.object(server.codex, "window_flags", return_value=[]), patch.object(server, "_codex_watch_new") as watch,
+              patch.object(server, "_banner", return_value=[]),
+              patch.object(terminal, "open_window", return_value=(True, "t")) as window):
+            for found, want in ((None, False), (print, True)):
+                server.codex_new({}, "N", str(self.root), "go", server.OTHER, "en", sandbox="read-only", found=found)
+                self.assertEqual('sandbox_mode="read-only"' in window.call_args[0][3], want)
+                self.assertIs(watch.call_args[0][4], found)
 
     def test_move_refuses(self):
         self.assertEqual(self._move(account="A"), (False, "mv_same"))

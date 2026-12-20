@@ -64,6 +64,26 @@ OTHER = "@other"            # project for sessions that match nothing
 
 # ---------------------------------------------------------------- config
 _cfg_lock = threading.Lock()
+_NOTHING = object()
+
+
+class _Config(dict):
+    """The configuration as it was read. `base` is what the file held then, so a save can tell what was changed here."""
+    base = None
+
+
+def _merged(base, mine, now):
+    """`now` plus what `mine` changed since `base`. Dictionaries go key by key; anything else is one value."""
+    out = dict(now)
+    for k in {**base, **mine}:
+        b, m, n = base.get(k, _NOTHING), mine.get(k, _NOTHING), now.get(k, _NOTHING)
+        if m is _NOTHING:
+            if b is not _NOTHING:
+                out.pop(k, None)
+        elif b is _NOTHING or b != m:
+            both = isinstance(m, dict) and isinstance(n, dict)
+            out[k] = _merged(b if isinstance(b, dict) else {}, m, n) if both else m
+    return out
 
 _KEYS = {"numele_tau": "your_name", "cauta_wsl": "scan_wsl", "radacini_extra": "extra_roots",
          "foldere_comune": "shared_folders", "proiecte": "projects", "alocari": "assignments"}
@@ -92,17 +112,29 @@ def load_config():
     try:
         with _cfg_lock:
             raw = CONFIG.read_text(encoding="utf-8")
-        return json.loads(raw)
-    except (OSError, ValueError):
-        return {"projects": [], "assignments": {}}
+        cfg = _Config(json.loads(raw))
+    except (OSError, ValueError, TypeError):
+        cfg, raw = _Config(projects=[], assignments={}), '{"projects": [], "assignments": {}}'
+    cfg.base = raw
+    return cfg
 
 
 def save_config(cfg):
     """Replaces the file in one step: a reader that saw it half written would take it for an empty config, and the
-    next save would then lose the projects."""
-    data = json.dumps(cfg, ensure_ascii=False, indent=2)
+    next save would then lose the projects. What another thread saved since `cfg` was read is kept."""
+    mine = data = json.dumps(cfg, ensure_ascii=False, indent=2)
+    base = getattr(cfg, "base", None)
     tmp = CONFIG.with_suffix(".tmp")
     with _cfg_lock:
+        if base is not None:
+            try:
+                now = CONFIG.read_text(encoding="utf-8")
+                if now != base:
+                    data = json.dumps(_merged(json.loads(base), json.loads(mine), json.loads(now)),
+                                      ensure_ascii=False, indent=2)
+            except (OSError, ValueError, AttributeError, TypeError):
+                pass                             # no file, or not a usable one: ours is written whole
+            cfg.base = mine                      # a second save of the same object adds only what changed after this
         tmp.write_text(data, encoding="utf-8")
         for _ in range(20):
             try:
@@ -1309,8 +1341,9 @@ def codex_model(a, model, effort):
     return True, "model_pending", {}                 # every Codex turn is a new start: it applies to the next one
 
 
-def _codex_watch_new(folder, t0, name, project):
-    """A Codex started in a window has no id until its first thread file appears: find it, then name it."""
+def _codex_watch_new(folder, t0, name, project, found=None):
+    """A Codex started in a window has no id until its first thread file appears: find it, then name it.
+    found(id) is called once, when it is known."""
     def run():
         for _ in range(180):
             time.sleep(2)
@@ -1323,6 +1356,8 @@ def _codex_watch_new(folder, t0, name, project):
                 m = codex.meta(f)
                 if m and not m["sub"] and norm(m.get("cwd")).rstrip("/") == norm(folder).rstrip("/") \
                         and (usage._ts(m.get("t")) or 0) >= t0 - 5:
+                    if found:
+                        found(m["id"])
                     _codex_name(m["id"], name, project)
                     return
     threading.Thread(target=run, daemon=True).start()
@@ -1336,7 +1371,8 @@ def _codex_name(tid, name, project):
         save_config(cfg)
 
 
-def codex_new(d, name, folder, text, project, lang, window=True, sandbox="workspace-write"):
+def codex_new(d, name, folder, text, project, lang, window=True, sandbox="workspace-write", found=None):
+    """found(id): for a window, called when the thread has an id; the sandbox then goes to the window too."""
     import terminal
     if not codex.exe():
         return False, "no_codex", {}
@@ -1359,12 +1395,13 @@ def codex_new(d, name, folder, text, project, lang, window=True, sandbox="worksp
         return False, "not_started", {}
     b = BANNER[lang]
     t0 = time.time()
-    cmd = [codex.exe(), "-C", folder] + codex.window_flags() + codex.flags(ch) + ([text] if text else [])
+    cmd = [codex.exe(), "-C", folder] + codex.window_flags() + codex.flags(
+        dict(ch, sandbox=sandbox) if found else ch) + ([text] if text else [])
     ok, term = terminal.open_window("codex-" + str(int(t0)), name, _banner(a, lang, b["codex"]), cmd, folder,
                                     load_config().get("terminal", "auto"), b["left"])
     if not ok:
         return False, "term_failed", {"err": term}
-    _codex_watch_new(folder, t0, name, project)
+    _codex_watch_new(folder, t0, name, project, found)
     return True, ("agent_term_msg" if text else "agent_term"), {"name": name}
 
 
@@ -1532,9 +1569,17 @@ def _move_summary(a, p, home, lang, text):
          "engine": p["engine"], "project": a["project"]}
     if p["engine"] == a.get("engine", "claude"):
         d.update(model=a.get("model"), effort=a.get("effort"))
-    ok, code, params = new_agent(d, lang, home, [] if p["engine"] == "codex" else ["--add-dir=" + str(note.parent)])
+    flags, more = [] if p["engine"] == "codex" else ["--add-dir=" + str(note.parent)], {}
+    mode = bridge_start.given_mode(sid)              # started by an agent: the move gives it no more rights
+    if mode and p["engine"] == "codex":
+        more = dict(sandbox=bridge_start.sandbox_for(mode), found=lambda new: bridge_start.moved(new, "codex", mode))
+    elif mode:
+        flags += ["--permission-mode", mode]
+    ok, code, params = new_agent(d, lang, home, flags, **more)
     if not ok:
         return False, code, params
+    if mode and p["engine"] == "claude" and params.get("id"):
+        bridge_start.moved(params["id"], "claude", mode)
     # one agent in the list: the old one is hidden as moved, and comes back if it is used again or shown
     cfg = load_config()
     cfg.setdefault("handed", {})[sid] = {"to": p["name"], "t": time.time()}
@@ -1672,10 +1717,11 @@ def manage_project(op, d):
     return False, "not_found", {}
 
 
-def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace-write"):
+def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace-write", found=None):
     """A new Claude session with a name, in a folder and a project: in a terminal window, or in the background
     when it gets a first request and the folder is trusted. home = another Claude account (None: the default).
-    window=False: only in the background, never a window (a session that an agent starts). sandbox: Codex only."""
+    window=False: only in the background, never a window (a session that an agent starts). sandbox, found: Codex only
+    (see codex_new)."""
     import terminal
     import uuid
     codex_engine = d.get("engine") == "codex"
@@ -1698,7 +1744,7 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     else:
         project = OTHER
     if codex_engine:
-        return codex_new(d, name, folder, text, project, lang, window, sandbox)
+        return codex_new(d, name, folder, text, project, lang, window, sandbox, found)
     ch = {k: v for k, v in (("model", d.get("model") if d.get("model") in MODELS else None),
                             ("effort", d.get("effort") if d.get("effort") in EFFORTS else None)) if v}
     if ch:
@@ -1734,7 +1780,7 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     if text:
         log_message(a, text, "terminal")
     _live["t"] = 0
-    return True, ("agent_term_msg" if text else "agent_term"), {"name": name}
+    return True, ("agent_term_msg" if text else "agent_term"), {"name": name, "id": sid}
 
 
 def agent_new(d, lang="en"):
