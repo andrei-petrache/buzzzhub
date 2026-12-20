@@ -149,7 +149,7 @@ On the first start the app creates `config.json` from `config.example.json`. It 
 - `pending`: a model/effort chosen in BuzzzHub for a closed agent, applied (and removed) when it next starts.
 - `assignments`: manual moves, saved automatically when you pick another project in an agent's panel.
 - `your_name`: shown in the messages you send ("from …, via BuzzzHub").
-- `alert_webhook`: an `http` address on this computer (`127.0.0.1` or `localhost`) that also gets the alerts, for example a local n8n. They hold only names and numbers.
+- `alert_webhook`: an `http` address on this computer (`127.0.0.1` or `localhost`) that also gets the alerts, for example a local n8n. They hold only names and numbers, plus one-time buttons to stop or move the agent when the Telegram commands are set up.
 - `scan_wsl` / `extra_roots`: where else to look for transcripts.
 
 Whatever matches nothing goes to **Other**.
@@ -177,7 +177,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `board.py` | the task board |
 | `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
 | `local_chat.py` | the chat with a model in Ollama |
-| `mcp_gateway.py` / `mcp_manager.py` | the MCP gateway: which tools your agents get, the switches and the call counts (never the content) |
+| `mcp_gateway.py` / `mcp_manager.py` | the MCP gateway: which tools your agents get, the switches and the call counts (never the content). For Windows; the MCP servers themselves are installed separately |
 | `studio.js` / `studio.css` | Studio, the home page |
 | `index.html` | the classic interface and the parts Studio shares with it (no dependencies, SVG mascots, English and Romanian texts) |
 | `demo.py` | made-up data for `--demo` |

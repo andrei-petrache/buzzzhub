@@ -13,7 +13,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - **Alerts** for fast token use (per agent and per project), for an agent that repeats the same error and for an account that reached its reserve. They also show as Windows notifications and can go to a webhook on this computer, such as a local n8n.
 - **Commands from Telegram, through your own local n8n.** Status, limits, usage and new tasks; stop or move an agent, or send it a request, after a separate confirmation. Only for the projects and accounts you list.
 - **Local chat about a project**, and shorter versions of long requests, with a model in Ollama on your computer.
-- **MCP gateway.** GitHub (read-only), Chrome DevTools and a local n8n check for your agents, with only a fixed list of tools and a switch per client.
+- **MCP gateway.** GitHub (read-only), Chrome DevTools and a local n8n check for your agents, with only a fixed list of tools and a switch per client. For Windows; the MCP servers themselves are installed separately.
 - **Agents can start sessions, if you allow it.** New bridge tools `list_accounts`, `start_agent` and `stop_agent`. Off by default; you turn it on and pick the one account agents may use in **Router**. At most 3 starts in 10 minutes and 5 open at once, read-and-plan mode by default, and a journal without the prompts.
 - The usage figures separate new tokens from cache reads for the last 24 hours.
 
