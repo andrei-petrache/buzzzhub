@@ -38,8 +38,12 @@ if str(HERE) not in sys.path:          # terminal.py / processes.py / usage.py l
 import usage  # noqa: E402  (needs the path above)
 import codex  # noqa: E402
 import routing  # noqa: E402
+import board  # noqa: E402
+import automation  # noqa: E402
+import mcp_manager
 import accounts  # noqa: E402
 import moving  # noqa: E402
+import bridge_start  # noqa: E402
 import watch  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
@@ -826,6 +830,8 @@ def _model_flags(a):
     cfg = load_config()
     p = (cfg.get("choice") or {}).get(a["id"]) or {}
     out = _project_settings(a, cfg)
+    if mode := bridge_start.mode_of(a["id"]):        # started by an agent: waking it up gives it no more rights
+        out += ["--permission-mode", mode]
     if p.get("model") in MODELS:
         out += ["--model", p["model"]]
     if p.get("effort") in EFFORTS:
@@ -1242,7 +1248,7 @@ def codex_send(a, text):
     if g:
         return g
     ok, code, params = codex.resume_bg(a["id"], text, a.get("cwd_start") or a.get("cwd") or str(Path.home()),
-                                       _codex_choice(a["id"]))
+                                       dict(_codex_choice(a["id"]), sandbox=bridge_start.sandbox_of(a["id"])))
     if ok:
         _pending_done(a["id"])
         log_message(a, text, "codex")
@@ -1317,7 +1323,7 @@ def _codex_name(tid, name, project):
         save_config(cfg)
 
 
-def codex_new(d, name, folder, text, project, lang):
+def codex_new(d, name, folder, text, project, lang, window=True, sandbox="workspace-write"):
     import terminal
     if not codex.exe():
         return False, "no_codex", {}
@@ -1326,7 +1332,7 @@ def codex_new(d, name, folder, text, project, lang):
                             ("effort", d.get("effort") if d.get("effort") in codex.EFFORTS else None)) if v}
     a = {"id": "-", "title": name, "project": project, "cwd": folder, "cwd_start": folder}
     if text and d.get("background"):
-        pr, tid = codex.new_bg(text, folder, ch)
+        pr, tid = codex.new_bg(text, folder, ch, sandbox)
         if not tid:
             return False, "not_started", {"out": "codex"}
         _codex_name(tid, name, project)
@@ -1335,7 +1341,9 @@ def codex_new(d, name, folder, text, project, lang):
             cfg.setdefault("choice", {})[tid] = dict(ch, t=time.time())
             save_config(cfg)
         log_message(dict(a, id=tid), text, "codex")
-        return True, "agent_bg", {"name": name}
+        return True, "agent_bg", {"name": name, "id": tid}
+    if not window:
+        return False, "not_started", {}
     b = BANNER[lang]
     t0 = time.time()
     cmd = [codex.exe(), "-C", folder] + codex.window_flags() + codex.flags(ch) + ([text] if text else [])
@@ -1651,9 +1659,10 @@ def manage_project(op, d):
     return False, "not_found", {}
 
 
-def new_agent(d, lang="en", home=None, flags=()):
+def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace-write"):
     """A new Claude session with a name, in a folder and a project: in a terminal window, or in the background
-    when it gets a first request and the folder is trusted. home = another Claude account (None: the default)."""
+    when it gets a first request and the folder is trusted. home = another Claude account (None: the default).
+    window=False: only in the background, never a window (a session that an agent starts). sandbox: Codex only."""
     import terminal
     import uuid
     codex_engine = d.get("engine") == "codex"
@@ -1676,7 +1685,7 @@ def new_agent(d, lang="en", home=None, flags=()):
     else:
         project = OTHER
     if codex_engine:
-        return codex_new(d, name, folder, text, project, lang)
+        return codex_new(d, name, folder, text, project, lang, window, sandbox)
     ch = {k: v for k, v in (("model", d.get("model") if d.get("model") in MODELS else None),
                             ("effort", d.get("effort") if d.get("effort") in EFFORTS else None)) if v}
     if ch:
@@ -1693,13 +1702,17 @@ def new_agent(d, lang="en", home=None, flags=()):
         except (OSError, subprocess.SubprocessError) as e:
             return False, "start_failed", {"err": str(e)}
         if "not trusted" in out.lower():
+            if not window:
+                return False, "not_trusted", {}
             line = b["trust"]                        # can be trusted once in the window
         elif r.returncode != 0:
             return False, "not_started", {"out": short(out, 300)}
         else:
             log_message(a, text, "background")
             _live["t"] = 0
-            return True, "agent_bg", {"name": name}
+            return True, "agent_bg", {"name": name, "id": sid}
+    if not window:
+        return False, "not_started", {}
     ok, term = terminal.open_window(sid, name, _banner(a, lang, line), ["claude"] + args + ([text] if text else []),
                                     folder, load_config().get("terminal", "auto"), b["left"],
                                     moving.extra_env(a, load_config()))
@@ -1709,6 +1722,26 @@ def new_agent(d, lang="en", home=None, flags=()):
         log_message(a, text, "terminal")
     _live["t"] = 0
     return True, ("agent_term_msg" if text else "agent_term"), {"name": name}
+
+
+def agent_new(d, lang="en"):
+    """➕ New agent from the interface. d["account"]: a Claude profile name, "" = the default account.
+    Codex always uses its own account."""
+    name, home = d.get("account") or "", None
+    if name and d.get("engine") != "codex":
+        try:
+            p = next((p for p in routing.profiles() if p["engine"] == "claude" and p["name"] == name), None)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            p = None
+        if not p:
+            return False, "no_account", {}
+        if p.get("paused"):
+            return False, "account_paused", {}
+        home = None if p["home"] == moving.MAIN.resolve() else str(p["home"])
+    ok, code, params = new_agent(d, lang, home)
+    if home and not ok:                              # raw client output may name the profile's folder
+        params = {k: "" if k in ("out", "err") else v for k, v in params.items()}
+    return ok, code, params
 
 
 def _transcript(sid):
@@ -1931,9 +1964,52 @@ def _reply_exempt(sender, target):
     return bool(got) and len(sent) < BRIDGE_LIMIT * 4
 
 
+def _bridge_current():
+    """The agents by session id, read now: the limit on open sessions must not use an old list."""
+    _live["t"] = 0
+    state(3)
+    _bridge_t["t"] = time.time()
+    return dict(_latest)
+
+
+def _bridge_start(d):
+    r = bridge_start.start(d, load_config(), CLAUDE, new_agent, _bridge_current, lambda: _live["val"] is not None)
+    if r["ok"]:
+        _bridge_t["t"] = 0
+        label = short(d.get("from"), 60)
+        sender = next(iter(find_agents(list(_latest.values()), label)), None) if label else None
+        _mark_last_message(r["id"], via_bridge=True, sender=sender["title"] if sender else label or "another agent",
+                           sender_id=sender["id"] if sender else None)
+    return r
+
+
+def _bridge_stop(d):
+    _bridge_current()
+    return bridge_start.stop(d, put_to_sleep)
+
+
+def set_bridge_start(d):
+    new = bridge_start.change(d)
+    if new is None:
+        return False
+    cfg = load_config()
+    cfg["bridge_start"] = new
+    save_config(cfg)
+    return True
+
+
 def bridge(d):
+    op = d.get("op")
+    if op == "accounts":
+        return bridge_start.list_accounts(load_config())
+    if op == "start":
+        return _bridge_start(d)
+    if op == "stop":
+        return _bridge_stop(d)
+    if op not in ("list", "send"):
+        return {"ok": False, "error": "Unknown operation."}
     agents = _bridge_agents()
-    if d.get("op") == "list":
+    if op == "list":
         pr = norm(d.get("project") or "")
         out = [{"title": a["title"], "id": a["id"], "engine": a.get("engine", "claude"),
                 "project": a["project"] if a["project"] != OTHER else "-", "status": a["status"]}
@@ -1990,10 +2066,32 @@ def set_alerts(d):
 
 
 def start_watch():
-    def read():
-        accounts.poll(CLAUDE)                    # also when no page is open
-        return state(1)["projects"], routing.options()
-    watch.start(read, load_config)
+    def remote_read():
+        out=state(1)
+        out["profiles"]=routing.options()
+        accounts.attach(out, CLAUDE)
+        return out["projects"],out["profiles"]
+
+    def remote_execute(a,dest,prompt=None):
+        current=_latest.get(a["id"])
+        if prompt is not None:
+            keys=("engine","project","running","mode","live_name","job","pid","cwd","status","home","mtime")
+            if not current or any(current.get(k)!=a.get(k) for k in keys):
+                return False
+            # A sleeping Claude gets the prompt as an argument: a .cmd wrapper would hand it to the shell.
+            if (current.get("engine")=="claude" and not current.get("running")
+                    and str(CLAUDE).lower().endswith((".cmd",".bat"))):
+                return False
+            return send(a["id"],prompt,"ro")[0]
+        if not current or not current.get("running") or current.get("mode")!="background":
+            return False
+        if any(current.get(k)!=a.get(k) for k in ("job","pid","cwd","status","home")):
+            return False
+        result=move(a["id"],dest,"full","ro") if dest else put_to_sleep(a["id"])
+        return result[0]
+
+    automation.start(load_config, remote_read, remote_execute, PORT)
+    watch.start(remote_read, load_config, automation.record, automation.outgoing)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -2015,6 +2113,16 @@ class H(BaseHTTPRequestHandler):
         return self._json({"ok": ok, "msg": msg, "p": params})
 
     def do_GET(self):
+        if self.path.split("?")[0] in ("/studio.js", "/studio.css"):
+            name = self.path.split("?")[0][1:]
+            payload = (HERE / name).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ("text/javascript" if name.endswith(".js") else "text/css")+"; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if self.path.startswith("/api/state"):
             m = re.search(r"days=(\d+(?:\.\d+)?)", self.path)
             if "--demo" in sys.argv:
@@ -2023,8 +2131,12 @@ class H(BaseHTTPRequestHandler):
             q = dict(re.findall(r"(from|to)=(\d+(?:\.\d+)?)", self.path))
             rng = usage_range(float(q.get("from", 0)), float(q.get("to", 0)), time.time())
             out = state(float(m.group(1)) if m else 3, rng)
+            out["tasks"] = board.read()
+            out["automation"] = automation.snapshot()
+            out["mcp"] = mcp_manager.snapshot()
             out["profiles"] = routing.options()
             accounts.attach(out, CLAUDE)
+            out["bridge_start"] = bridge_start.snapshot(load_config())
             out["alerts"] = dict(watch.settings(load_config()),
                                  history=[r for r in watch.history() if not r.get("hidden")])
             out["range"] = {"from": rng[0], "to": rng[1], "step": rng[2]}
@@ -2058,14 +2170,27 @@ class H(BaseHTTPRequestHandler):
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))
             op = str(d.get("op") or "")
+            if op in ("board", "refresh_limits", "mcp_toggle", "bridge_start"):
+                if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                if op == "refresh_limits":
+                    return self._json(accounts.refresh_limits(CLAUDE))
+                if op == "bridge_start":
+                    return self._json({"ok": set_bridge_start(d)})
+                if op == "mcp_toggle":
+                    return self._json(mcp_manager.toggle(d))
+                return self._json(board.update(d))
             if op == "alerts":
                 return self._json({"ok": set_alerts(d)})
             if op.startswith("profile_"):
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)
                 if op == "profile_brief":
-                    brief = routing.brief(d.get("text"))
-                    return self._json({"ok": bool(brief), "brief": brief})
+                    brief, model = routing.brief(d.get("text"))
+                    return self._json({"ok": bool(brief), "brief": brief, "model": model})
+                if op in ("profile_local_models", "profile_local_chat", "profile_local_preferences"):
+                    import local_chat
+                    return self._json(local_chat.chat(d, list(_latest.copy().values()), load_config().get("projects",[])))
                 if op == "profile_check":
                     accounts.poll(CLAUDE, force=d.get("profile"))
                 action = routing.launch if op == "profile_launch" else routing.manage
@@ -2090,7 +2215,7 @@ class H(BaseHTTPRequestHandler):
             if op.startswith("proj_"):
                 return self._result(manage_project(op, d))
             if op == "agent_new":
-                return self._result(new_agent(d, str(d.get("lang", "en"))))
+                return self._result(agent_new(d, str(d.get("lang", "en"))))
             sid = str(d.get("id", ""))
             if not re.fullmatch(r"[0-9a-f-]{36}", sid):
                 return self.send_error(400)

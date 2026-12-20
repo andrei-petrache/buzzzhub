@@ -1,0 +1,189 @@
+"""Offline Studio checks using fabricated sessions and a temporary task board."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import subprocess
+import board
+import demo
+
+BASE = Path(__file__).resolve().parent
+
+
+class Tasks(unittest.TestCase):
+    def test_manual_limits(self):
+        import accounts, routing, time
+        rows = [dict(engine=engine, home=Path(engine)) for engine in ("claude", "codex")]
+        reset = int(time.time()) + 600
+        rate = {"rateLimits": {"primary": {"usedPercent": 19, "resetsAt": reset, "windowDurationMins": 300}}}
+        with patch.object(routing, "profiles", return_value=rows), patch.object(routing, "reported", {}), \
+                patch.object(routing, "client", return_value=("codex", {})), \
+                patch.object(accounts, "codex_status", return_value=rate), \
+                patch.object(accounts, "read_limits", side_effect=OSError):
+            self.assertEqual(accounts.refresh_limits(None), dict(ok=True, updated=1, total=2))
+            self.assertEqual(routing.reported["codex"]["primary"]["used_percent"], 19)
+            with accounts._manual:
+                self.assertTrue(accounts.refresh_limits(None)["busy"])
+
+    def test_http_board(self):
+        import server
+        import threading
+        from http.server import ThreadingHTTPServer
+        from http.client import HTTPConnection
+        with ThreadingHTTPServer(("127.0.0.1",0),server.H) as srv, tempfile.TemporaryDirectory() as td, \
+                patch.object(board,"FILE",Path(td)/"test.json"), patch.object(server,"PORT",srv.server_port):
+            worker=threading.Thread(target=srv.serve_forever,args=(0.05,),daemon=True)
+            worker.start()
+            conn=HTTPConnection(*srv.server_address,timeout=4)
+            try:
+                for asset in ["studio.js","studio.css"]:
+                    conn.request("GET","/"+asset)
+                    self.assertEqual(conn.getresponse().read(),(BASE/asset).read_bytes())
+                for origin,status in [("https://example.org",403),(f"http://127.0.0.1:{srv.server_port}",200)]:
+                    conn.request("POST","/api/manage",json.dumps(dict(op="board",title="Test")),
+                                 {"Origin":origin,"Content-Type":"application/json"})
+                    response=conn.getresponse()
+                    self.assertEqual(response.status,status)
+                    body=response.read()
+                self.assertEqual([json.loads(body)["task"]],board.read())
+            finally:
+                conn.close()
+                srv.shutdown()
+                worker.join()
+
+    def test_revision_and_preservation(self):
+        with tempfile.TemporaryDirectory() as td, patch.object(board,"FILE",Path(td)/"test.json"):
+            self.assertFalse(board.update({"title":"  "})["ok"])
+            row = board.update({"title":"Revizuire","body":"Test","project":"Store"})["task"]
+            change = dict(id=row["id"],revision=1,state="review")
+            self.assertTrue(board.update(change)["ok"])
+            self.assertEqual(board.update(change)["error"],"conflict")
+            self.assertEqual(board.read()[0]["body"],"Test")
+            board.FILE.write_text("invalid")
+            self.assertFalse(board.update({"title":"A"})["ok"])
+            self.assertEqual(board.FILE.read_text(),"invalid")
+
+
+def fixture():
+    state=demo.state()
+    state["automation"]=dict(checked=state["now"],online=True,enabled=True,bot=True,configured=True,
+        events=[dict(kind=k,ok=True,at=state["now"]-30*(i+1)) for i,k in enumerate(["status","task","burn","limite"])])
+    state["tasks"]=[dict(id=str(n),title=title,body="Verifică rezultatul și atașează un exemplu.",
+        revision=1,priority="high" if n==0 else "normal",updated=state["now"],state=status,
+        project=state["projects"][0]["name"],agent=state["projects"][0]["agents"][0]["id"])
+        for n,(title,status) in enumerate([("Verifică autentificarea","todo"),("Testează pe mobil","todo"),
+            ("Optimizează căutarea","doing"),("Verifică raportul de consum","review"),("Actualizează documentația","done")])]
+    state["profiles"]=[]
+    for name,engine,pct,week in [("Claude Max","claude",74,45),("ChatGPT Plus","codex",36,22),("Claude Pro","claude",91,68)]:
+        state["profiles"].append(dict(name=name,engine=engine,account=dict(kind="signed",email="demo@example.com"),
+            left=100-max(pct,week),reserve=10,folder="demo",tasks=["code"],agents=[],windows={
+            "primary":dict(used=pct,reset=state["now"]+7200,observed=state["now"]),
+            "secondary":dict(used=week,reset=state["now"]+72000,observed=state["now"])}))
+    for p in state["projects"]:
+        for k,a in enumerate(p["agents"]):
+            a["profile"]=state["profiles"][k%2]["name"]
+            day=(a.get("usage") or {}).get("day")
+            if day:
+                day.update(fresh=day["tok"]//4,cached=day["tok"]-day["tok"]//4)
+            a["engine"]=state["profiles"][k%2]["engine"]
+    return state
+
+
+def preview():
+    html=(BASE/"index.html").read_text(encoding="utf-8").split("load(); setInterval(")[0]
+    html=html.replace('<link rel="stylesheet" href="studio.css">','<style>'+(BASE/'studio.css').read_text(encoding='utf-8')+'</style>')
+    html=html.replace('<script src="studio.js"></script>','<script>'+(BASE/'studio.js').read_text(encoding='utf-8').replace("'Offline':'Live'","'Offline':'Demo'")+'</script>')
+    html=html.replace('<head>',"""<head><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">""")
+    html=html.replace('let LANG = store.get', "let LANG = 'ro' || store.get")
+    return html+"\nDATA="+json.dumps(fixture()).replace("</","<\\/")+";"+"""
+    let serial=0;
+    load=async()=>render();
+    post=async(path,d)=>{
+      if(path==='/api/manage'&&d.op==='board'){
+        const old=DATA.tasks.find(t=>t.id===d.id);
+        if(!old&&!d.title?.trim())return {ok:false};
+        return {ok:true,task:{...old,...d,id:d.id||'demo'+(++serial),revision:(old?.revision||0)+1,updated:DATA.now}};
+      }
+      return {ok:false,info:'Demo · Acțiune disponibilă în aplicația desktop.'};
+    };
+    document.addEventListener('click',ev=>{
+      if(ev.target.closest('[data-act^="classic"],[data-act="router"],[data-act="local"],[data-act="ask"],a')){
+        ev.preventDefault();ev.stopPropagation();
+        toast({ok:false,info:'Demo · Acțiune disponibilă în aplicația desktop.'});
+      }
+    },true);
+    render();
+    toast({ok:true,info:'Demo · Date fictive. Sarcinile se resetează la reîncărcare.'});
+    </script></body></html>"""
+
+
+def run_chrome(test, width=1320, screenshot=None, height=860, offline=False):
+    chrome=Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
+    if not chrome.exists():
+        raise unittest.SkipTest("Chrome unavailable")
+    html=(BASE/"index.html").read_text(encoding="utf-8").split("load(); setInterval(")[0]
+    html=html.replace('href="studio.css"', 'href="'+(BASE/"studio.css").as_uri()+'"')
+    html=html.replace('src="studio.js"', 'src="'+(BASE/"studio.js").as_uri()+'"')
+    html=html.replace('let LANG = store.get', "let LANG = 'ro' || store.get")
+    html+="\ntry{DATA="+json.dumps(fixture())+";render();"+test+"}catch(e){document.body.textContent='FAIL '+e.stack}</script></body></html>"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        if offline:
+            html=preview().replace('</script></body>',test+'</script></body>')
+        page=Path(td)/"preview.html"
+        page.write_text(html,encoding="utf-8")
+        args=[str(chrome),"--headless","--disable-background-networking","--no-first-run",
+              "--user-data-dir="+str(Path(td)/"profile"),"--window-size=%d,%d"%(width,height)]
+        args += ["--screenshot="+str(screenshot)] if screenshot else ["--dump-dom"]
+        r=subprocess.run(args+[page.as_uri()],capture_output=True,timeout=50)
+        if screenshot:
+            assert screenshot.is_file(),r.stderr[-350:]
+        return r.stdout.decode("utf-8","replace").split("<body>")[-1][:350]
+
+
+class Studio(unittest.TestCase):
+    def test_preview(self):
+        body=run_chrome("""
+        document.querySelector('[data-act="page:board"]').click();
+        document.querySelector('[data-act="next:0"]').click();
+        setTimeout(()=>{if(DATA.tasks.find(t=>t.id==='0').state==='doing')document.body.textContent='PREVIEW_PASS'},0);
+        """,offline=True)
+        self.assertIn('PREVIEW_PASS',body,body)
+
+    def test_navigation(self):
+        for width in [1320,780]:
+            body=run_chrome("""
+            const click=k=>document.querySelector('[data-act="'+k+'"]').click();
+            const check=()=>{if(document.body.scrollWidth>innerWidth+3)throw Error('overflow')};
+            if(!$('.s-chart')||!$('.s-gauge'))throw Error('home');
+            if(!$('.s-refresh')||!$('.s-agent .s-model'))throw Error('overview controls');
+            check();click('hour:23');if(!$('#s-list'))throw Error('hour');
+            $('[data-x]').click();click('briefing');click('track');
+            if(!$('#st-body').value)throw Error('briefing');
+            $('[data-x]').click();click('page:agents');click('filter:working');check();
+            if(!$('.s-agent'))throw Error('missing agent');
+            $('.s-agent').click();if(!$('#panel.open'))throw Error('panel');
+            $('#close').click();
+            click('page:board');check();click('task-new');
+            if(!$('#st-title'))throw Error('task');
+            $('[data-x]').click();
+            click('search');$('#s-list button').click();
+            if(!$('#st-title'))throw Error('search');
+            $('[data-x]').click();
+            click('page:automation');check();
+            if(!$('#s-body').textContent.includes('/status'))throw Error('automation');
+            click('page:inbox');click('page:route');click('page:chart');check();
+            click('focus:0');click('theme');click('lang');check();
+            click('project:0');click('all');click('page:home');check();
+            document.body.textContent='STUDIO_PASS';
+            """,width)
+            self.assertIn('STUDIO_PASS',body,body)
+
+
+if __name__=="__main__":
+    (BASE/"docs/studio-preview.html").write_text(preview(),encoding="utf-8")
+    run_chrome("",1320,BASE/"docs/studio.png",980)
+    run_chrome("""document.querySelector('[data-act="page:automation"]').click();""",1320,BASE/"docs/automation.png")
+    run_chrome("""document.querySelector('[data-act="page:chart"]').click();""",1320,BASE/"docs/efficiency.png",1000)
+    run_chrome("""document.querySelector('[data-act="page:board"]').click();""",1320,BASE/"docs/board.png")
+    run_chrome("document.querySelector('[data-act=theme]').click();",780,BASE/"cache/light-preview.png")

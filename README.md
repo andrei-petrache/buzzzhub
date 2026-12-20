@@ -35,7 +35,7 @@ Open it in a terminal with one click, send it a message or put it to sleep.</p>
 - **➕ Create, edit, merge and delete.** Make a project from the home page (name, emoji, colour, plus the keywords and folders that pull agents into it), and edit it, merge it into another one or delete it from its page (deleting a project keeps its agents; they get placed automatically again). **➕ New agent** starts a fresh Claude session with a name, a folder, a project and, if you like, a model, an effort and a first request: in a terminal window, or in the background (`claude --session-id … -n … --bg`). From an agent's panel, ✏️ renames it (the same lines `/rename` writes) or moves it, and 🗑️ deletes it: it is put to sleep first and its conversation moves to BuzzzHub's 🗑️ trash, where you can restore it or delete it for good.
 - **🤝 Codex next to Claude.** If [Codex](https://openai.com/codex/) is installed (the desktop app or the `codex` command), its threads show up as agents too, with a green **Codex** badge: status, activity, sub-agents, model, tokens and how much of your ChatGPT plan's 5-hour and weekly limits is used. From the panel you write to one (`codex exec resume <id>`: the same thread continues in the background), open it in a terminal (`codex resume`), change its model or effort for the next turn, rename it, or delete it (`codex archive`, so the 🗑️ trash can bring it back with `codex unarchive`). **➕ New agent** can start a Codex thread instead of a Claude one, in a window or in the background. Codex work uses your ChatGPT plan, not the Claude one.
 - **🔍 Review with Codex.** In a Claude agent's panel, **Review with Codex** has Codex read what that agent changed in its folder (the uncommitted changes, otherwise the last commit, with `codex exec review`) and shows the review there. **📨 Send to the agent** passes it to the Claude agent, which checks each point, fixes what is right and says which ones it disagrees with.
-- **🌉 Agents writing to agents.** `buzz_mcp.py` is a small MCP server with two tools, `list_agents` and `send_to_agent`. Add it to Claude Code and to Codex and their agents can write to each other through BuzzzHub, whatever the engine: a Claude agent can ask a Codex one for a second opinion and the other way round. A message wakes the receiver like one from you does, so BuzzzHub lets one agent receive at most 6 bridge messages in 10 minutes, which stops ping-pong loops.
+- **🌉 Agents writing to agents.** `buzz_mcp.py` is a small MCP server: agents use `list_agents` and `send_to_agent` to write to each other and, if you allow it, `start_agent` to open new sessions on the account you picked. Add it to Claude Code and to Codex and their agents can write to each other through BuzzzHub, whatever the engine: a Claude agent can ask a Codex one for a second opinion and the other way round. A message wakes the receiver like one from you does, so BuzzzHub lets one agent receive at most 6 bridge messages in 10 minutes, which stops ping-pong loops.
 - **Agents.** Every session gets a mascot animated by its status:
   - ⚡ **working**: it bounces and its star spins. You also see what it runs, e.g. "runs Run all tests".
   - 👋 **waiting for you**: it is done and waves at you.
@@ -157,7 +157,8 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `usage.py` | token usage and cost per session, the local index, the context histogram and the suggestion rules |
 | `terminal.py` | opens an agent in a terminal window (Git Bash / Windows Terminal / cmd / Terminal on macOS) |
 | `codex.py` | reads the Codex threads and runs the `codex` commands (messages, reviews, archive) |
-| `buzz_mcp.py` | the bridge: an MCP server agents use to write to each other through BuzzzHub |
+| `buzz_mcp.py` | the bridge: an MCP server agents use to write to each other and to start sessions through BuzzzHub |
+| `bridge_start.py` | the rules for sessions started by agents: the switch, the account, the limits, the journal |
 | `index.html` | the whole interface (HTML/CSS/JS with no dependencies, SVG mascots, English and Romanian texts) |
 | `demo.py` | made-up data for `--demo` |
 | `make_icon.py` | draws the `buzzzhub.ico` / `buzzzhub.png` icon in code, with no libraries |
@@ -173,6 +174,20 @@ codex mcp add buzzzhub -- python C:/path/to/buzzzhub/buzz_mcp.py
 ```
 
 Every agent then has `list_agents` and `send_to_agent`. BuzzzHub must be open: the bridge talks to it on `127.0.0.1` (the port is in `cache/port.txt`). A message arrives with who sent it, and the receiver is told to answer with the same tool if it needs to. Claude reads `CLAUDE.md` and Codex reads `AGENTS.md`: to give both the same project instructions, keep them in `AGENTS.md` and put a line with `@AGENTS.md` in `CLAUDE.md`.
+
+### Letting agents start sessions
+
+It is **off** until you turn it on: open **Router** (**Orchestrator** in Romanian) at the top → **Started by agents**, pick the account, then tick **Let agents start sessions**. Only that account can be used: the bridge cannot prove which agent is calling, so it refuses every other one. To use another account, change it there.
+
+- `list_accounts` shows each account's name, engine, state, remaining limit and reset time. No e-mails, folders or keys.
+- `start_agent` takes `account`, `project` (a full path below your home folder), `prompt` (at most 8000 characters) and, optionally, `title`, `permission_mode` and `from_name`. It starts the session in the background, the same way **➕ New agent** does, and returns its title and session id.
+- `permission_mode` is `plan` by default (it reads and plans, and changes nothing). An agent may also ask for `manual` (you approve each change) or `acceptEdits` (it may edit files). Modes that skip approvals are refused. For Codex, `plan` and `manual` are a read-only sandbox. The mode is kept when the session is woken up.
+- `stop_agent` stops a session started this way, and no other one. It also works with the switch off.
+- At most 3 starts in 10 minutes (failed ones count) and 5 sessions open at once. A paused, signed-out or used-up account (at its reserve) is refused. When the limit is not known, the start is allowed and the answer says so.
+- Claude must already trust the folder on that account. If it does not, nothing starts: open one session there yourself first.
+- Every start is written to `cache/bridge-starts.jsonl` with the time, account, folder and title, never the prompt. The first request itself goes to `messages.jsonl`, like every message sent through BuzzzHub.
+
+The switch guards against mistakes and runaway agents. It is not a wall against a program that already runs as you on this computer: such a program could change BuzzzHub's files.
 
 ## Limits
 
@@ -209,6 +224,10 @@ Almost nothing. The dashboard, the workshop, the statuses, the sub-agents and th
 - **📝 Summarise**: one request that reads the conversation, mostly from cache if the agent worked in the last hour;
 - **what the agent does next**: your message puts it to work, just as if you had typed it to it directly.
 - **Codex** (a message, a new thread or a 🔍 review) runs on your ChatGPT plan. The panel shows how much of its limits is used.
+
+## What's new
+
+Each version and what it added: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -66,6 +66,13 @@ def clear():
 def find(projects, profiles, limit, now):
     """What is wrong right now: a list of alerts (no texts from conversations, only names and numbers)."""
     out, known = [], []
+    for project in projects:
+        rates = [((a.get("usage") or {}).get("minute") or {}).get("burn",0) for a in project["agents"]]
+        name = project.get("name")
+        if name and name!="@other" and sum(rates)>=limit and max(rates,default=0)<limit:
+            critical = sum(rates)>=2*limit
+            out.append(dict(kind="burn",scope="project",name=name,value=sum(rates),critical=critical,
+                            key=f"team:{name}:{critical}",until=now+QUIET))
     rows = []
     for a in (a for p in projects for a in p["agents"]):
         m = (a.get("usage") or {}).get("minute") or {}
@@ -118,6 +125,9 @@ def text(a, lang):
         return a["name"], (f"Aceeași eroare de {a['value']} ori ({a['tool']}). Verifică agentul." if ro
                            else f"The same error {a['value']} times ({a['tool']}). Check the agent.")
     n = f"{a['value']:,}".replace(",", "." if ro else ",")
+    if a.get("scope")=="project":
+        return a["name"], (f"{n} tokeni/min cumulat pe proiect. Verifică agenții în paralel." if ro
+                           else f"{n} tokens/min across the project. Check concurrent agents.")
     return a["name"], (f"{n} tokeni noi în ultimul minut. Verifică agentul." if ro
                        else f"{n} new tokens in the last minute. Check the agent.")
 
@@ -148,12 +158,22 @@ def toast(title, body):
         return False
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def local_opener():
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+
 def webhook(cfg):
     """`alert_webhook` in config.json: where alerts are also sent, e.g. a local n8n. Only an address on this computer."""
     url = cfg.get("alert_webhook")
     try:
         parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
-        return url if parts and parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost") else ""
+        return url if (parts and parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost")
+                       and parts.username is None and parts.port != 0 and not parts.fragment) else ""
     except ValueError:
         return ""
 
@@ -161,16 +181,19 @@ def webhook(cfg):
 def push(url, a, lang):
     """Sends one alert as JSON; like the list, it holds only names and numbers."""
     title, body = text(a, lang)
-    data = json.dumps({"title": title, "text": body, "kind": a["kind"], "critical": bool(a.get("critical"))}).encode()
+    data = json.dumps({"title": title, "text": body, "kind": a["kind"], "critical": bool(a.get("critical")),
+                       **({"buttons":a["buttons"]} if a.get("buttons") else {})}).encode()
     try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        if not webhook({"alert_webhook": url}):
+            return False
+        opener = local_opener()
         with opener.open(urllib.request.Request(url, data, {"Content-Type": "application/json"}), timeout=5) as r:
             return r.status < 300
     except (OSError, ValueError):
         return False
 
 
-def start(read, load_config):
+def start(read, load_config, on_delivery=None, prepare=None):
     """read() -> (projects, profiles)."""
     def run():
         while True:
@@ -185,7 +208,12 @@ def start(read, load_config):
                 url = webhook(cfg)
                 if url:
                     for a in new[:3]:
-                        push(url, a, s["lang"])
+                        payload = prepare(a,projects,profiles) if prepare else a
+                        if not payload:
+                            continue
+                        ok = push(url, payload, s["lang"])
+                        if on_delivery:
+                            on_delivery(a["kind"], ok)
             except Exception:       # one bad read must not end the watch
                 pass
             time.sleep(EVERY)

@@ -89,11 +89,47 @@ def poll(claude, force=None):
         threading.Thread(target=refresh, args=(p, key), daemon=True).start()
 
 
-def codex_status(exe, env, home):
+_manual = threading.Lock()
+
+
+def refresh_limits(claude):
+    """Fetch current windows concurrently. Keep previous reports on failure."""
+    from concurrent.futures import ThreadPoolExecutor
+    if not _manual.acquire(blocking=False):
+        return {"ok": False, "busy": True}
+    def update(p):
+        try:
+            if p["engine"] == "claude":
+                got = read_limits(p, claude)
+            else:
+                exe, env = routing.client(p, claude)
+                rate = codex_status(exe, env, p["home"], limits_only=True)["rateLimits"]
+                got = {"observed": time.time()}
+                for key in ("primary", "secondary"):
+                    w = rate.get(key)
+                    if w:
+                        got[key] = dict(used_percent=w["usedPercent"], resets_at=w.get("resetsAt"),
+                                        window_minutes=w.get("windowDurationMins"))
+            if routing.windows_of(got, time.time()):
+                routing.reported[str(p["home"])] = got
+                return True
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+            pass
+        return False
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(update, routing.profiles()))
+        return {"ok": any(results), "updated": sum(results), "total": len(results)}
+    finally:
+        _manual.release()
+
+
+def codex_status(exe, env, home, limits_only=False):
     # Keep stdin open until the asynchronous reply arrives, then close only our own client.
     messages = [
         dict(id=1, method="initialize", params=dict(clientInfo=dict(name="buzzzhub", version="1.0"))),
         dict(method="initialized", params={}),
+        dict(id=2, method="account/rateLimits/read", params={}) if limits_only else
         dict(id=2, method="account/read", params=dict(refreshToken=False)),
     ]
     with subprocess.Popen([exe,"app-server"], cwd=home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

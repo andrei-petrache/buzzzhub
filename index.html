@@ -352,7 +352,30 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 .sleep{background:color-mix(in srgb,var(--sleep) 30%,var(--card));font-weight:800;white-space:nowrap}
 .sleep:disabled{opacity:.5;cursor:wait}
 .on-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#7cc576;box-shadow:0 0 0 3px color-mix(in srgb,#7cc576 25%,transparent)}
+.modal:has(#local-chat){width:min(920px,100%)}
+#local-chat{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px}
+#local-chat aside{border-right:1px solid var(--line);padding-right:14px}
+#local-chat button{padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit;font-size:13px;font-weight:600}
+#local-chat button:hover{border-color:var(--muted)}
+#local-chat button:disabled{opacity:.55;cursor:default}
+#local-chat aside button{display:block;width:100%;margin:7px 0;text-align:left}
+#local-chat .reply-lang{display:flex;gap:4px;padding:3px;background:var(--bg);border-radius:11px}
+#local-chat .reply-lang button{margin:0;text-align:center;background:transparent;border-color:transparent;font-weight:750}
+#local-chat .reply-lang button[aria-pressed=true]{background:#236854;color:white}
+#lc-style-note{min-height:32px}
+#local-chat .local-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#local-chat #lc-send{margin-left:auto;background:#236854;color:white}
+#lc-log{height:clamp(210px,42vh,520px);overflow:auto;border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:14px;line-height:1.55;font-size:14px}
+#lc-log article{padding:11px 14px;border-radius:12px;background:var(--card);margin-bottom:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+#lc-log article.mine{margin-left:12%;background:color-mix(in srgb,#419e87 16%,var(--card))}
+#lc-log small{display:block;color:var(--muted);font-weight:600;margin-bottom:3px}
+#lc-log details{margin:8px 0;font-size:12px;white-space:normal}
+#lc-log pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#local-chat textarea{margin-top:10px;height:85px}
+@media(max-width:720px){#local-chat{grid-template-columns:minmax(0,1fr)}#local-chat aside{border:0}#local-chat aside button{width:auto;display:inline-block}}
 </style>
+<link rel="stylesheet" href="studio.css">
+<script src="studio.js"></script>
 </head>
 <body>
 <header>
@@ -361,6 +384,7 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
   <span class="crumb" id="crumb"></span>
   <span class="sp"></span>
   <button id="router" style="border-radius:16px;padding:7px 12px">⚡ AI</button>
+  <button id="local-ai" style="border-radius:16px;padding:7px 12px">💬 Ollama</button>
   <span class="live"><i></i><span id="upd">live</span></span>
   <span class="themes" id="langs">
     <button data-l="en">EN</button>
@@ -541,8 +565,9 @@ en: {
   rv_running:'🔍 Codex is reviewing the changes… (a few minutes)', rv_done_h:'🔍 Codex review · {what}',
   rv_uncommitted:'uncommitted changes', rv_last_commit:'last commit', rv_failed:'⚠️ The Codex review failed: {err}',
   rv_send:'📨 Send to the agent', rv_sent:'✅ Sent to the agent.', rv_close:'Close',
-  f_engine:'Engine', e_claude:'Claude (Anthropic)', e_codex:'Codex (OpenAI · ChatGPT plan)',
+  f_engine:'Engine', e_claude:'Claude (Anthropic)', e_codex:'Codex (OpenAI · ChatGPT plan)', f_account:'Account',
   msg:{
+    no_account:'This account no longer exists. Reload the page and choose again.', account_paused:'This account is paused in BuzzzHub.',
     no_codex:"Can't find Codex (install the Codex app or the codex command).",
     codex_running:'Codex is already working on a message from BuzzzHub; wait until it finishes.',
     codex_locked:'The Codex app holds this thread, so the message could not be delivered. It is saved in {file}; paste it into the thread.',
@@ -740,8 +765,9 @@ ro: {
   rv_running:'🔍 Codex verifică modificările… (câteva minute)', rv_done_h:'🔍 Review Codex · {what}',
   rv_uncommitted:'modificări necomise', rv_last_commit:'ultimul commit', rv_failed:'⚠️ Review-ul Codex a eșuat: {err}',
   rv_send:'📨 Trimite-l agentului', rv_sent:'✅ Trimis agentului.', rv_close:'Închide',
-  f_engine:'Motor', e_claude:'Claude (Anthropic)', e_codex:'Codex (OpenAI · abonament ChatGPT)',
+  f_engine:'Motor', e_claude:'Claude (Anthropic)', e_codex:'Codex (OpenAI · abonament ChatGPT)', f_account:'Cont',
   msg:{
+    no_account:'Contul nu mai există. Reîncarcă pagina și alege din nou.', account_paused:'Contul este pus pe pauză în BuzzzHub.',
     no_codex:'Nu găsesc Codex (instalează aplicația Codex sau comanda codex).',
     codex_locked:'Aplicația Codex ține acest fir, deci mesajul nu a putut fi livrat. L-am salvat în {file}; lipește-l în fir.',
     codex_failed:'Codex nu a pornit: {err}. Mesajul e salvat în {file}; lipește-l în fir.',
@@ -1070,13 +1096,156 @@ function bindRange(){
   };
 }
 
+const chats=new Map();
+let chatBusy=false, chatRefresh=null;
+$('#local-ai').onclick=async()=>{
+  if(!DATA)return;
+  const projects=DATA.projects;
+  const body=`<div id="local-chat"><aside>
+    <label for="lc-model">Model</label><select id="lc-model"><option>…</option></select>
+    <label id="lc-lang-label">${rt('Limba răspunsului','Reply language')}</label>
+    <div class="reply-lang" role="group" aria-labelledby="lc-lang-label">
+      <button id="lc-ro" aria-pressed="true" lang="ro">RO</button><button id="lc-en" aria-pressed="false" lang="en">EN</button>
+    </div>
+    <label for="lc-style">${rt('Stil de răspuns','Response style')}</label>
+    <select id="lc-style">
+      <option value="simple">${rt('Simplu','Simple')}</option>
+      <option value="strict">${rt('Strict și la obiect','Straight to the point')}</option>
+      <option value="professional">${rt('Profesional','Professional')}</option>
+    </select>
+    <p class="note" id="lc-style-note"></p>
+    <label for="lc-project">${rt('Proiect','Project')}</label><select id="lc-project"><option value="">${rt('Chat general','General chat')}</option>${projects.map(p=>'<option value="'+esc(p.name)+'">'+esc(projName(p.name))+'</option>').join('')}</select>
+    <label for="lc-folder">Git</label><select id="lc-folder"></select>
+    <p class="note" id="lc-context"></p>
+    <button id="lc-health">${rt('Verifică proiectul','Review project')}</button>
+    <button id="lc-plan">${rt('Planifică sarcinile','Plan tasks')}</button>
+    <button id="lc-clear">${rt('Șterge conversația','Clear chat')}</button>
+    <p class="note">${rt('Istoric în memoria ferestrei, separat pe proiect și dosar.','History in this window only, per project and folder.')}</p>
+    </aside><section>
+    <div id="lc-log" role="log"></div>
+    <textarea id="lc-text" maxlength="5000" placeholder="${rt('Întreabă sau descrie o sarcină…','Ask a question or describe a task…')}"></textarea>
+    <div class="local-actions"><span class="note" id="lc-status" role="status"></span><button id="lc-send">${rt('Trimite local','Send locally')} ↵</button></div>
+    <label for="lc-agent">${rt('Pregătește ultimul răspuns ca sarcină','Draft task from last reply')}</label>
+    <select id="lc-agent"></select><div class="local-actions"><button id="lc-draft">${rt('Deschide ciorna','Open draft')}</button>${window.studio?'<button id="lc-task">'+rt('Creează sarcină','Create task')+'</button>':''}</div>
+    </section></div>`;
+  const m=modal('Ollama · '+rt('Asistent local','Local assistant'),body,null);
+  const el=id=>m.querySelector('#lc-'+id), project=el('project'), folder=el('folder'), model=el('model'), input=el('text'), log=el('log'), dest=el('agent');
+  const current=()=>projects.find(p=>p.name===project.value);
+  let replyLang='ro',changed=false;
+  const style=el('style');
+  const say=(ro,en)=>replyLang==='ro'?ro:en;
+  function preferences(lang,mode){
+    replyLang=lang==='en'?'en':'ro';
+    for(const code of ['ro','en'])el(code).setAttribute('aria-pressed',String(replyLang===code));
+    style.value=['simple','strict','professional'].includes(mode)?mode:'simple';
+    el('style-note').textContent={
+      simple:say('Pe înțelesul tuturor, în câteva fraze.','Plain language, a few sentences.'),
+      strict:say('Doar rezultatul, maximum 3 puncte.','Just the result, up to 3 points.'),
+      professional:say('Concluzie, riscuri și pași verificabili.','Conclusion, risks and next steps.')
+    }[style.value];
+  }
+  async function saveChoice(lang){
+    changed=true;
+    preferences(lang,style.value);
+    paint();
+    const saved=await post('/api/manage',{op:'profile_local_preferences',replyLang,style:style.value});
+    if(!saved.ok)el('style-note').textContent=say('Alegerea e valabilă doar acum.','Selection applies to this session only.');
+  }
+  for(const code of ['ro','en'])el(code).onclick=()=>saveChoice(code);
+  style.onchange=()=>saveChoice(replyLang);
+  preferences('ro','simple');
+  const chat=()=>{
+    const k=JSON.stringify([project.value,folder.value]);
+    if(!chats.has(k))chats.set(k,{messages:[],draft:''});
+    return chats.get(k);
+  };
+  const last=()=>chat().messages.at(-1);
+  function paint(){
+    if(!m.isConnected)return;
+    const c=chat();
+    log.innerHTML=c.messages.map(x=>`<article class="${x.role==='user'?'mine':''}"><small>${x.role==='user'?rt('Tu','You'):esc(x.model)+' · '+x.inputs+' ↑ '+x.tokens+' ↓'}</small>${esc(x.content)}${x.cut?' ⚠ '+rt('Răspuns întrerupt','Truncated'):''}${x.facts?.project?'<details><summary>'+rt('Date verificate','Snapshot')+'</summary><pre>'+esc(JSON.stringify(x.facts,null,2))+'</pre></details>':''}</article>`).join('') || '<p>'+rt('Ce vrei să verificăm? Alege un proiect sau discută direct cu modelul local.','Choose a project to inspect or chat directly with the local model.')+'</p>';
+    log.scrollTop=log.scrollHeight;
+    el('status').textContent=chatBusy?rt('Ollama lucrează. Prima încărcare poate dura câteva minute.','Working. Cold start may take several minutes.'):c.error||(!model.value?rt('Verifică Ollama','Check Ollama'):'Ctrl + Enter');
+    el('send').disabled=chatBusy||!model.value;
+    el('clear').disabled=chatBusy;
+    el('draft').disabled=last()?.role!=='assistant'||last()?.clarification||!dest.value||chatBusy;
+    if(el('task'))el('task').disabled=last()?.role!=='assistant'||last()?.clarification||last()?.content.length>6000||chatBusy;
+    el('context').textContent=current()?rt('Include agenții, consumul și cotele. Git adaugă ramura, conflictele și căile modificate.','Includes agents, usage and quotas. Git adds the branch, conflicts and changed paths.'):rt('Chat general, fără date de proiect.','General chat, no project data.');
+    el('health').disabled=!current();
+  }
+  chatRefresh=paint;
+  function selectContext(){
+    input.value=chat().draft;
+    const agents=current()?.agents||[];
+    dest.innerHTML=agents.filter(a=>!a.wsl).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.title)+' · '+esc(a.engine)+'</option>').join('');
+    const paths=new Set([...(current()?.paths||[]),...agents.map(a=>a.cwd)]);
+    for(const p of DATA.profiles||[])if((!current()||paths.has(p.folder))&&(!folder.value||folder.value===p.folder))dest.add(new Option(rt('Orchestrator','Router')+' · '+p.folder,'folder:'+p.folder));
+    const seen=new Set();
+    for(const o of [...dest.options])if(seen.has(o.value))o.remove();else seen.add(o.value);
+    paint();
+  }
+  function selectProject(){
+    const p=current(), paths=new Set([...(p?.paths||[]),...(p?.agents||[]).filter(a=>!a.wsl).map(a=>a.cwd)]);
+    folder.innerHTML='<option value="">'+rt('Fără Git','No Git')+'</option>';
+    for(const path of paths)if(path)folder.add(new Option(path,path));
+    selectContext();
+  }
+  if(projects.some(p=>p.name===PROJ))project.value=PROJ;
+  project.onchange=selectProject;folder.onchange=selectContext;
+  dest.onchange=paint;
+  input.oninput=()=>chat().draft=input.value;
+  el('clear').onclick=()=>{if(confirm(rt('Ștergi această conversație?','Clear this chat?'))){Object.assign(chat(),{messages:[],draft:'',error:''});selectContext();}};
+  el('health').onclick=()=>{input.value=say('Verifică starea proiectului, agenții blocați, consumul și eventualele conflicte. Ce trebuie verificat mai întâi?','Check project status, stuck agents, usage and possible conflicts. What needs attention first?')+' '+input.value;input.oninput();input.focus();};
+  el('plan').onclick=()=>{input.value=say('Propune un plan scurt. Pentru fiecare sarcină indică agentul potrivit și criteriul de verificare. Obiectivul meu este ','Suggest tasks, agents and verification criteria. My goal is ')+input.value;input.oninput();input.focus();};
+  if(el('task'))el('task').onclick=()=>{
+    const text=last()?.content;if(!text)return;
+    m.querySelector('[data-x]').click();window.studio.fromChat(project.value,text);
+  };
+  el('draft').onclick=()=>{
+    const text=last()?.content, id=dest.value;
+    if(!text||!id||text.length>8000)return;
+    if(id.startsWith('folder:')){
+      m.querySelector('[data-x]').click();$('#router').click();
+      $('#target').value=id.slice(7);$('#target').onchange();$('#request').value=text;
+      return;
+    }
+    const a=DATA.projects.find(p=>p.name===project.value)?.agents.find(x=>x.id===id);
+    if(!a||DRAFT[id]?.trim()){el('status').textContent=rt('Agent indisponibil sau ciornă existentă.','Agent unavailable or draft exists.');return;}
+    m.querySelector('[data-x]').click();
+    SEL=id;LASTRES=null;renderPanel();
+    const box=$('#msg');
+    if(box&&!box.value.trim()){box.value=text;box.oninput();box.focus();}
+  };
+  el('send').onclick=async()=>{
+    const c=chat(),text=input.value.trim();
+    if(chatBusy||!text||!model.value)return;
+    const language=replyLang, mode=style.value;
+    const history=c.messages.slice(-10).filter(x=>x.language===language).map(({role,content})=>({role,content}));
+    c.messages.push({role:'user',content:text,language});c.error='';input.value=c.draft='';chatBusy=true;paint();
+    const r=await post('/api/manage',{op:'profile_local_chat',project:project.value,folder:folder.value,model:model.value,text,history,replyLang:language,style:mode});
+    chatBusy=false;
+    if(r.ok){c.messages.push({...r,role:'assistant',content:r.reply,language});c.messages=c.messages.slice(-40);}
+    else{c.messages.pop();c.error=r.error==='busy'?rt('Ollama este ocupat.','Ollama is busy.'):rt('Nu am primit răspuns. Verifică modelul și proiectul.','Check model and project. No reply received.');c.draft=text+(c.draft?'\n'+c.draft:'');if(m.isConnected&&chat()===c)input.value=c.draft;}
+    chatRefresh?.();
+  };
+  input.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))el('send').click();};
+  model.innerHTML='<option value="">…</option>';selectProject();
+  const r=await post('/api/manage',{op:'profile_local_models'});
+  if(!m.isConnected)return;
+  if(!changed)preferences(r.preferences?.replyLang,r.preferences?.style);
+  model.innerHTML='';
+  for(const name of r.models||[])model.add(new Option(name,name));
+  if(r.models?.includes(store.get('chatModel')))model.value=store.get('chatModel');
+  model.onchange=()=>store.set('chatModel',model.value);
+  paint();input.focus();
+};
 async function load(){
   try{
     const r = await fetch('/api/state?days=' + $('#days').value + rangeQuery(), {cache:'no-store'});
     DATA = await r.json();
     $('#upd').textContent = 'live · ' + new Date().toLocaleTimeString(LANG === 'ro' ? 'ro-RO' : 'en-GB');
     render();
-  }catch(e){ $('#upd').textContent = t('server_down'); }
+  }catch(e){ $('#upd').textContent = t('server_down'); window.studio?.offline(); }
 }
 
 const rt = (ro,en) => LANG === 'ro' ? ro : en;
@@ -1110,6 +1279,7 @@ const limit = () => DATA?.alerts?.limit || 50000;
 let ALERT_SEEN = null;
 function alertText(a){
   const name=(a.critical?rt('CRITIC · ','CRITICAL · '):'')+a.name+' · ';
+    if(a.scope==='project')return name+fmtTok(a.value)+rt(' tokeni/min cumulat pe proiect',' tokens/min across the project');
   if(a.kind==='quota')return name+rt('limita de ','limit ')+({primary:rt('5 ore','5 hours'),secondary:rt('7 zile','7 days')}[a.slot]||rt('cheltuieli','spend'))+' · '+a.value+'% '+rt('consumat','used');
   if(a.kind==='loop')return name+rt('aceeași eroare de ','the same error ')+a.value+rt(' ori',' times')+' · '+a.tool;
   return name+a.value.toLocaleString(LANG==='ro'?'ro-RO':'en-GB')+rt(' tokeni noi / 60 s',' new tokens / 60 s');
@@ -1129,6 +1299,7 @@ function monitor(){
   if (DATA.alerts && DATA.alerts.lang !== LANG && ['ro','en'].includes(LANG)){ DATA.alerts.lang = LANG; post('/api/manage',{op:'alerts',lang:LANG}); }
   if ($('#new-account')) showNewAccount();
   if ($('#accounts')) updateAccounts();
+  updateBridge();
   const rows = recentAgents(), hot = rows.filter(x => x.burn >= limit() || looping(x));
   $('#router').textContent = (hot.length ? '⚠ '+hot.length+' · ' : '⚡ ') + rt('Orchestrator','Router');
   $('#router').style.background = hot.length ? '#ffb454' : '';
@@ -1254,6 +1425,34 @@ function editProfile(p){
   };
   box.scrollIntoView({block:'nearest'});
 }
+function updateBridge(){
+  const on=$('#bridge-on'), pick=$('#bridge-account');
+  if(!on||on.disabled)return;
+  const s=DATA.bridge_start||{on:false,account:'',recent:[]};
+  const names=(DATA.profiles||[]).filter(p=>p.engine!=='codex'||p.default).map(p=>p.name);
+  const key=JSON.stringify([names,s.on,s.account]);
+  if(pick._key!==key){
+    pick._key=key;
+    pick.innerHTML='<option value="">'+rt('Alege contul','Select account')+'</option>'+names.map(n=>'<option value="'+esc(n)+'">'+esc(n)+'</option>').join('');
+    pick.value=names.includes(s.account)?s.account:'';
+    on.checked=s.on;
+  }
+  $('#bridge-recent').innerHTML=(s.recent||[]).map(r=>'<div class="note">'+new Date(r.t*1000).toLocaleString()+' · '+esc(r.title)+' · '+esc(r.account)+
+    (r.event==='failed'?' · '+rt('nu a pornit','did not start'):'')+'</div>').join('');
+}
+async function saveBridge(){
+  const on=$('#bridge-on'), pick=$('#bridge-account'), status=$('#bridge-status');
+  if(on.checked&&!pick.value){on.checked=false;status.textContent=rt('Alege întâi contul.','Select the account first.');return;}
+  const want={op:'bridge_start',on:on.checked,account:pick.value};
+  on.disabled=pick.disabled=true;
+  const r=await post('/api/manage',want);
+  on.disabled=pick.disabled=false;
+  pick._key=null;
+  if(r.ok)DATA.bridge_start={...DATA.bridge_start,on:want.on,account:want.account};
+  status.textContent=!r.ok?rt('Nu s-a salvat. Repornește BuzzzHub și încearcă din nou.','Not saved. Restart BuzzzHub and try again.'):
+    want.on?rt('Pornit: agenții pot porni sesiuni pe ','On: agents can start sessions on ')+want.account:rt('Oprit','Off');
+  updateBridge();
+}
 $('#router').onclick=()=>{
   if (!DATA) return;
   const body=`<div class="dispatch"><section>
@@ -1270,6 +1469,11 @@ $('#router').onclick=()=>{
       ${['code','plan','review'].map(k=>'<label class="radio"><input type="checkbox" value="'+k+'">'+k+'</label>').join('')}
       <button id="save-profile">${rt('Salvează','Save')}</button><button id="cancel-profile">${rt('Renunță','Cancel')}</button>
     </div>
+    <h4>${rt('Pornire de către agenți','Started by agents')}</h4>
+    <label class="radio"><input type="checkbox" id="bridge-on">${rt('Lasă agenții să pornească sesiuni','Let agents start sessions')}</label>
+    <label for="bridge-account">${rt('Contul pe care îl pot folosi','The account they may use')}</label><select id="bridge-account"></select>
+    <p class="note">${rt('Doar pe contul ales, cel mult 3 porniri în 10 minute și 5 sesiuni deschise. Consumă din limita contului.','Only on the chosen account, at most 3 starts in 10 minutes and 5 open sessions. It uses that account’s limit.')}</p>
+    <div id="bridge-status" role="status" class="note"></div><div id="bridge-recent"></div>
     <h4>${rt('Consum în 60 s','Usage in 60 s')}</h4>
     <div id="burn-list" style="max-height:145px;overflow:auto"></div>
     <details><summary>${rt('Alerte și istoric','Alerts and history')}</summary>
@@ -1282,7 +1486,7 @@ $('#router').onclick=()=>{
     <label>${rt('Sarcină','Task')}</label><select id="task"><option value="code">Code</option><option value="review">Review</option><option value="plan">Plan</option></select>
     <label>${rt('Profil','Profile')}</label><select id="pick"></select><p class="note" id="advice"></p>
     <label>${rt('Instrucțiuni','Instructions')}</label><textarea id="request" maxlength="8000"></textarea>
-    <button id="brief">${rt('Rezumă local','Summarize locally')} · Llama 3</button>
+    <button id="brief">${rt('Rezumă local','Summarize locally')} · Ollama</button>
     <div id="draft" hidden><label>${rt('Compară și verifică înainte de folosire','Compare and check before use')}</label><textarea id="proposal"></textarea>
     <button id="use-brief">${rt('Înlocuiește textul','Replace text')}</button></div>
     <p class="note" id="brief-status"></p>
@@ -1298,6 +1502,7 @@ $('#router').onclick=()=>{
   };
   const dialog=modal(rt('Orchestrator AI','AI router'),body,launch,rt('Pornește','Start'));
   $('#add-profile').onclick=()=>editProfile(null);
+  $('#bridge-on').onchange=$('#bridge-account').onchange=saveBridge;
   $('#cancel-profile').onclick=()=>$('#profile-editor').hidden=true;
   $('#clear-history').onclick=async()=>{await post('/api/manage',{op:'alerts',clear:true});load();};
   $('#brief').onclick=async e=>{
@@ -1307,7 +1512,7 @@ $('#router').onclick=()=>{
     const r=await post('/api/manage',{op:'profile_brief',text});
     if(!dialog.isConnected)return;
     b.disabled=false;
-    $('#brief-status').textContent=r.ok?text.length+' → '+r.brief.length+rt(' caractere',' characters'):rt('Niciun rezumat disponibil. Hub respinge textele mai lungi sau cu cifre schimbate. Verifică și Ollama.','No summary available. Longer drafts or changed numbers are rejected. Also check Ollama.');
+    $('#brief-status').textContent=r.ok?text.length+' → '+r.brief.length+rt(' caractere',' characters')+' · '+r.model:rt('Niciun rezumat disponibil. Hub respinge textele mai lungi sau cu cifre schimbate. Verifică și Ollama.','No summary available. Longer drafts or changed numbers are rejected. Also check Ollama.');
     if(r.ok){$('#proposal').value=r.brief; $('#draft').hidden=false;}
   };
   $('#use-brief').onclick=()=>{
@@ -1329,6 +1534,7 @@ $('#router').onclick=()=>{
 function render(){
   if (!DATA) return;
   monitor();
+  if(window.studio){window.studio.paint();if(SEL)renderPanel();return;}
   const p = PROJ && DATA.projects.find(x => x.name === PROJ);
   if (PROJ && !p && PROJ !== '*') { PROJ = null; }
   const tipOn = $('#tip') && $('#tip').style.display === 'block';
@@ -2156,8 +2362,19 @@ async function deleteProject(p){
 }
 
 function showNewAccount(){
-  const engine=$('#f-engine')?.value||'claude';
-  $('#new-account').textContent='👤 '+loginLabel((DATA.profiles||[]).find(p=>p.engine===engine && p.default));
+  const engine=$('#f-engine')?.value||'claude', box=$('#f-account-box');
+  if(box)box.hidden=engine!=='claude';
+  const name=engine==='claude'?$('#f-account')?.value:'';
+  $('#new-account').textContent='👤 '+loginLabel((DATA.profiles||[]).find(p=>p.engine===engine && (name?p.name===name:p.default)));
+}
+// Claude accounts for a new agent: "" = the default one, then the other profiles that are not paused.
+function accountField(){
+  const ps=(DATA.profiles||[]).filter(p=>p.engine==='claude'), def=ps.find(p=>p.default);
+  const others=ps.filter(p=>!p.default && !p.paused);
+  if(!others.length)return '';
+  const label=p=>esc(p.name)+' · '+(typeof p.left==='number'?Math.round(p.left)+'%':'?');
+  return `<div id="f-account-box"><label>${t('f_account')}</label><select id="f-account"><option value="">${t('f_default')}${def?' · '+label(def):''}</option>`
+    +others.map(p=>`<option value="${esc(p.name)}">${label(p)}</option>`).join('')+'</select></div>';
 }
 function agentForm(projName){
   const all = DATA.projects.flatMap(p => p.agents);
@@ -2172,6 +2389,7 @@ function agentForm(projName){
   const eOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? CODEX_EFFORTS : EFFORT_CHOICES).map(e => `<option>${e}</option>`).join('');
   const body = `<label>${t('f_name')}</label><input id="f-name" maxlength="60">
     ${cxOk ? `<label>${t('f_engine')}</label><select id="f-engine"><option value="claude">${t('e_claude')}</option><option value="codex">${t('e_codex')}</option></select>` : ''}
+    ${accountField()}
     <div class="who" id="new-account"></div>
     <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>
     <label>${t('f_folder')}</label><input id="f-folder" list="f-folders" value="${esc(popular.length ? popular[0][0] : '')}">
@@ -2183,11 +2401,13 @@ function agentForm(projName){
     <label>${t('f_where')}</label>
     <label class="radio"><input type="radio" name="f-where" value="term" checked> ${t('w_term')}</label>
     <label class="radio"><input type="radio" name="f-where" value="bg"> ${t('w_bg')}</label>`;
-  const md = modal(t('m_new_agent'), body, m => manage({op: 'agent_new', engine: val(m, 'f-engine') || 'claude', name: val(m, 'f-name'), project: val(m, 'f-proj'),
+  const md = modal(t('m_new_agent'), body, m => manage({op: 'agent_new', engine: val(m, 'f-engine') || 'claude', account: val(m, 'f-account'), name: val(m, 'f-name'), project: val(m, 'f-proj'),
     folder: val(m, 'f-folder'), model: val(m, 'f-model'), effort: val(m, 'f-effort'), text: val(m, 'f-text'),
     background: (m.querySelector('input[name=f-where]:checked') || {}).value === 'bg'}), t('b_start'));
   const eg = md && md.querySelector('#f-engine');
   showNewAccount();
+  const ac = md && md.querySelector('#f-account');
+  if (ac) ac.onchange = showNewAccount;
   if (eg) eg.onchange = () => { const cx = eg.value === 'codex';
     showNewAccount();
     md.querySelector('#f-model').innerHTML = mOpts(cx); md.querySelector('#f-effort').innerHTML = eOpts(cx); };
@@ -2274,6 +2494,12 @@ document.querySelectorAll('#mascots button').forEach(b => b.onclick = () => setM
 document.querySelectorAll('#mascots button').forEach(b => b.classList.toggle('on', b.dataset.m === MASCOTS));
 document.querySelectorAll('#langs button').forEach(b => b.onclick = () => setLang(b.dataset.l));
 setTheme({noapte:'night'}[store.get('theme', 'tema')] || store.get('theme', 'tema') || '');
+if(window.startStudio && !new URLSearchParams(location.search).has('classic') && !location.hash.includes('tab='))window.studio=startStudio();
+else if(window.startStudio){
+  const studioButton=document.createElement('button');
+  studioButton.textContent='Studio';studioButton.onclick=()=>location.href=location.pathname;
+  document.querySelector('header').appendChild(studioButton);
+}
 setLang(LANG);
 load(); setInterval(() => { if (!document.hidden && !document.querySelector('#move:focus')) load(); }, 3000);
 </script>

@@ -17,6 +17,7 @@ HOME = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 SESSIONS = HOME / "sessions"
 NAMES = HOME / "session_index.jsonl"
 NO_WIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SANDBOXES = ("read-only", "workspace-write")
 EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
 BUSY_STALE = 15 * 60        # s: a turn that wrote nothing for this long is not really running any more
 OPEN_CALL_WAIT = 10 * 60    # s: a tool call with no result for this long is waiting for you (an approval in the app)
@@ -368,6 +369,8 @@ def flags(choice):
         out += ["-m", choice["model"]]
     if (choice or {}).get("effort") in EFFORTS:
         out += ["-c", f'model_reasoning_effort="{choice["effort"]}"']
+    if (choice or {}).get("sandbox") in SANDBOXES:
+        out += ["-c", f'sandbox_mode="{choice["sandbox"]}"']
     return out
 
 
@@ -498,10 +501,12 @@ def resume_bg(sid, text, cwd, choice=None):
     return True, "codex_started_msg", {}
 
 
-def new_bg(text, cwd, choice=None):
-    """A new thread working in the background; it may edit files inside its folder only."""
+def new_bg(text, cwd, choice=None, sandbox="workspace-write"):
+    """A new thread working in the background; it may edit files inside its folder only, or nothing (read-only)."""
+    if sandbox not in SANDBOXES:
+        raise ValueError("Unknown sandbox")
     tag = "new-" + str(int(time.time()))
-    pr, log = _spawn(["exec", "-C", cwd, "--skip-git-repo-check", "-s", "workspace-write", "--json"]
+    pr, log = _spawn(["exec", "-C", cwd, "--skip-git-repo-check", "-s", sandbox, "--json"]
                      + BRIDGE_OK + flags(choice) + [text], cwd, tag)
     tid = thread_id_from(log)
     if tid:

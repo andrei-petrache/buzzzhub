@@ -12,6 +12,7 @@ class Dashboard(unittest.TestCase):
             self.skipTest("Chrome unavailable")
         html = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
         script = """
+        (async()=>{
         try{
           LANG='ro';
           const p={name:'Test',engine:'claude',folder:'work',tasks:['code'],reserve:10,left:45,agents:[],
@@ -38,6 +39,16 @@ class Dashboard(unittest.TestCase):
           p.account.email='new@example.org';monitor();
           if(!$('#accounts').textContent.includes('new@example.org'))throw Error('cached email');
           if($('#pick').value!=='Test')throw Error('wrong pick');
+          const br=$('#bridge-on'),ba=$('#bridge-account'),realPost=post,sent=[];
+          if(br.checked||ba.options.length!==3)throw Error('bridge default');
+          post=async(u,d)=>{sent.push(d);return {ok:true};};
+          br.checked=true;await br.onchange();
+          if(br.checked||sent.length)throw Error('bridge without account');
+          ba.value='Test';br.checked=true;await br.onchange();
+          if(!br.checked||sent[0].op!=='bridge_start'||sent[0].on!==true||sent[0].account!=='Test')throw Error('bridge on');
+          post=async()=>({ok:false});br.checked=false;await br.onchange();
+          if(!br.checked)throw Error('bridge must show the saved state');
+          post=realPost;
           $('#request').value='keep draft';
           p.busy=true; monitor();
           if($('#pick').value || $('#request').value!=='keep draft')throw Error('stale selection');
@@ -57,8 +68,30 @@ class Dashboard(unittest.TestCase):
           p.agents[0].loop.at-=600;monitor();
           if($('#router').textContent.includes('⚠'))throw Error('old loop still reported');
           if(!$('#alert-history').textContent.includes('CRITIC')||!$('#alert-history').textContent.includes('92%'))throw Error('alert');
+          document.querySelector('.modal-bg [data-x]').click();
+          DATA.projects=[{name:'One',paths:['work'],agents:[]},{name:'Two',agents:[]}];
+          PROJ='One';
+          const calls=[];
+          post=async(path,d)=>{
+            calls.push(d);
+            return d.op==='profile_local_models'?{ok:true,models:['qwen3.5:9b']}:
+              {ok:true,model:d.model,reply:'<b>review</b>',inputs:11,tokens:4,facts:{project:d.project}};
+          };
+          await $('#local-ai').onclick();
+          if($('#lc-ro').getAttribute('aria-pressed')!=='true'||$('#lc-style').value!=='simple')throw Error('RO default');
+          $('#lc-text').value='please review';await $('#lc-send').onclick();
+          if(calls[1].replyLang!=='ro'||calls[1].style!=='simple')throw Error('reply defaults');
+          if($('#lc-log b')||!$('#lc-log').textContent.includes('<b>review</b>'))throw Error('unsafe chat rendering');
+          await $('#lc-en').onclick();$('#lc-style').value='strict';await $('#lc-style').onchange();
+          $('#lc-text').value='pregateste taskuri';await $('#lc-send').onclick();
+          if(calls.at(-1).history.length||calls.at(-1).style!=='strict'||calls.at(-1).replyLang!=='en')throw Error('mixed language');
+          $('#lc-project').value='Two';$('#lc-project').onchange();
+          if($('#lc-log article'))throw Error('context leaked');
+          $('#lc-project').value='One';$('#lc-project').onchange();$('#lc-draft').click();
+          if($('#request').value!=='<b>review</b>'||calls.length!==5)throw Error('handoff');
           document.body.textContent='DASHBOARD_PASS';
         }catch(e){document.body.textContent='DASHBOARD_FAIL '+e.stack}
+        })();
         """
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             page = Path(tmp)/"test.html"

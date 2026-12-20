@@ -452,7 +452,22 @@ def summarize(own, subs, rng=None):
             if now_h - int(h) < n_hours:
                 tok += v["tok"]
                 cst += v["cost"]
-        return {"tok": tok, "cost": round(cst, 4)}
+        result = {"tok": tok, "cost": round(cst, 4)}
+        if n_hours == 24:
+            low = (now_h - 23) * 3600 // SLOT
+            totals = cached = 0
+            for transcript in [own] + [s for _, s in subs]:
+                slots = transcript.get("slots", {})
+                if not slots:
+                    continue
+                for k in range(low, (now_h + 1) * 3600 // SLOT):
+                    slot = slots.get(str(k))
+                    if slot and "cr" in slot:
+                        totals += slot["tok"]
+                        cached += slot["cr"]
+            if totals == tok and 0 <= cached <= tok:
+                result.update(fresh=tok-cached, cached=cached)
+        return result
 
     def per_step(n_hours):
         """Average context read per step (each reply or tool call) of the session itself, sub-agents left out:

@@ -20,6 +20,8 @@ reported = {}                # home -> the limits the Claude client itself repor
 workers = {}
 MANAGED = Path.home() / ".buzzzhub-profiles"
 LOCAL = threading.Lock()
+# Local summary models, best first: the first one installed is used.
+LOCAL_MODELS = ("gemma4:12b", "qwen3.5:9b", "llama3:latest")
 
 
 def shorter(source, result):
@@ -28,34 +30,40 @@ def shorter(source, result):
 
 
 def brief(text):
-    """Local only. Never pull a model or follow a redirect."""
+    """Local only: (summary, model), or ("", ""). Never pull a model or follow a redirect."""
     if not isinstance(text, str) or not 1 <= len(text.strip()) <= 8000 or not LOCAL.acquire(False):
-        return ""
-    conn = http.client.HTTPConnection("127.0.0.1", 11434, timeout=240)
+        return "", ""
+    # A 12B model on a slow external disk needs over four minutes for its first load.
+    conn = http.client.HTTPConnection("127.0.0.1", 11434, timeout=420)
     try:
         conn.request("GET", "/api/tags")
         res = conn.getresponse()
-        if res.status != 200 or not any(m.get("name") == "llama3:latest" and not m.get("remote_host")
-                for m in json.loads(res.read(500000))["models"]):
-            return ""
-        data = dict(model="llama3:latest", stream=False, keep_alive="2m", prompt=text,
+        if res.status != 200:
+            return "", ""
+        here = {m.get("name") for m in json.loads(res.read(500000))["models"] if not m.get("remote_host")}
+        model = next((m for m in LOCAL_MODELS if m in here), None)
+        if not model:
+            return "", ""
+        data = dict(model=model, stream=False, keep_alive="2m", prompt=text,
                     system="Shorten the task to one concise paragraph in the original language, at most half its length. "
                            "Preserve exact paths, numbers, prohibitions, requested actions and reporting instructions. "
                            "Do not solve it, infer new constraints, add headings, bullets or extra requirements.",
                     options={"temperature":0, "num_ctx":8192, "num_predict":600})
+        if not model.startswith("llama3"):
+            data["think"] = False       # thinking would use up num_predict
         conn.request("POST", "/api/generate", json.dumps(data), {"Content-Type":"application/json"})
         res = conn.getresponse()
         if res.status == 200:
             answer = json.loads(res.read(500000))
             if answer.get("done") and answer.get("done_reason") != "length":
                 result = str(answer["response"]).strip()
-                return result if shorter(text, result) else ""
+                return (result, model) if shorter(text, result) else ("", "")
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
         pass
     finally:
         conn.close()
         LOCAL.release()
-    return ""
+    return "", ""
 
 
 def client(p, claude):
@@ -292,8 +300,11 @@ def inspect_profile(p, now):
             rate = raw if isinstance(raw,dict) else {}
         except (OSError, ValueError):
             rate = {}
-    if not cx:
+    if not cx or str(home) in reported:
+        blocked = rate.get("blocked") and 0 <= now - rate["observed"] <= 900
         rate = merge(rate, reported.get(str(home)))
+        if blocked:
+            rate["blocked"] = True
     windows = windows_of(rate,now)
     left = remaining(rate, now)
     # A previous report below reserve is still a reason to hold the profile until reset.

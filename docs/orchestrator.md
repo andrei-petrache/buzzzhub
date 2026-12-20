@@ -85,9 +85,24 @@ Hub verifică la 15 secunde, și cu fereastra minimizată. Alertele apar în Hub
 
 Folosește **Verifică** și comanda de somn pentru sesiunile controlabile. Aceasta oprește procesul și poate întrerupe o editare. Pentru celelalte sesiuni oprește execuția în terminal sau în aplicația de origine. Nu există oprire automată sau garanție de buget.
 
+## Chat local pentru proiecte
+
+Limba răspunsului se alege separat de interfață prin **RO** sau **EN**. Implicit, Hub folosește româna și stilul **Simplu**. Aplicația păstrează preferințele în `cache/chat-options.json`. La schimbarea limbii, mesajele vechi rămân vizibile, iar modelul primește doar istoricul limbii selectate.
+
+Stilul **Strict și la obiect** cere cel mult trei puncte și permite maximum 160 de tokeni generați. **Simplu** folosește maximum 360, iar **Profesional** maximum 800. Aceste limite privesc răspunsul. Un mesaj inițial generic precum „pregateste taskuri”, fără proiect sau context, primește o întrebare de clarificare direct din Hub, fără apel la Ollama.
+
+Deschide **💬 Ollama** din antet. Poți conversa în modul general sau alege un proiect. Chatul preferă Gemma 4 12B, urmat de Qwen 3.5 9B și Llama 3 8B. Poți schimba modelul din listă. Prima încărcare poate dura câteva minute. Folosește **Ctrl + Enter** pentru trimitere.
+
+1. Alege proiectul și, opțional, dosarul Git. Cu **Fără Git** verificarea depozitului este dezactivată.
+2. Apasă **Verifică proiectul** sau **Planifică sarcinile** pentru a pregăti întrebarea. Editează textul și apasă **Trimite local**.
+3. Deschide **Date verificate** sub răspuns ca să compari recomandările cu datele folosite. Hub include numele, stările și consumul recent pentru cel mult 12 agenți, totaluri pentru proiect și rolurile permise de limitele și starea profilurilor din dosarele asociate. Autentificarea se verifică separat la lansare. Git furnizează ramura, numărul de intrări și conflicte și primele 10 căi din git status. O valoare Git indisponibilă nu înseamnă că proiectul este curat.
+4. Alege un agent sau un dosar din Orchestrator și apasă **Deschide ciorna**. Verifică textul, contul și dosarul înainte de trimitere. Un destinatar Claude sau Codex poate consuma din abonamentul său după trimitere.
+
+Modelul nu execută comenzi și nu editează fișiere. Hub nu introduce automat conținutul fișierelor sau mesajele celorlalți agenți în chat. Conversația rămâne în memoria ferestrei, separat pe proiect și dosar, cel mult 40 de mesaje. Pentru context sunt retrimise cel mult 10 mesaje recente, în limita a 5.500 de caractere. **Șterge conversația** golește istoricul curent.
+
 ## Rezumare locală
 
-Apasă **Rezumă local** pentru a trimite exclusiv instrucțiunile din editor către Ollama la 127.0.0.1 pe portul 11434. Este necesar modelul local llama3:latest. Funcția așteaptă până la patru minute pentru generare și nu descarcă modele. Hub respinge ieșirile trunchiate, cele care nu scurtează textul sau care schimbă setul de valori numerice. Verifică sensul, căile și interdicțiile. Un text mai scurt nu garantează mai puțini tokeni. **Înlocuiește textul** schimbă între ele cele două texte. Agentul vede cererea numai după confirmarea lansării.
+Apasă **Rezumă local** pentru a trimite exclusiv instrucțiunile din editor către Ollama la 127.0.0.1 pe portul 11434. Hub folosește primul model instalat din lista gemma4:12b, qwen3.5:9b, llama3:latest și arată numele lui lângă rezultat. Funcția așteaptă până la șapte minute pentru generare și nu descarcă modele. Hub respinge ieșirile trunchiate, cele care nu scurtează textul sau care schimbă setul de valori numerice. Verifică sensul, căile și interdicțiile. Un text mai scurt nu garantează mai puțini tokeni. **Înlocuiește textul** schimbă între ele cele două texte. Agentul vede cererea numai după confirmarea lansării.
 
 ## Surse de inspirație
 

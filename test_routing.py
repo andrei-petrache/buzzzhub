@@ -135,10 +135,13 @@ class RoutingTests(unittest.TestCase):
             r = http.return_value.getresponse.return_value
             r.status = 200
             r.read.return_value = b'{"models":[{"name":"llama3:latest","remote_host":"cloud"}]}'
-            self.assertEqual(routing.brief("sample"), "")
+            self.assertEqual(routing.brief("sample"), ("", ""))
             self.assertEqual(http.return_value.request.call_count,1)
             r.read.side_effect = [b'{"models":[{"name":"llama3:latest"}]}',b'{"done":true,"response":"short"}']
-            self.assertEqual(routing.brief("long draft"),"short")
+            self.assertEqual(routing.brief("long draft"),("short","llama3:latest"))
+            r.read.side_effect = [b'{"models":[{"name":"llama3:latest"},{"name":"gemma4:12b"}]}',b'{"done":true,"response":"short"}']
+            self.assertEqual(routing.brief("long draft"),("short","gemma4:12b"))
+            self.assertIs(json.loads(http.return_value.request.call_args.args[2])["think"],False)
             self.assertEqual(http.call_args.args[0],"127.0.0.1")
 
     def test_usage(self):
