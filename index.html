@@ -2419,7 +2419,8 @@ function agentEditForm(a){
   modal(t('m_edit_agent'), `<label>${t('f_name')}</label><input id="f-name" maxlength="60" value="${esc(a.title)}">
     <p class="note">${t('f_agent_name_note')}</p>
     <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>`,
-    m => manage({op: 'agent_edit', id: a.id, name: val(m, 'f-name'), project: val(m, 'f-proj')}));
+    m => { const project = val(m, 'f-proj'), was = a.project === '@other' ? '' : a.project;   // a rename alone must not pin the project
+      return manage({op: 'agent_edit', id: a.id, name: val(m, 'f-name'), ...(project === was ? {} : {project})}); });
 }
 
 async function deleteAgent(a){

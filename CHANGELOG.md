@@ -4,6 +4,8 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **Agents land in the right project.** A shared folder no longer pulls every session that starts in it into one project. The files an agent reads and edits now count, a session called “review” follows its folder, and an agent started by another agent joins that agent's project when nothing else fits. The first start after this update reads all transcripts once more.
+- Renaming an agent no longer fixes it in the project where it happens to be.
 - Two changes saved to `config.json` at the same moment no longer undo each other.
 - An agent started by another agent keeps its permission mode (for example read-and-plan) when you move it with a summary.
 

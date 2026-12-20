@@ -20,7 +20,7 @@ import repeats
 
 HERE = Path(__file__).resolve().parent
 CACHE_FILE = HERE / "cache" / "usage.json"
-VERSION = 9
+VERSION = 10
 
 CACHE_TTL = 3600            # Claude Code writes its prompt cache with a 1-hour lifetime
 REBUILD_MIN = 20_000
@@ -113,11 +113,23 @@ def _client(ln, s):
             pass
 
 
+def _dirs(m, s):
+    """Counts the folders of the files a reply read or edited: they say which project the session works on."""
+    for c in m.get("content") or []:
+        inp = c.get("input") if isinstance(c, dict) and c.get("type") == "tool_use" else None
+        f = (inp.get("file_path") or inp.get("notebook_path")) if isinstance(inp, dict) else None
+        if isinstance(f, str) and re.search(r"[\\/]", f):
+            d = re.sub(r"[\\/][^\\/]*$", "", f)
+            s["dirs"][d] = s["dirs"].get(d, 0) + 1
+    if len(s["dirs"]) > 300:
+        s["dirs"] = dict(sorted(s["dirs"].items(), key=lambda kv: -kv[1])[:200])
+
+
 # ---------------------------------------------------------------- per-file state
 def _new_state():
     return {"off": 0, "seen": [], "models": {}, "hours": {}, "first": 0, "last": 0, "context": 0,
             "max_context": 0, "rebuilds": 0, "rebuild_tokens": 0, "think": 0, "cross_msgs": 0,
-            "cross_tokens": 0, "slots": {}, "ctx_hist": [[0, 0] for _ in range(11)]}
+            "cross_tokens": 0, "slots": {}, "dirs": {}, "ctx_hist": [[0, 0] for _ in range(11)]}
 
 
 def _account(s, model, one, t, main=True):
@@ -196,6 +208,7 @@ def _scan(path: Path, st, s):
         except ValueError:
             continue
         m = d.get("message") or {}
+        _dirs(m, s)                          # one line per block: before the same message is skipped below
         mid = m.get("id") or d.get("requestId")
         u = m.get("usage")
         if not u or not mid or mid in seen:
@@ -315,6 +328,10 @@ class Index:
                 (_scan_codex if path.name.startswith("rollout-") else _scan)(path, st, s)
                 self._dirty = True
             return s
+
+    def dirs(self, path: Path, st=None):
+        """[(folder, files read or edited there)], most used first."""
+        return sorted(((self.file(path, st) or {}).get("dirs") or {}).items(), key=lambda kv: -kv[1])
 
     def session(self, path: Path, st=None, rng=None):
         """The session's own usage plus its sub-agents' usage (subagents/*.jsonl next to it)."""

@@ -520,41 +520,53 @@ def _generic(cwd, shared=()):
     return any(re.search(g, c) for g in GENERIC)
 
 
-def _by_folder(cwds, projects, shared, skip_generic):
+def _by_folder(cwds, projects, shared):
+    """The project of the folder used most. A folder where any project starts proves nothing, even when it is listed
+    under one: such a project would collect every session that fits nowhere else."""
     for c, _ in cwds:
-        if skip_generic and _generic(c, shared):
+        if _generic(c, shared):
             continue
         cn = norm(c)
         for pr in projects:
-            if any(norm(k) in cn for k in pr.get("paths", []) if k):
+            if any(norm(k) in cn for k in pr.get("paths", []) if k and not _generic(k, shared)):
                 return pr["name"]
     return None
 
 
+def _by_files(files, projects, shared):
+    """The project that owns most of the files the session worked on: at least 3, and more than all others together."""
+    found = {}
+    for folder, n in files:
+        pr = _by_folder([(folder, n)], projects, shared)
+        if pr:
+            found[pr] = found.get(pr, 0) + n
+    best = max(found, key=found.get, default=None)
+    return best if best and found[best] >= 3 and found[best] * 2 > sum(found.values()) else None
+
+
 def find_project(sid, p, cfg):
-    """Manual assignment > exact title > keyword in title > folder used most > keyword in the first
-    requests > a shared folder listed under a project > OTHER."""
+    """Manual assignment > project name or keyword in the title > folder used most > exact title > files worked on >
+    keyword in the first requests > OTHER. Exact titles come after the folder: every project has a “review”."""
     assigned = cfg.get("assignments", {})
     if sid in assigned:
         return assigned[sid]
     projects = cfg.get("projects", [])
     title = norm(p["title"]).strip()
     for pr in projects:
-        if title and title in [norm(t) for t in pr.get("titles", [])]:
-            return pr["name"]
-    for pr in projects:
         if title and _has_word(title, pr.get("keywords", []) + [pr["name"]]):
             return pr["name"]
     cwds = p.get("cwds") or ([(p["cwd"], 1)] if p.get("cwd") else [])
     shared = cfg.get("shared_folders", [])
-    r = _by_folder(cwds, projects, shared, True)
+    r = (_by_folder(cwds, projects, shared)
+         or next((pr["name"] for pr in projects if title and title in [norm(t) for t in pr.get("titles", [])]), None)
+         or _by_files(p.get("files") or [], projects, shared))
     if r:
         return r
     text = norm(" ".join(p.get("prompts") or []))
     for pr in projects:
         if text and _has_word(text, pr.get("keywords", [])):
             return pr["name"]
-    return _by_folder(cwds, projects, shared, False) or OTHER
+    return OTHER
 
 
 # ---------------------------------------------------------------- running sessions
@@ -719,7 +731,7 @@ def state(days, rng=None):
                 "profile_key": accounts.tag(str(root.parent.resolve())) if not wsl and root.name == "projects" else None,
                 "home": str(root.parent) if not wsl and root.parent != moving.MAIN and root.parent in others else None,
                 "owner": p.get("owner"), **{k: (usage.INDEX.files.get(str(f)) or {}).get(k) for k in ("app", "payer")},
-                "project": find_project(sid, p, cfg),
+                "project": find_project(sid, dict(p, files=usage.INDEX.dirs(f, st)), cfg),
                 "cwd": next((c for c, _ in p["cwds"] if not _generic(c, shared)), p["cwd_start"] or p["cwd"]),
                 "cwd_start": p["cwd_start"] or p["cwd"],
                 "branch": p["branch"], **_shown_model(sid, p, cfg),
@@ -2039,6 +2051,12 @@ def _bridge_start(d):
         sender = next(iter(find_agents(list(_latest.values()), label)), None) if label else None
         _mark_last_message(r["id"], via_bridge=True, sender=sender["title"] if sender else label or "another agent",
                            sender_id=sender["id"] if sender else None)
+        # nothing in its name or folder says which project it is for: the one of the agent that started it
+        cfg = load_config()
+        if (sender and sender.get("project") in [p["name"] for p in cfg.get("projects", [])]
+                and find_project(r["id"], {"title": r["title"], "cwd": d.get("project")}, cfg) == OTHER):
+            cfg.setdefault("assignments", {})[r["id"]] = sender["project"]
+            save_config(cfg)
     return r
 
 
