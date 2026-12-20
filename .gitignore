@@ -1,5 +1,6 @@
 # your local settings (session ids, project names), created from config.example.json
 config.json
+config.tmp
 tasks.local.json
 tasks.local.tmp
 automation.local/
@@ -22,5 +23,7 @@ __pycache__/
 *.pyc
 # deleted agents, kept until restored or emptied from the app
 trash/
+# worktrees and local settings of Claude Code
+.claude/
 # usage index (token totals per transcript, rebuilt automatically)
 cache/

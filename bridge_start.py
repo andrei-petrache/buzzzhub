@@ -205,8 +205,8 @@ def start(d, cfg, claude, new_agent, agents, live_known):
     prompt = prompt.strip()
     if len(prompt) > MAX_PROMPT:
         return no(f"`prompt` has {len(prompt)} characters; the most is {MAX_PROMPT}.")
-    if prompt.startswith(("-", "/")) or "\0" in prompt:
-        return no("`prompt` must be plain text: it cannot start with “-” or “/”.")
+    if prompt.startswith(("-", "/", "!")) or "\0" in prompt:       # options, client commands, shell commands
+        return no("`prompt` must be plain text: it cannot start with “-”, “/” or “!”.")
     mode = d.get("permission_mode") or MODES[0]
     if mode not in MODES:
         return no(f"`permission_mode` must be one of: {', '.join(MODES)}.")

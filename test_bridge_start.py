@@ -162,6 +162,7 @@ class BridgeStart(unittest.TestCase):
         self.refused("the most is 8000", prompt="x" * 8001)
         self.refused("plain text", prompt="--dangerously-skip-permissions")
         self.refused("plain text", prompt="/login")
+        self.refused("plain text", prompt=" !whoami")
         for mode in ("bypassPermissions", "dontAsk", "auto", "x", ["plan"]):
             self.refused("permission_mode", permission_mode=mode)
 

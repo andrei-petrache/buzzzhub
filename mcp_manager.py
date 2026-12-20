@@ -31,9 +31,12 @@ def connect():
 def enabled(client,server):
     if client not in CLIENTS or server not in SERVERS:
         return False
-    with closing(connect()) as db, db:
-        row=db.execute("SELECT enabled FROM switches WHERE client=? AND server=?",(client,server)).fetchone()
-        return row is None or bool(row[0])
+    try:
+        with closing(connect()) as db, db:
+            row=db.execute("SELECT enabled FROM switches WHERE client=? AND server=?",(client,server)).fetchone()
+            return row is None or bool(row[0])
+    except (OSError,sqlite3.Error):     # the switch cannot be read: off for this request, the gateway goes on
+        return False
 
 
 def toggle(d):

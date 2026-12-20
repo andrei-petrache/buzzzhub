@@ -61,7 +61,8 @@ def permitted(server,tools):
 def serve(client,server):
     pending={}
     lock=threading.Lock()
-    child=None
+    child=reader=None
+    closing=threading.Event()
     def output(obj):
         with lock:
             sys.stdout.buffer.write(json.dumps(obj,ensure_ascii=False).encode()+b"\n")
@@ -96,7 +97,8 @@ def serve(client,server):
                 mgr.log(client,server,tool,"error" not in reply and not data.get("isError"),
                         int((time.monotonic()-started)*1000),size)
             output(reply)
-        if proc.poll() is not None:
+        if not closing.is_set():
+            # The server died: without this the client would wait forever for the replies it still owes.
             os._exit(1)
     try:
         for raw in sys.stdin.buffer:
@@ -123,7 +125,10 @@ def serve(client,server):
                 if child is not None:
                     break
                 child=launch(server)
-                threading.Thread(target=receive,args=(child,),daemon=True).start()
+                reader=threading.Thread(target=receive,args=(child,),daemon=True)
+                reader.start()
+                # Requests from the server are not passed on, so do not offer what it could ask for (e.g. roots).
+                msg["params"]=dict(params,capabilities={})
             if child is not None:
                 if mid is not None:
                     pending[mid]=(method,tool,time.monotonic())
@@ -151,11 +156,16 @@ def serve(client,server):
                 result(mid,dict(isError=not ok,content=[dict(type="text",text=text)]))
     finally:
         if child:
-            child.stdin.close()
+            closing.set()
+            try:
+                child.stdin.close()
+            except OSError:
+                pass
             try:
                 child.wait(timeout=4)
             except subprocess.TimeoutExpired:
                 child.terminate()
+            reader.join(timeout=2)
 
 
 if __name__=="__main__":

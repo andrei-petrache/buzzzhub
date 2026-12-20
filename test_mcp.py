@@ -2,8 +2,9 @@ import io
 import json
 import queue
 import sqlite3
+import subprocess
+import sys
 import tempfile
-import threading
 import time
 import unittest
 from contextlib import closing
@@ -22,10 +23,10 @@ def request(mid, method, **params):
 
 
 class FakeChild:
-    """In-memory MCP server. wait() returns only after the gateway has read every reply."""
+    """In-memory MCP server."""
     def __init__(self, replies):
         self.replies, self.received = replies, []
-        self.lines, self.drained = queue.Queue(), threading.Event()
+        self.lines = queue.Queue()
         self.stdout = iter(self.lines.get, None)
         self.stdin = SimpleNamespace(write=self.write, flush=lambda: None, close=lambda: self.lines.put(None))
 
@@ -34,13 +35,8 @@ class FakeChild:
         self.received.append(msg)
         self.lines.put(json.dumps(dict(jsonrpc="2.0", id=msg["id"], **self.replies[msg["method"]])).encode())
 
-    def poll(self):
-        self.drained.set()
-        return None  # any other value makes the gateway call os._exit
-
     def wait(self, timeout=None):
-        if not self.drained.wait(5):
-            raise AssertionError("gateway reader thread did not finish")
+        return 0
 
 
 class McpTest(unittest.TestCase):
@@ -204,10 +200,35 @@ class McpTest(unittest.TestCase):
         mgr.log("codex", "github", "issue_read", True, 3)
         self.assertEqual(self.rows("SELECT ms FROM events ORDER BY ms"), [(2,), (3,)])
 
+    def test_server_that_dies_ends_the_gateway(self):
+        code = f"""
+import subprocess, sys
+from pathlib import Path
+sys.path.insert(0, {str(Path(gw.__file__).parent)!r})
+import mcp_gateway as gw, mcp_manager as mgr
+mgr.DB = Path({str(mgr.DB)!r})
+child = "import sys; sys.stdin.readline()"
+gw.launch = lambda s: subprocess.Popen([sys.executable, "-c", child], stdin=-1, stdout=-1)
+gw.serve("codex", "github")
+"""
+        with subprocess.Popen([sys.executable, "-c", code], stdin=-1, stdout=-1, stderr=-1) as p:
+            try:
+                p.stdin.write(json.dumps(request(1, "initialize")).encode() + b"\n")
+                p.stdin.flush()
+                self.assertEqual(p.wait(20), 1)     # stdin stays open, with a request not answered
+            finally:
+                p.kill()
+
+    def test_no_client_capabilities_are_promised(self):
+        child = self.child()
+        self.serve("github", request(1, "initialize", protocolVersion="x", capabilities={"roots": {}}))
+        self.assertEqual(child.received[0]["params"], {"protocolVersion": "x", "capabilities": {}})
+
     def test_storage_failure_does_not_raise(self):
         with mock.patch.object(mgr, "connect", side_effect=sqlite3.OperationalError("locked")):
             mgr.log("codex", "github", "issue_read", True)
             self.assertEqual(mgr.snapshot(), [])
+            self.assertFalse(mgr.enabled("codex", "github"))
 
 
 if __name__ == "__main__":

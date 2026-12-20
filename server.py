@@ -90,14 +90,27 @@ def load_config():
         except (OSError, ValueError):
             pass
     try:
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
+        with _cfg_lock:
+            raw = CONFIG.read_text(encoding="utf-8")
+        return json.loads(raw)
     except (OSError, ValueError):
         return {"projects": [], "assignments": {}}
 
 
 def save_config(cfg):
+    """Replaces the file in one step: a reader that saw it half written would take it for an empty config, and the
+    next save would then lose the projects."""
+    data = json.dumps(cfg, ensure_ascii=False, indent=2)
+    tmp = CONFIG.with_suffix(".tmp")
     with _cfg_lock:
-        CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.write_text(data, encoding="utf-8")
+        for _ in range(20):
+            try:
+                return tmp.replace(CONFIG)
+            except PermissionError:              # Windows: another program has the file open right now
+                time.sleep(0.05)
+        CONFIG.write_text(data, encoding="utf-8")
+        tmp.unlink(missing_ok=True)
 
 
 if OLD_MESSAGES.exists() and not MESSAGES.exists():
@@ -2112,7 +2125,17 @@ class H(BaseHTTPRequestHandler):
         ok, msg, params = r
         return self._json({"ok": ok, "msg": msg, "p": params})
 
+    def _foreign(self):
+        """True (and answered) when the page was reached under another name: a website that points its own domain at
+        127.0.0.1 (DNS rebinding) could otherwise read everything here."""
+        if re.fullmatch(r"(127\.0\.0\.1|localhost)(:\d+)?", (self.headers.get("Host") or "").lower()):
+            return False
+        self.send_error(403)
+        return True
+
     def do_GET(self):
+        if self._foreign():
+            return
         if self.path.split("?")[0] in ("/studio.js", "/studio.css"):
             name = self.path.split("?")[0][1:]
             payload = (HERE / name).read_bytes()
@@ -2152,6 +2175,8 @@ class H(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        if self._foreign():
+            return
         if self.path not in ("/api/assign", "/api/project", "/api/send", "/api/open", "/api/sleep", "/api/model", "/api/move",
                              "/api/compact", "/api/psettings", "/api/manage", "/api/bridge"):
             return self.send_error(404)
@@ -2161,6 +2186,8 @@ class H(BaseHTTPRequestHandler):
         try:
             d = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
+            return self.send_error(400)
+        if not isinstance(d, dict):
             return self.send_error(400)
         if self.path == "/api/bridge":
             if "--demo" in sys.argv:
