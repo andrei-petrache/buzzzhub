@@ -13,6 +13,9 @@ Open it in a terminal with one click, send it a message or put it to sleep.</p>
 
 ---
 
+<p align="center"><img src="docs/studio.png" alt="Studio, the home page: agents at work, what needs your review, token use and the limits of each account"></p>
+<p align="center"><i>Studio, the home page (here in Romanian): who is working, what needs your review, tokens for the last 24 hours and the limits of each account.</i></p>
+
 <p align="center"><img src="docs/workshop.png" alt="A project's workshop: every agent in its own room, at the terminal, desk or window, with its crew of sub-agents below"></p>
 <p align="center"><i>🏡 The workshop: every awake agent has a room and moves around depending on what it is doing (here <b>ops</b> is at the terminal, <b>backend</b> at the desk, <b>research</b> by the window). Its crew of sub-agents sits below the room. <b>review</b> needs your approval, so it comes first.</i></p>
 
@@ -31,6 +34,14 @@ Open it in a terminal with one click, send it a message or put it to sleep.</p>
 
 ## What it does
 
+BuzzzHub opens in **Studio**, the new home page. The workshop, the links map and the detailed usage report are in the **classic interface**; switch from the sidebar, and back with the **Studio** button.
+
+- **🗂️ Studio.** An overview, what needs your review, tasks, agents, usage, automations and AI accounts, for one project or all of them. Ctrl+K finds agents, projects, tasks and commands. More: [docs/studio.md](docs/studio.md) (in Romanian).
+- **✅ Tasks.** A board with To do, In progress, Review and Done. A task can name an agent and open a draft for it; nothing is sent until you press Send. Tasks are plain text in `tasks.local.json` on your computer, so keep secrets out of them.
+- **🔀 Several accounts.** Add a folder for each Claude or ChatGPT account in **Router** (**Orchestrator** in Romanian) and sign in with the official client. You see each account's 5-hour and weekly limits and which one every agent uses. **🔀 Move** takes an agent to another account: the whole conversation between Claude accounts, or a new agent with a hand-over file made locally. BuzzzHub never moves one by itself. More: [docs/orchestrator.md](docs/orchestrator.md) (in Romanian).
+- **🔔 Alerts.** For fast token use, an agent that repeats the same error, and an account at its reserve: in BuzzzHub, as Windows notifications and, if you set `alert_webhook`, in a local n8n.
+- **⚙️ Automations.** With your own n8n and Telegram bot on this computer (they are not part of this repository), you can ask for the status, limits and usage, add a task, or stop, move and write to an agent after a confirmation. Only the projects and accounts you list are visible. More: [docs/automations.md](docs/automations.md) (in Romanian).
+- **💬 Local chat.** Ask a model in [Ollama](https://ollama.com) on your computer about a project's state, or have it shorten a long request. It runs no commands and edits no files.
 - **Projects.** Sessions are grouped by project using the session name, the folder it worked in the most, or keywords from its first requests. The home page shows how many agents are working in each project. From an agent's panel you can move it to another project or to a new one (➕ new project…).
 - **➕ Create, edit, merge and delete.** Make a project from the home page (name, emoji, colour, plus the keywords and folders that pull agents into it), and edit it, merge it into another one or delete it from its page (deleting a project keeps its agents; they get placed automatically again). **➕ New agent** starts a fresh Claude session with a name, a folder, a project and, if you like, a model, an effort and a first request: in a terminal window, or in the background (`claude --session-id … -n … --bg`). From an agent's panel, ✏️ renames it (the same lines `/rename` writes) or moves it, and 🗑️ deletes it: it is put to sleep first and its conversation moves to BuzzzHub's 🗑️ trash, where you can restore it or delete it for good.
 - **🤝 Codex next to Claude.** If [Codex](https://openai.com/codex/) is installed (the desktop app or the `codex` command), its threads show up as agents too, with a green **Codex** badge: status, activity, sub-agents, model, tokens and how much of your ChatGPT plan's 5-hour and weekly limits is used. From the panel you write to one (`codex exec resume <id>`: the same thread continues in the background), open it in a terminal (`codex resume`), change its model or effort for the next turn, rename it, or delete it (`codex archive`, so the 🗑️ trash can bring it back with `codex unarchive`). **➕ New agent** can start a Codex thread instead of a Claude one, in a window or in the background. Codex work uses your ChatGPT plan, not the Claude one.
@@ -66,7 +77,7 @@ Open it in a terminal with one click, send it a message or put it to sleep.</p>
 
 ## How it works
 
-To show things, the app only **reads** and never changes anything in `~/.claude`. It starts or stops something only when you press a button (✈️ Send, 🐝 BUZZ!, 🖥️ Terminal, 😴 Put to sleep), and then it uses the official `claude` commands.
+To show things, the app only **reads** and never changes anything in `~/.claude`. It starts, stops or moves something only when you press a button (such as ✈️ Send, 🐝 BUZZ!, 🖥️ Terminal, 😴 Put to sleep, 🔀 Move), or through two features that are off until you set them up: [agents that start sessions](#letting-agents-start-sessions) and commands from Telegram. Agents with the [bridge](#the-bridge-agents-writing-to-agents) can also write to each other.
 
 | What it shows | Where it comes from |
 |---|---|
@@ -80,7 +91,7 @@ To show things, the app only **reads** and never changes anything in `~/.claude`
 
 For WSL sessions the status is estimated from how recently the session wrote and from its last message.
 
-The server listens only on `127.0.0.1` and uses only the Python standard library. The desktop window uses [pywebview](https://pywebview.flowrl.com/): WebView2 on Windows (already part of Windows 10/11) and WebKit on macOS.
+The server listens only on `127.0.0.1`, answers only under that address or `localhost`, and uses only the Python standard library. The desktop window uses [pywebview](https://pywebview.flowrl.com/): WebView2 on Windows (already part of Windows 10/11) and WebKit on macOS.
 
 ## Install
 
@@ -138,6 +149,7 @@ On the first start the app creates `config.json` from `config.example.json`. It 
 - `pending`: a model/effort chosen in BuzzzHub for a closed agent, applied (and removed) when it next starts.
 - `assignments`: manual moves, saved automatically when you pick another project in an agent's panel.
 - `your_name`: shown in the messages you send ("from …, via BuzzzHub").
+- `alert_webhook`: an `http` address on this computer (`127.0.0.1` or `localhost`) that also gets the alerts, for example a local n8n. They hold only names and numbers.
 - `scan_wsl` / `extra_roots`: where else to look for transcripts.
 
 Whatever matches nothing goes to **Other**.
@@ -159,7 +171,15 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `codex.py` | reads the Codex threads and runs the `codex` commands (messages, reviews, archive) |
 | `buzz_mcp.py` | the bridge: an MCP server agents use to write to each other and to start sessions through BuzzzHub |
 | `bridge_start.py` | the rules for sessions started by agents: the switch, the account, the limits, the journal |
-| `index.html` | the whole interface (HTML/CSS/JS with no dependencies, SVG mascots, English and Romanian texts) |
+| `accounts.py` / `routing.py` | the AI accounts: who is signed in, their limits, and starting a task on one of them |
+| `moving.py` | moves an agent to another account, or writes its hand-over file |
+| `watch.py` | the alerts, the Windows notifications and the webhook |
+| `board.py` | the task board |
+| `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
+| `local_chat.py` | the chat with a model in Ollama |
+| `mcp_gateway.py` / `mcp_manager.py` | the MCP gateway: which tools your agents get, the switches and the call counts (never the content) |
+| `studio.js` / `studio.css` | Studio, the home page |
+| `index.html` | the classic interface and the parts Studio shares with it (no dependencies, SVG mascots, English and Romanian texts) |
 | `demo.py` | made-up data for `--demo` |
 | `make_icon.py` | draws the `buzzzhub.ico` / `buzzzhub.png` icon in code, with no libraries |
 | `config.example.json` | the starting configuration |

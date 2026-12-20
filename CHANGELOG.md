@@ -2,10 +2,28 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
-## Unreleased
+## 0.4.0 (unreleased): Studio, several accounts and automations
 
+**New**
+
+- **Studio, the new home page.** An overview, an **Inbox** of what needs you, tasks, agents, usage, automations and accounts in one sidebar, with Ctrl+K search. The workshop, the links map and the detailed usage report stay in the classic interface, one click away.
+- **Task board.** To do, In progress, Review and Done, kept on this computer in `tasks.local.json`. When two windows change the same task, the second save is refused instead of overwriting the first.
+- **Orchestrator (Router in English): several Claude and ChatGPT accounts.** One folder per account, with its real 5-hour and weekly limits. Claude's come from the client's own `/usage` command, without tokens. Each agent shows the account that pays, and **New agent** lets you pick a Claude account.
+- **🔀 Move an agent to another account.** Between Claude accounts the whole conversation moves. Otherwise a new agent goes on from a hand-over file made locally, without tokens, and takes the old one's place in the list. Only when you click and confirm.
+- **Alerts** for fast token use (per agent and per project), for an agent that repeats the same error and for an account that reached its reserve. They also show as Windows notifications and can go to a webhook on this computer, such as a local n8n.
+- **Commands from Telegram, through your own local n8n.** Status, limits, usage and new tasks; stop or move an agent, or send it a request, after a separate confirmation. Only for the projects and accounts you list.
+- **Local chat about a project**, and shorter versions of long requests, with a model in Ollama on your computer.
+- **MCP gateway.** GitHub (read-only), Chrome DevTools and a local n8n check for your agents, with only a fixed list of tools and a switch per client.
 - **Agents can start sessions, if you allow it.** New bridge tools `list_accounts`, `start_agent` and `stop_agent`. Off by default; you turn it on and pick the one account agents may use in **Router**. At most 3 starts in 10 minutes and 5 open at once, read-and-plan mode by default, and a journal without the prompts.
-- The bridge now refuses operations it does not know (before, they were treated as a message).
+- The usage figures separate new tokens from cache reads for the last 24 hours.
+
+**Fixed**
+
+- `config.json` could be read half written and taken for empty, and the next save would then lose your projects. It is now replaced in one step.
+- The local server answers only under `127.0.0.1` or `localhost`. Before, a website that pointed its own domain at your computer could have read the data shown in BuzzzHub.
+- The bridge says when a message did **not** reach a Codex thread, names the sender, and no longer limits replies to an agent that just wrote.
+- The bridge refuses operations it does not know (before, they were treated as a message).
+- Codex windows open again with the CLI from the desktop app.
 
 ## 0.3.0 (2026-11-20): Codex joins in
 
