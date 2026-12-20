@@ -2,7 +2,7 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
-## 0.4.0 (unreleased): Studio, several accounts and automations
+## 0.4.0 (2026-12-20): Studio, several accounts and automations
 
 **New**
 
