@@ -10,6 +10,7 @@ and index.html turns them into English or Romanian text.
 """
 import gzip
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -48,6 +49,7 @@ import bridge_start  # noqa: E402
 import watch  # noqa: E402
 import schedules  # noqa: E402
 import phone  # noqa: E402
+import asks  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
 OLD_CONFIG = HERE / "proiecte.json"    # pre-1.0 Romanian config, migrated once
@@ -909,6 +911,9 @@ def _project_settings(a, cfg=None):
         s["env"] = {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(win)}
     if proj.get("prompt_suggestions") is False:
         s["promptSuggestionEnabled"] = False      # one extra full-context read after every reply
+    hooks = s.setdefault("hooks", {})             # ✋ you answer its permission requests and questions here too
+    for event, rows in asks.settings().items():
+        hooks[event] = list(hooks.get(event) or []) + rows
     out = moving.bridge_flag() if a.get("home") else []
     return out + (["--settings", moving.scratch("settings", s)] if s else [])
 
@@ -1984,6 +1989,7 @@ def write_port():
     try:
         (HERE / "cache").mkdir(exist_ok=True)
         (HERE / "cache" / "port.txt").write_text(str(PORT), encoding="utf-8")
+        asks.key()                                # for ask_hook.py
     except OSError:
         pass
 
@@ -2322,6 +2328,12 @@ class H(BaseHTTPRequestHandler):
             accounts.attach(out, CLAUDE)
             out["bridge_start"] = bridge_start.snapshot(load_config())
             out["schedules"] = schedules.snapshot(load_config())
+            out["asks"] = asks.snapshot()
+            waiting = asks.pending()
+            for a in (a for p in out.get("projects", []) for a in p.get("agents", [])):
+                if a.get("id") in waiting:            # an agent that waits for your answer in BuzzzHub
+                    a.update(asks=waiting[a["id"]]["kind"], ask=waiting[a["id"]]["id"], status="stuck",
+                             activity={"k": "asks", "kind": waiting[a["id"]]["kind"], "mode": a.get("mode")})
             if self.remote:
                 out["remote"] = True                # the page hides what a phone may not do
             else:
@@ -2346,7 +2358,7 @@ class H(BaseHTTPRequestHandler):
         if self.remote and self._phone_post(body):
             return
         if self.path not in ("/api/assign", "/api/project", "/api/send", "/api/open", "/api/sleep", "/api/model", "/api/move",
-                             "/api/compact", "/api/psettings", "/api/manage", "/api/bridge"):
+                             "/api/compact", "/api/psettings", "/api/manage", "/api/bridge", "/api/ask"):
             return self.send_error(404)
         if not self.remote and self.headers.get("Origin") not in (None, f"http://127.0.0.1:{PORT}",
                                                                   f"http://localhost:{PORT}"):
@@ -2359,6 +2371,14 @@ class H(BaseHTTPRequestHandler):
             return self.send_error(400)
         if self.remote and not phone.allowed(self.path, d):
             return self._result((False, "phone_no", {}))
+        if self.path == "/api/ask":                 # from ask_hook.py, on this computer only
+            if self.headers.get("Origin") is not None or not hmac.compare_digest(
+                    self.headers.get("X-BuzzzHub-Key") or "", asks.key()):
+                return self.send_error(403)
+            info = (running_sessions() or {}).get(str(d.get("session_id") or ""))
+            if info and info.get("kind") not in ("background", "bg"):
+                return self._json({})               # open in a window: its own dialog is in front of you
+            return self._json(asks.wait(d))
         if self.path == "/api/bridge":
             if "--demo" in sys.argv:
                 return self._json({"ok": False, "error": "BuzzzHub runs in demo mode."})
@@ -2387,6 +2407,8 @@ class H(BaseHTTPRequestHandler):
                 return self._json(board.update(d))
             if op == "alerts":
                 return self._json({"ok": set_alerts(d)})
+            if op == "ask_answer":
+                return self._json(asks.answer(d))
             if op.startswith("phone_"):
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)

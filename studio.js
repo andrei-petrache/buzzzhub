@@ -76,6 +76,7 @@ function startStudio(){
     for(const a of list){
       const m=a.usage?.minute||{},acc=agentAccount(a);
       let label,icon='alert',level=1;
+      if(a.ask){hits.push({act:'ask:'+a.ask,title:a.title,detail:'✋ '+(a.asks==='approval'?L('Cere permisiunea · răspunde aici','Asks for permission · answer here'):L('Te întreabă · răspunde aici','Asks you · answer here')),icon:'alert',level:-1,age:a.age});continue;}
       if(a.status==='stuck'){label=activity(a);level=0;}
       else if(looping(m)){label=L('Eroare repetată','Repeated error')+' × '+m.loop.n;level=0;}
       else if(m.burn>=limit()){label=fmtTok(m.burn)+' '+L('tokeni / min','tokens / min');icon='bolt';}
@@ -83,6 +84,8 @@ function startStudio(){
       else if(a.running&&acc.warn){label=acc.text;}
       if(label)hits.push({act:'agent:'+a.id,title:a.title,detail:label,icon,level,age:a.age});
     }
+    const known=new Set(agents().map(a=>a.id));
+    if(!PROJ)for(const r of DATA.asks||[])if(!known.has(r.sid))hits.push({act:'ask:'+r.id,title:'Agent #'+r.sid.slice(0,6),detail:'✋ '+(r.kind==='approval'?L('Cere permisiunea · răspunde aici','Asks for permission · answer here'):L('Te întreabă · răspunde aici','Asks you · answer here')),icon:'alert',level:-1});
     for(const p of DATA.profiles||[]){
       if(p.paused||PROJ&&!list.some(a=>a.profile===p.name||a.cwd===p.folder))continue;
       if(p.left!=null&&p.left<=p.reserve)hits.push({act:'router',title:p.name,detail:`${Math.round(p.left)}% ${L('rămas','left')} · ${L('rezervă','reserve')} ${p.reserve}%`,icon:'bolt',level:1});
@@ -353,6 +356,7 @@ function startStudio(){
     if(key==='local')return $('#local-ai').click();
     if(key==='briefing')return briefing();
     if(key==='sched')return schedList();
+    if(key==='ask')return askModal(arg);
     if(key==='sched-new')return schedForm();
     if(key==='hour'){
       const k=Number(arg),ts=Math.floor(DATA.now/3600-23+k)*3600;

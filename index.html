@@ -1179,6 +1179,44 @@ function schedForm(s){
 }
 $('#sched').onclick = () => { if (DATA) schedList(); };
 
+// ---------------------------------------------------------------- ✋ an agent waits for you (asks.py)
+function askModal(id){
+  const r = (DATA.asks || []).find(x => x.id === id);
+  if (!r) return toast({ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
+  const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === r.sid);
+  const who = a ? esc(a.title) + ' · ' + esc(a.project) : rt('Agent','Agent');
+  const pre = 'white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;font-size:13px;margin:6px 0 0';
+  const body = r.kind === 'approval'
+    ? `<p class="note">${who}</p><p><b>${rt('Vrea să folosească','Wants to use')} ${esc(r.tool)}</b></p>
+       ${Object.entries(r.input || {}).map(([k, v]) => `<div class="note" style="margin-top:8px">${esc(k)}</div><pre class="bubble" style="${pre}">${esc(typeof v === 'string' ? v : JSON.stringify(v))}</pre>`).join('')}`
+    : `<p class="note">${who}</p>` + r.questions.map((q, n) => `<fieldset style="border:0;padding:0;margin:14px 0 0"><legend><b>${esc(q.question)}</b></legend>
+       ${q.options.map(o => `<label class="radio" style="display:block;margin:8px 0"><input type="${q.multi ? 'checkbox' : 'radio'}" name="q${n}" value="${esc(o.label)}"> <b>${esc(o.label)}</b>${o.description ? ` <span class="note">· ${esc(o.description)}</span>` : ''}</label>`).join('')}
+       <input data-other="${n}" placeholder="${rt('Alt răspuns (opțional)','Another answer (optional)')}" style="width:100%;margin-top:4px"></fieldset>`).join('');
+  const m = modal((r.kind === 'approval' ? '✋ ' + rt('Cere permisiunea','Asks for permission') : '🙋 ' + rt('Te întreabă','Asks you')), body + `
+    <label style="margin-top:14px">${rt('Mesaj pentru agent, dacă refuzi (opțional)','Message for the agent if you say no (optional)')}</label><textarea id="ask-msg" rows="2"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      ${r.kind === 'approval' ? `<button class="term" data-c="allow">✅ ${rt('Permite','Allow')}</button>${r.can_always ? `<button class="sleep" data-c="always" title="${esc(rt('Nu mai întreabă data viitoare pentru același fel de acțiune, în acest folder.','It will not ask again for the same kind of action in this folder.'))}">${rt('Permite mereu','Always allow')}</button>` : ''}`
+        : `<button class="term" data-c="allow">${rt('Trimite răspunsul','Send the answer')}</button>`}
+      <button class="sleep" data-c="deny">⛔ ${rt('Refuză','Say no')}</button></div>`);
+  document.activeElement?.blur();                       // no keyboard popping up on a phone
+  m.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
+    const answers = {};
+    r.questions.forEach((q, n) => {
+      const picked = [...m.querySelectorAll(`[name=q${n}]:checked`)].map(x => x.value), other = m.querySelector(`[data-other="${n}"]`).value.trim();
+      if (other) picked.push(other);
+      answers[q.question] = q.multi ? picked : (other || picked[0] || '');
+    });
+    if (b.dataset.c === 'allow' && r.kind === 'question' && Object.values(answers).some(v => !v.length))
+      return m.querySelector('.mres').innerHTML = `<div class="res err">⚠️ ${rt('Alege un răspuns la fiecare întrebare.','Pick an answer for each question.')}</div>`;
+    m.querySelectorAll('[data-c]').forEach(x => x.disabled = true);
+    const res = await manage({op:'ask_answer', id:r.id, choice:b.dataset.c, message:m.querySelector('#ask-msg').value, answers});
+    m.remove();
+    toast(res.ok ? {ok:true, info:b.dataset.c === 'deny' ? rt('Am refuzat. Agentul a aflat.','Said no. The agent knows.') : rt('Trimis. Agentul continuă.','Sent. The agent goes on.')}
+      : {ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
+    load();
+  });
+}
+
 // ---------------------------------------------------------------- 📱 the phone (only on the computer)
 async function phoneSettings(info=''){
   const p = DATA.phone || {devices:[]}, day = s => new Date(s*1000).toLocaleDateString(LANG==='ro'?'ro-RO':'en-GB');
@@ -1365,6 +1403,8 @@ async function load(){
     if (r.status === 401) return location.reload();           // this phone was disconnected: the pairing page
     DATA = await r.json();
     document.body.classList.toggle('on-phone', !!DATA.remote);
+    const waiting = (DATA.asks || []).length;          // seen in the tab, and on the phone's tab list
+    document.title = (waiting ? `(${waiting}) ✋ ` : '') + 'BuzzzHub';
     $('#upd').textContent = 'live · ' + new Date().toLocaleTimeString(LANG === 'ro' ? 'ro-RO' : 'en-GB');
     render();
   }catch(e){ $('#upd').textContent = t('server_down'); window.studio?.offline(); }
@@ -2247,7 +2287,8 @@ function renderPanel(){
       ${a.asks && !cx ? `<div class="ask"><span style="font-size:26px">${a.asks==='approval'?'✋':'🙋'}</span>
         <p><b>${t(a.asks==='approval'?'ask_approval':'ask_question')}</b>
         ${t(a.mode==='background'?'ask_bg':'ask_term')} ${t('ask_wait')}</p>
-        <button class="term" id="term2" ${SENDING?'disabled':''}>${t(a.mode==='background'?'btn_answer':'btn_show')}</button></div>` : ''}
+        ${a.ask ? `<button class="send" id="ask-here">✋ ${rt('Răspunde aici','Answer here')}</button>`
+          : `<button class="term" id="term2" ${SENDING?'disabled':''}>${t(a.mode==='background'?'btn_answer':'btn_show')}</button>`}</div>` : ''}
       ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
       ${!cx && !a.wsl && (DATA.codex || {}).available ? (() => { const r = a.review;
         if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${t('rv_btn')}</button></div>`;
@@ -2350,6 +2391,7 @@ function renderPanel(){
   if ($('#rv-send')) $('#rv-send').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_send', id: a.id}, false); };
   if ($('#rv-x')) $('#rv-x').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_close', id: a.id}, false); };
   if ($('#term2')) $('#term2').onclick = open;
+  if ($('#ask-here')) $('#ask-here').onclick = () => askModal(a.ask);
   if ($('#sleep')) $('#sleep').onclick = () => {
     if (SENDING) return;
     const msg = t('sleep_confirm', {t: a.title, where: t(a.mode === 'background' ? 'sleep_bg' : 'sleep_term'),
