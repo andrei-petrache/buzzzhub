@@ -18,6 +18,7 @@ HOOK_TIMEOUT = WAIT + 120       # s: Claude ends the hook after this
 TEXT = 1500                     # characters of each field shown
 _lock = threading.Lock()
 _open = {}                      # id -> request
+on_new = None                   # on_new(request): set by server.py, tells you (Windows, Telegram)
 
 
 def key():
@@ -81,6 +82,8 @@ def wait(d, wait_s=WAIT):
          "raw": (inp, d.get("permission_suggestions")), "answer": None}
     with _lock:
         _open[r["id"]] = r
+    if on_new:
+        threading.Thread(target=on_new, args=(dict(r),), daemon=True).start()
     try:
         r["event"].wait(wait_s)
     finally:

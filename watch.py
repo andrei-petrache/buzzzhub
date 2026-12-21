@@ -117,6 +117,8 @@ def check(projects, profiles, cfg, now=None):
 
 def text(a, lang):
     ro = lang == "ro"
+    if a["kind"] == "ask":                          # made in server.py, in the user's language
+        return a["name"], a["detail"]
     if a["kind"] == "quota":
         slot = {"primary": "5 ore" if ro else "5 hours", "secondary": "7 zile" if ro else "7 days"}.get(
             a["slot"], "cheltuieli" if ro else "spend")

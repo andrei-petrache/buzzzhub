@@ -141,3 +141,34 @@ class Requests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Notice(unittest.TestCase):
+    def test_tells_without_the_command(self):
+        r = {"sid": "s" * 36, "id": "1", "kind": "approval", "tool": "Bash", "input": {"command": "secret-thing"}}
+        with mock.patch.dict(server._latest, {"s" * 36: {"title": "Lider", "project": "BuzzzHub"}}), \
+                mock.patch.object(server, "load_config", return_value={}), \
+                mock.patch.object(server.watch, "settings", return_value={"notify": True, "lang": "ro"}), \
+                mock.patch.object(server.watch, "webhook", return_value="http://127.0.0.1:5678/x"), \
+                mock.patch.object(server.automation, "PRIVATE", mock.Mock(is_file=lambda: True, read_text=lambda **k: "{}")), \
+                mock.patch.object(server.automation.remote, "visible", return_value=True), \
+                mock.patch.object(server.automation, "record"), \
+                mock.patch.object(server.phone, "snapshot", return_value={"on": True, "host": "pc.t.ts.net"}), \
+                mock.patch.object(server.watch, "toast") as toast, mock.patch.object(server.watch, "push") as push:
+            server.tell_ask(r)
+        alert = push.call_args.args[1]
+        self.assertEqual(alert["name"], "Lider · BuzzzHub")
+        self.assertIn("https://pc.t.ts.net/", alert["detail"])
+        self.assertNotIn("secret", json.dumps(alert))
+        self.assertEqual(server.watch.text(alert, "ro"), (alert["name"], alert["detail"]))
+        toast.assert_called_once()
+
+    def test_hidden_project_is_not_sent(self):
+        with mock.patch.object(server, "load_config", return_value={}), \
+                mock.patch.object(server.watch, "settings", return_value={"notify": False, "lang": "en"}), \
+                mock.patch.object(server.watch, "webhook", return_value="http://127.0.0.1:5678/x"), \
+                mock.patch.object(server.automation, "PRIVATE", mock.Mock(is_file=lambda: True, read_text=lambda **k: "{}")), \
+                mock.patch.object(server.automation.remote, "visible", return_value=False), \
+                mock.patch.object(server.watch, "push") as push:
+            server.tell_ask({"sid": "x" * 36, "id": "1", "kind": "question", "tool": "AskUserQuestion"})
+        push.assert_not_called()

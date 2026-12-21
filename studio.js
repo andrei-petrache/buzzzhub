@@ -28,6 +28,15 @@ function startStudio(){
   const L=rt, e=esc;
   let page=PROJ?'agents':'home',filter='all',stale=false;
   PROJ=PROJ==='*'?null:PROJ;
+  // ← every page goes in the browser history, so the phone's Back button walks back through them
+  const where=(depth=0)=>({page,proj:PROJ,filter,depth});
+  keep(where(),true);
+  const remember=()=>{const s=history.state||{};if(s.page!==page||s.proj!==PROJ||s.filter!==filter)keep(where((s.depth||0)+1));};
+  window.studioPop=s=>{
+    if(!s||!s.page||(s.page===page&&(s.proj||null)===PROJ&&(s.filter||'all')===filter))return;   // a window closed: the page stays
+    page=s.page;PROJ=s.proj&&projects().includes(s.proj)?s.proj:null;filter=s.filter||'all';save();
+    shell.classList.remove('menu');window.scrollTo(0,0);paint();
+  };
   const pages=()=>({home:L('Panou general','Overview'),inbox:L('De verificat','Inbox'),board:L('Sarcini','Tasks'),agents:L('Agenți','Agents'),chart:L('Consum','Usage'),automation:L('Automatizări','Automations'),route:L('Conturi AI','AI accounts')});
   const stages=()=>({todo:L('De făcut','To do'),doing:L('În lucru','In progress'),review:L('De verificat','Review'),done:L('Finalizat','Done')});
   const states=()=>({working:L('Lucrează','Working'),waiting:L('Așteaptă','Waiting'),stuck:L('Blocat','Blocked'),sleeping:L('În repaus','Idle')});
@@ -107,7 +116,7 @@ function startStudio(){
       <div class="s-base">${button('local',i('chat')+L('Asistent local','Local assistant')+'<small>Ollama</small>','s-nav','Ollama')}
       ${button('classic',i('classic')+L('Interfața clasică','Classic mode'),'s-nav','Classic')}
       <div class="s-bottom">${button('lang',LANG.toUpperCase(),'','RO / EN')}${button('theme',i('sun'),' ',L('Schimbă tema','Theme'))}${button('options',i('more',20),'',L('Opțiuni','Options'))}</div></div>`);
-    field('#s-top',`<div class="s-crumb">${button('menu',i('menu'),'s-menu',L('Meniu','Menu'))}${i('folder',16)}<span>${e(PROJ?projName(PROJ):L('Toate proiectele','All projects'))}</span>${i('right',13)}<b>${names[page]}</b></div>
+    field('#s-top',`<div class="s-crumb">${button('menu',i('menu'),'s-menu',L('Meniu','Menu'))}${page!=='home'||PROJ?button('back',`<span style="display:inline-flex;transform:rotate(180deg)">${i('right',16)}</span>`,'s-back',L('Înapoi','Back')):''}${i('folder',16)}<span>${e(PROJ?projName(PROJ):L('Toate proiectele','All projects'))}</span>${i('right',13)}<b>${names[page]}</b></div>
       ${button('search',i('search')+`<span>${L('Caută sau execută…','Search or run a command…')}</span><kbd>Ctrl K</kbd>`,'s-search','Ctrl K')}
       <span class="s-live">${dot(stale?'#e46565':undefined)}${stale?'Offline':'Live'}</span>
       ${button('router',i('route')+L('Orchestrator','Router'),'s-button')}`);
@@ -231,7 +240,7 @@ function startStudio(){
     const newAgent=button('agent-new',i('agents')+L('Agent nou','New agent'),'s-button');
     const headingText=PROJ?projName(PROJ):names[page];
     const sub=PROJ?names[page]+' · '+list.length+L(' agenți',' agents'):DATA.projects.length+L(' proiecte',' projects')+'  /  '+list.length+L(' agenți',' agents');
-    const edit=PROJ&&PROJ!=='@other'?button('edit',i('edit'),'s-button',L('Editează proiect','Edit project')):'';
+    const edit=PROJ&&PROJ!=='@other'?button('edit',i('edit'),'s-button',L('Editează proiect','Edit project'))+button('pmsg',i('chat')+L('Mesaj','Message'),'s-button',L('Mesaj către proiect','Message the project')):'';
     const title=heading(headingText,sub,edit+(page==='home'||page==='inbox'?button('briefing',i('pulse')+L('Rezumat live','Live briefing'),'s-button'):newAgent)+newTask);
     const stats=`<div class="s-metrics">${metric('pulse',L('În lucru','Working'),c.working,'filter:working','var(--s-cyan)')}${metric('inbox',L('De verificat','Needs attention'),hits.length,'page:inbox','var(--s-gold)')}${metric('board',L('Sarcini deschise','Open tasks'),items.filter(t=>t.state!=='done').length,'page:board','var(--s-purple)')}${metric('bolt',L('Tokeni · 24 h','Tokens · 24h'),fmtTok(list.reduce((v,a)=>v+(a.usage?.day?.tok||0),0)),'page:chart','var(--s-blue)')}</div>`;
     if(page==='automation')return automations();
@@ -282,7 +291,7 @@ function startStudio(){
     if(!a)return;
     if(task&&DRAFT[id]?.trim()){toast({ok:false,info:L('Există deja o ciornă. Am păstrat-o.','Existing draft preserved.')});return;}
     if(task)DRAFT[id]=[task.title,task.body].filter(Boolean).join('\n\n');
-    SEL=id;LASTRES=null;renderPanel();
+    SEL=id;LASTRES=null;pushLayer();renderPanel();
     if(task)$('#msg')?.focus();
   }
   function search(){
@@ -349,7 +358,8 @@ function startStudio(){
     const [key,arg]=code.split(':'),task=tasks().find(t=>t.id===arg);
     if(key==='menu'){shell.classList.toggle('menu');return;}
     shell.classList.remove('menu');
-    if(key==='dismiss'){SEL=null;$('#panel').classList.remove('open');return;}
+    if(key==='dismiss'){SEL=null;$('#panel').classList.remove('open');dropLayer();return;}
+    if(key==='back')return history.state?.depth>0?history.back():act('page:home');
     if(DATA.remote&&(['local','trash','project-new','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
     if(key==='router')return DATA.remote?act('page:route'):$('#router').click();
     if(key==='phone')return phoneSettings();
@@ -357,6 +367,7 @@ function startStudio(){
     if(key==='briefing')return briefing();
     if(key==='sched')return schedList();
     if(key==='ask')return askModal(arg);
+    if(key==='pmsg')return projectMessage(PROJ);
     if(key==='sched-new')return schedForm();
     if(key==='hour'){
       const k=Number(arg),ts=Math.floor(DATA.now/3600-23+k)*3600;
@@ -392,7 +403,7 @@ function startStudio(){
     if(key==='project'||key==='all'){PROJ=key==='all'?null:projects()[Number(arg)];if(['route','automation'].includes(page))page='home';save();}
     if(key==='focus'){PROJ=DATA.projects[Number(arg)].name;page='chart';save();}
     if(key==='filter'){filter=arg;page='agents';}
-    window.scrollTo(0,0);paint();
+    remember();window.scrollTo(0,0);paint();
   }
   shell.onclick=ev=>{const b=ev.target.closest('[data-act]');if(b&&DATA)act(b.dataset.act);};
   document.addEventListener('keydown',ev=>{

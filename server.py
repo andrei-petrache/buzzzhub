@@ -1984,6 +1984,32 @@ BRIDGE_LIMIT = 6                                     # messages to one agent per
 _bridge_t = {"t": 0}
 
 
+def tell_ask(r):
+    """✋ An agent waits for an answer: a Windows notice and, through n8n, Telegram. Only its name, project and
+    what kind of request, never the command or the question itself."""
+    try:
+        cfg = load_config()
+        s = watch.settings(cfg)
+        a = _latest.get(r["sid"]) or {}
+        ro = s["lang"] == "ro"
+        name = (a.get("title") or "Agent #" + r["sid"][:6]) + (" · " + a["project"] if a.get("project") else "")
+        detail = (("Cere permisiunea: " + r["tool"]) if ro else ("Asks for permission: " + r["tool"])) \
+            if r["kind"] == "approval" else ("Îți pune o întrebare." if ro else "Asks you a question.")
+        p = phone.snapshot()
+        detail += (" Răspunde în BuzzzHub" if ro else " Answer in BuzzzHub") + (
+            f": https://{p['host']}/" if p["on"] and p["host"] else ".")
+        alert = {"key": f"ask:{r['sid']}:{r['id']}", "kind": "ask", "name": name, "detail": detail}
+        if s["notify"]:
+            watch.toast(name, detail)
+        url = watch.webhook(cfg)
+        if url and automation.PRIVATE.is_file():
+            allowed = json.loads(automation.PRIVATE.read_text(encoding="utf-8"))
+            if automation.remote.visible(a.get("project"), allowed):
+                automation.record("ask", watch.push(url, alert, s["lang"]))
+    except Exception:       # noqa: BLE001  a notice must never hold up the agent
+        pass
+
+
 def write_port():
     """buzz_mcp.py finds BuzzzHub through this file (the desktop app picks a free port each start)."""
     try:
@@ -2225,6 +2251,7 @@ def start_watch():
     # ⏰ the previous run of a schedule is still working: the next one waits for it
     schedules.start(load_config, CLAUDE, new_agent, lambda sid: (_latest.get(sid) or {}).get("status") == "working")
     watch.start(remote_read, load_config, automation.record, automation.outgoing)
+    asks.on_new = tell_ask
 
 
 # ---------------------------------------------------------------- HTTP

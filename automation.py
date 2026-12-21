@@ -38,7 +38,7 @@ def history():
         rows = json.loads((ROOT / "events.json").read_text(encoding="utf-8"))
         return [dict(at=r["at"],kind=r["kind"],ok=r["ok"]) for r in rows
                 if isinstance(r,dict) and isinstance(r.get('at'),int) and isinstance(r.get('kind'),str)
-                and r["kind"] in COMMANDS|{"invalid","burn","loop","quota"} and isinstance(r.get('ok'),bool)][:40]
+                and r["kind"] in COMMANDS|{"invalid","burn","loop","quota","ask"} and isinstance(r.get('ok'),bool)][:40]
     except (OSError,ValueError,TypeError):
         return []
 

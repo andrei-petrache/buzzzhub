@@ -7,6 +7,8 @@
 <link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/buzzzhub.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%9D%3C/text%3E%3C/svg%3E">
 <style>
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.quick .psec{font-size:12px}
 /* opened from a phone (phone.py): what the server refuses there is not shown */
 .on-phone :is(#term,#term2,#a-del,#rv,#rv-send,#rv-x,[data-act=local],[data-act=trash],[data-act=project-new],[data-act=edit],[data-act=ask],[data-act^=classic],[data-act^="mcp:"]){display:none!important}
 .on-phone :is(input,select,textarea){font-size:16px!important}
@@ -1179,6 +1181,35 @@ function schedForm(s){
 }
 $('#sched').onclick = () => { if (DATA) schedList(); };
 
+// ---------------------------------------------------------------- 💬 quick commands, a message to a project
+function quickCommands(){
+  return [
+    ['▶️ ' + rt('Continuă','Go on'), rt('Continuă.','Go on.')],
+    ['📋 ' + rt('Rezumat','Summary'), rt('Spune-mi pe scurt ce ai făcut, ce a rămas și dacă ai nevoie de ceva de la mine.','Tell me briefly what you did, what is left and whether you need anything from me.')],
+    ['🧪 ' + rt('Teste','Tests'), rt('Rulează testele proiectului și spune-mi rezultatul.','Run the project\'s tests and tell me the result.')],
+    ['⏸️ ' + rt('Oprește-te','Pause'), rt('Termină pasul curent, apoi oprește-te și raportează unde ai rămas.','Finish the current step, then stop and report where you are.')],
+    ['💾 Commit', rt('Fă commit cu ce ai terminat și verificat, cu un mesaj clar. Nu face push.','Commit what you finished and checked, with a clear message. Do not push.')],
+  ];
+}
+function projectLead(name){
+  const list = (DATA.projects.find(p => p.name === name)?.agents || []).filter(a => !a.wsl);
+  return list.find(a => /lider|lead|👑/i.test(a.title)) || list.find(a => a.running) || list[0];
+}
+function projectMessage(name){
+  const list = (DATA.projects.find(p => p.name === name)?.agents || []).filter(a => !a.wsl);
+  if (!list.length) return toast({ok:false, info:rt('Proiectul nu are încă agenți.','The project has no agents yet.')});
+  const lead = projectLead(name);
+  const m = modal('💬 ' + esc(name), `<label for="pm-to">${rt('Către','To')}</label>
+    <select id="pm-to">${list.map(a => `<option value="${a.id}" ${a === lead ? 'selected' : ''}>${esc(a.title)}${a.running ? '' : ' · ' + rt('închis, îl trezesc','closed, I wake it')}</option>`).join('')}</select>
+    <label for="pm-text">${rt('Mesaj','Message')}</label><textarea id="pm-text" rows="5" maxlength="8000"></textarea>
+    <div class="quick">${quickCommands().map(([label], n) => `<button class="psec" data-quick="${n}">${label}</button>`).join('')}</div>
+    <p class="note">${rt('Liderul proiectului e ales primul: el împarte munca celorlalți.','The project lead comes first: it shares the work out.')}</p>`,
+    m => { const text = val(m, 'pm-text').trim(); return text ? post('/api/send', {id: val(m, 'pm-to'), text}) : {ok:false, info:rt('Scrie un mesaj.','Write a message.')}; },
+    rt('Trimite','Send'));
+  m.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => { m.querySelector('#pm-text').value = quickCommands()[b.dataset.quick][1]; });
+  document.activeElement?.blur();
+}
+
 // ---------------------------------------------------------------- ✋ an agent waits for you (asks.py)
 function askModal(id){
   const r = (DATA.asks || []).find(x => x.id === id);
@@ -2316,6 +2347,7 @@ function renderPanel(){
           <button class="term" id="term" ${SENDING?'disabled':''} title="${esc(t('term_hint'))}">${termTxt}</button>
           <button class="buzz" id="buzz" ${!a.running||a.wsl||cx||SENDING?'disabled':''} title="${esc(t(a.running&&!a.wsl ? 'buzz_ok' : 'buzz_no'))}">🐝 BUZZ!</button>
           <button class="send" id="send" ${a.wsl||SENDING?'disabled':''}>${t(SENDING ? 'sending' : 'send')}</button></div>
+        ${a.wsl ? '' : `<div class="quick">${quickCommands().map(([label, text], n) => `<button class="psec" data-quick="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>`}
         ${LASTRES ? `<div class="res ${LASTRES.ok?'ok':'err'}">${LASTRES.ok?'✅':'⚠️'} ${esc(resultText(LASTRES))}</div>` : ''}
       </div>
       <div class="psecs"><span class="lbl">${t('sec_show')}</span>${[
@@ -2370,6 +2402,9 @@ function renderPanel(){
   const box = $('#msg');
   if (hadFocus){ box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
   box.oninput = () => DRAFT[a.id] = box.value;
+  P.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => {     // fills the box: you still press Send
+    box.value = quickCommands()[b.dataset.quick][1]; DRAFT[a.id] = box.value; box.focus();
+  });
   box.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#send').click(); };
   const run = async (path, body, clear) => {
     const identity=agentAccount(a);
@@ -2424,7 +2459,7 @@ function renderPanel(){
     if (confirm(t('mv_confirm', {t: a.title, to: to.name, w: t(way === 'full' ? 'mv_full' : 'mv_sum'), warn})))
       run('/api/move', {id: a.id, to: to.name, way, text: box.value.trim()}, true);
   };
-  P.querySelectorAll('.psec').forEach(b => b.onclick = () => {
+  P.querySelectorAll('.psec:not([data-quick])').forEach(b => b.onclick = () => {
     const k = b.dataset.k;
     PSECS.has(k) ? PSECS.delete(k) : PSECS.add(k);
     store.set('psecs', [...PSECS].join(','));
@@ -2434,7 +2469,7 @@ function renderPanel(){
   if ($('#cmp-sleep')) $('#cmp-sleep').onclick = () => {
     if (!SENDING && confirm(t('cmp_sleep_confirm', {t: a.title}))) run('/api/sleep', {id: a.id, compact: true}, false);
   };
-  $('#close').onclick = () => { SEL = null; P.classList.remove('open'); render(); };
+  $('#close').onclick = () => { SEL = null; P.classList.remove('open'); render(); dropLayer(); };
   $('#a-edit').onclick = () => agentEditForm(a);
   $('#a-del').onclick = () => { if (!SENDING) deleteAgent(a); };
   if ($('#move')) $('#move').onchange = async e => {
@@ -2459,14 +2494,29 @@ function toast(r){
   setTimeout(() => el.remove(), 5000);
 }
 
+// ← The phone's Back button (and the browser's) closes a window or the agent panel first, then goes to the page before.
+// While something is open, one extra "guard" entry sits on top of the history; Back removes it.
+let SKIP_POP = false;
+function keep(state, replace){ try { history[replace ? 'replaceState' : 'pushState'](state, ''); } catch { /* a file:// page */ } }
+const layersOpen = () => !!document.querySelector('.modal-bg') || !!SEL;
+function pushLayer(){ if (!history.state?.layer) keep({...(history.state || {}), layer: true, depth: (history.state?.depth || 0) + 1}); }
+function dropLayer(){ if (!layersOpen() && history.state?.layer && !SKIP_POP){ SKIP_POP = true; history.back(); } }
+window.addEventListener('popstate', ev => {
+  if (SKIP_POP){ SKIP_POP = false; if (layersOpen()) pushLayer(); return; }      // our own back, after a window closed
+  if (document.querySelector('.modal-bg')) document.querySelectorAll('.modal-bg').forEach(x => x.remove());
+  else if (SEL){ SEL = null; $('#panel').classList.remove('open'); render(); }
+  else return window.studioPop?.(ev.state);
+  if (layersOpen()) pushLayer();
+});
 function modal(title, body, onOk, okLabel){
   document.querySelectorAll('.modal-bg').forEach(x => x.remove());
+  pushLayer();
   const m = document.createElement('div');
   m.className = 'modal-bg';
   m.innerHTML = `<div class="modal"><h3>${title}</h3><div class="mbody">${body}</div><div class="mres"></div>
     <div class="mbtns"><button class="sleep" data-x>${t(onOk ? 'b_cancel' : 'b_close')}</button>${onOk ? `<button class="term" data-ok>${okLabel || t('b_save')}</button>` : ''}</div></div>`;
   document.body.appendChild(m);
-  const close = () => { m.remove(); document.removeEventListener('keydown', esc_); };
+  const close = () => { m.remove(); document.removeEventListener('keydown', esc_); dropLayer(); };
   const esc_ = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esc_);
   m.querySelector('[data-x]').onclick = close;
