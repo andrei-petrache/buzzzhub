@@ -8,6 +8,7 @@ Run:  python server.py   ->  http://127.0.0.1:4777
 The API is language-neutral: statuses, activities and action results are codes with parameters,
 and index.html turns them into English or Romanian text.
 """
+import gzip
 import hashlib
 import json
 import os
@@ -46,6 +47,7 @@ import moving  # noqa: E402
 import bridge_start  # noqa: E402
 import watch  # noqa: E402
 import schedules  # noqa: E402
+import phone  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
 OLD_CONFIG = HERE / "proiecte.json"    # pre-1.0 Romanian config, migrated once
@@ -1070,7 +1072,7 @@ def start_background(a, text=""):
     return True, ("bg_started_msg" if text else "bg_started"), {}
 
 
-def set_model(sid, model, effort, lang="en"):
+def set_model(sid, model, effort, lang="en", window=True):
     """Changes model and/or effort. Nothing outside Claude can switch a running session, so a running
     one is stopped and started again in the background with the new flags (the conversation stays);
     a closed one gets them on its next start."""
@@ -1104,7 +1106,7 @@ def set_model(sid, model, effort, lang="en"):
         time.sleep(0.5)
     a = dict(a, running=False, mode=None)
     _latest[sid] = a
-    if was_terminal:                                # it had a window: give it one again
+    if was_terminal and window:                     # it had a window: give it one again (not when a phone asks)
         r = open_in_terminal(sid, "", lang)
         return (True, "model_restarted_term", r[2]) if r[0] else r
     ok, code, params = start_background(a)
@@ -1821,7 +1823,7 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     return True, ("agent_term_msg" if text else "agent_term"), {"name": name, "id": sid}
 
 
-def agent_new(d, lang="en"):
+def agent_new(d, lang="en", window=True):
     """➕ New agent from the interface. d["account"]: a Claude profile name, "" = the default account.
     Codex always uses its own account."""
     name, home = d.get("account") or "", None
@@ -1835,7 +1837,7 @@ def agent_new(d, lang="en"):
         if p.get("paused"):
             return False, "account_paused", {}
         home = None if p["home"] == moving.MAIN.resolve() else str(p["home"])
-    ok, code, params = new_agent(d, lang, home)
+    ok, code, params = new_agent(d, lang, home, **({} if window else {"window": False}))
     if home and not ok:                              # raw client output may name the profile's folder
         params = {k: "" if k in ("out", "err") else v for k, v in params.items()}
     return ok, code, params
@@ -2224,14 +2226,27 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _json(self, obj, code=200):
-        b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    remote = False          # the request came from a phone, through Tailscale (phone.py)
+
+    def _send(self, b, kind, code=200, headers=()):
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", kind)
         self.send_header("Cache-Control", "no-store")
+        if self.remote:
+            for k, v in (("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"),
+                         ("Referrer-Policy", "no-referrer")):
+                self.send_header(k, v)
+            if len(b) > 1000 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                b = gzip.compress(b, 5)
+                self.send_header("Content-Encoding", "gzip")
+        for k, v in headers:
+            self.send_header(k, v)
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
+
+    def _json(self, obj, code=200, headers=()):
+        self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", code, headers)
 
     def _result(self, r):
         ok, msg, params = r
@@ -2239,25 +2254,59 @@ class H(BaseHTTPRequestHandler):
 
     def _foreign(self):
         """True (and answered) when the page was reached under another name: a website that points its own domain at
-        127.0.0.1 (DNS rebinding) could otherwise read everything here."""
-        if re.fullmatch(r"(127\.0\.0\.1|localhost)(:\d+)?", (self.headers.get("Host") or "").lower()):
+        127.0.0.1 (DNS rebinding) could otherwise read everything here. The one exception: the user's phone."""
+        who = phone.origin(self.headers)
+        self.remote = who == "phone"
+        if who:
             return False
         self.send_error(403)
+        return True
+
+    def _phone_get(self, path):
+        """True (and answered) for what a phone gets instead of the page: the app's icon, or the pairing page."""
+        if path == "/buzzzhub.png":
+            self._send((HERE / "buzzzhub.png").read_bytes(), "image/png")
+        elif path == "/manifest.json":
+            self._send(json.dumps(phone.MANIFEST).encode("utf-8"), "application/manifest+json")
+        elif phone.device(self.headers):
+            return False
+        elif path == "/":
+            self._send(phone.LOGIN.encode("utf-8"), "text/html; charset=utf-8")
+        else:
+            self._json({"ok": False}, 401)
+        return True
+
+    def _phone_post(self, body):
+        """True (and answered) for a phone's request that goes no further: pairing, or one that is not allowed."""
+        if body is None:
+            self.send_error(413)
+        elif not phone.same_page(self.headers) or self.headers.get_content_type() != "application/json":
+            self.send_error(403)
+        elif self.path == "/api/pair":
+            try:
+                d = json.loads(body or b"{}")
+            except ValueError:
+                d = None
+            if not isinstance(d, dict):
+                self.send_error(400)
+                return True
+            key, err = phone.pair(d.get("code"), d.get("name"))
+            self._json({"ok": bool(key), "error": err}, headers=[("Set-Cookie", phone.cookie(key))] if key else ())
+        elif not phone.device(self.headers):
+            self._json({"ok": False}, 401)
+        else:
+            return False
         return True
 
     def do_GET(self):
         if self._foreign():
             return
+        if self.remote and self._phone_get(self.path.split("?")[0]):
+            return
         if self.path.split("?")[0] in ("/studio.js", "/studio.css"):
             name = self.path.split("?")[0][1:]
-            payload = (HERE / name).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", ("text/javascript" if name.endswith(".js") else "text/css")+"; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-            return
+            return self._send((HERE / name).read_bytes(),
+                              ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
         if self.path.startswith("/api/state"):
             m = re.search(r"days=(\d+(?:\.\d+)?)", self.path)
             if "--demo" in sys.argv:
@@ -2273,35 +2322,43 @@ class H(BaseHTTPRequestHandler):
             accounts.attach(out, CLAUDE)
             out["bridge_start"] = bridge_start.snapshot(load_config())
             out["schedules"] = schedules.snapshot(load_config())
+            if self.remote:
+                out["remote"] = True                # the page hides what a phone may not do
+            else:
+                out["phone"] = phone.snapshot()
             out["alerts"] = dict(watch.settings(load_config()),
                                  history=[r for r in watch.history() if not r.get("hidden")])
             out["range"] = {"from": rng[0], "to": rng[1], "step": rng[2]}
             return self._json(out)
         if self.path.split("?")[0].split("#")[0] in ("/", "/index.html"):
-            b = (HERE / "index.html").read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(b)))
-            self.end_headers()
-            self.wfile.write(b)
-            return
+            return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         self.send_error(404)
 
     def do_POST(self):
+        try:
+            n = max(0, int(self.headers.get("Content-Length") or 0))
+        except ValueError:
+            return self.send_error(400)
+        # read before any refusal: Windows drops the answer when a body is left unread
+        body = self.rfile.read(n) if n <= phone.MAX_BODY else None
         if self._foreign():
+            return
+        if self.remote and self._phone_post(body):
             return
         if self.path not in ("/api/assign", "/api/project", "/api/send", "/api/open", "/api/sleep", "/api/model", "/api/move",
                              "/api/compact", "/api/psettings", "/api/manage", "/api/bridge"):
             return self.send_error(404)
-        if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
+        if not self.remote and self.headers.get("Origin") not in (None, f"http://127.0.0.1:{PORT}",
+                                                                  f"http://localhost:{PORT}"):
             return self.send_error(403)
-        n = int(self.headers.get("Content-Length") or 0)
         try:
-            d = json.loads(self.rfile.read(n) or b"{}")
+            d = json.loads((self.rfile.read(n) if body is None else body) or b"{}")
         except ValueError:
             return self.send_error(400)
         if not isinstance(d, dict):
             return self.send_error(400)
+        if self.remote and not phone.allowed(self.path, d):
+            return self._result((False, "phone_no", {}))
         if self.path == "/api/bridge":
             if "--demo" in sys.argv:
                 return self._json({"ok": False, "error": "BuzzzHub runs in demo mode."})
@@ -2330,6 +2387,10 @@ class H(BaseHTTPRequestHandler):
                 return self._json(board.update(d))
             if op == "alerts":
                 return self._json({"ok": set_alerts(d)})
+            if op.startswith("phone_"):
+                if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                return self._json(phone.manage(d))
             if op.startswith("profile_"):
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)
@@ -2363,7 +2424,9 @@ class H(BaseHTTPRequestHandler):
             if op.startswith("proj_"):
                 return self._result(manage_project(op, d))
             if op == "agent_new":
-                return self._result(agent_new(d, str(d.get("lang", "en"))))
+                if self.remote:                     # nobody is at the computer to see a window
+                    d["background"] = True
+                return self._result(agent_new(d, str(d.get("lang", "en")), window=not self.remote))
             sid = str(d.get("id", ""))
             if not re.fullmatch(r"[0-9a-f-]{36}", sid):
                 return self.send_error(400)
@@ -2403,7 +2466,8 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/model":
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))
-            return self._result(set_model(sid, str(d.get("model") or ""), str(d.get("effort") or ""), lang))
+            return self._result(set_model(sid, str(d.get("model") or ""), str(d.get("effort") or ""), lang,
+                                          window=not self.remote))
         if self.path == "/api/move":
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))

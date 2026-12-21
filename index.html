@@ -4,8 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BuzzzHub</title>
+<link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/buzzzhub.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%9D%3C/text%3E%3C/svg%3E">
 <style>
+/* opened from a phone (phone.py): what the server refuses there is not shown */
+.on-phone :is(#term,#term2,#a-del,#rv,#rv-send,#rv-x,[data-act=local],[data-act=trash],[data-act=project-new],[data-act=edit],[data-act=ask],[data-act^=classic],[data-act^="mcp:"]){display:none!important}
+.on-phone :is(input,select,textarea){font-size:16px!important}
 :root{
   --bg:#fbf6ef; --card:#fffdf9; --ink:#3b2f2a; --muted:#8a7a70; --line:#efe3d6;
   --orange:#e8875b; --work:#e8875b; --wait:#5aa9e6; --sleep:#b9aea6; --stuck:#e6b34a;
@@ -611,7 +615,7 @@ en: {
     woke_opened_msg:'Woke it in the background and opened it in {term}. Your message has already reached it.',
     opened:'Opened it in {term}.', term_failed:"Couldn't open the terminal: {err}", demo:'Demo mode: nothing is sent.',
     name_needed:'Write a name first.', proj_exists:'There is already a project called “{name}”.',
-    sched_saved:'Saved “{name}”.', sched_deleted:'Deleted “{name}”.', sched_ran:'Started “{name}” on {account}.', sched_failed:'Not started: {why}.', sched_text:'Write what the agent does (at most 4000 characters; it cannot start with “-”, “/” or “!”).', sched_time:'Pick a time.', sched_days:'Pick at least one day.', sched_many:'At most {n} scheduled tasks.',
+    phone_no:'This can be done only on the computer.', sched_saved:'Saved “{name}”.', sched_deleted:'Deleted “{name}”.', sched_ran:'Started “{name}” on {account}.', sched_failed:'Not started: {why}.', sched_text:'Write what the agent does (at most 4000 characters; it cannot start with “-”, “/” or “!”).', sched_time:'Pick a time.', sched_days:'Pick at least one day.', sched_many:'At most {n} scheduled tasks.',
     proj_created:'Project “{name}” created.', proj_saved:'Saved.', proj_deleted:'Project “{name}” deleted; its agents are placed automatically again.',
     proj_merged:'“{name}” merged into “{into}”.', no_folder:"The folder {dir} doesn't exist.",
     agent_bg:'“{name}” started in the background with your request.', agent_term:'“{name}” opened in a terminal: write your first request there. It shows up here after it.',
@@ -813,7 +817,7 @@ ro: {
     woke_opened_msg:'Am trezit-o în fundal și am deschis-o în {term}. Mesajul tău a ajuns deja la ea.',
     opened:'Am deschis-o în {term}.', term_failed:'Nu am putut deschide terminalul: {err}', demo:'În modul demo nu trimit nimic.',
     name_needed:'Scrie întâi un nume.', proj_exists:'Există deja un proiect „{name}”.',
-    sched_saved:'Am salvat „{name}”.', sched_deleted:'Am șters „{name}”.', sched_ran:'Am pornit „{name}” pe {account}.', sched_failed:'Nu a pornit: {why}.', sched_text:'Scrie ce face agentul (cel mult 4000 de caractere; nu poate începe cu „-”, „/” sau „!”).', sched_time:'Alege ora.', sched_days:'Alege cel puțin o zi.', sched_many:'Cel mult {n} sarcini programate.',
+    phone_no:'Asta se poate face doar de pe calculator.', sched_saved:'Am salvat „{name}”.', sched_deleted:'Am șters „{name}”.', sched_ran:'Am pornit „{name}” pe {account}.', sched_failed:'Nu a pornit: {why}.', sched_text:'Scrie ce face agentul (cel mult 4000 de caractere; nu poate începe cu „-”, „/” sau „!”).', sched_time:'Alege ora.', sched_days:'Alege cel puțin o zi.', sched_many:'Cel mult {n} sarcini programate.',
     proj_created:'Am creat proiectul „{name}”.', proj_saved:'Salvat.', proj_deleted:'Am șters proiectul „{name}”; agenții lui sunt puși din nou automat.',
     proj_merged:'Am unit „{name}” cu „{into}”.', no_folder:'Folderul {dir} nu există.',
     agent_bg:'„{name}” a pornit în fundal cu cererea ta.', agent_term:'„{name}” s-a deschis în terminal: scrie acolo prima cerere. Apare aici după ea.',
@@ -1174,6 +1178,46 @@ function schedForm(s){
   }, t(s ? 'b_save' : 'b_create'));
 }
 $('#sched').onclick = () => { if (DATA) schedList(); };
+
+// ---------------------------------------------------------------- 📱 the phone (only on the computer)
+async function phoneSettings(info=''){
+  const p = DATA.phone || {devices:[]}, day = s => new Date(s*1000).toLocaleDateString(LANG==='ro'?'ro-RO':'en-GB');
+  const cmd = `tailscale serve --bg http://127.0.0.1:${location.port}`;
+  const m = modal('📱 ' + rt('BuzzzHub pe telefon','BuzzzHub on your phone'), `
+    <p class="note">${rt('Prin Tailscale, rețeaua ta privată: nimic nu devine public. Calculatorul trebuie să fie pornit, cu BuzzzHub deschis.','Through Tailscale, your private network: nothing becomes public. The computer must be on, with BuzzzHub open.')}</p>
+    <p class="note">1. ${rt('Instalează Tailscale pe calculator și pe telefon, cu același cont.','Install Tailscale on the computer and on the phone, with the same account.')}<br>
+      2. ${rt('Rulează o dată pe calculator:','Run once on the computer:')} <code style="user-select:all">${cmd}</code><br>
+      3. ${rt('Pornește accesul aici, deschide adresa pe telefon și scrie codul.','Turn access on here, open the address on the phone and type the code.')}</p>
+    <label for="ph-host">${rt('Adresa calculatorului în Tailscale','This computer’s Tailscale address')}</label>
+    <input id="ph-host" placeholder="pc.example.ts.net" value="${esc(p.host || '')}" ${p.on ? 'readonly' : ''}>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+      ${p.on ? `<button class="term" id="ph-code">${rt('Cod nou','New code')}</button><button class="sleep" id="ph-off">${rt('Oprește accesul','Turn access off')}</button>`
+        : `<button class="sleep" id="ph-find">${rt('Găsește adresa','Find the address')}</button><button class="term" id="ph-on">${rt('Pornește accesul','Turn access on')}</button>`}</div>
+    <div id="ph-info" role="status">${info}</div>
+    ${p.devices.map(d => `<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span><b>${esc(d.name)}</b> · ${rt('conectat','connected')} ${day(d.created)} · ${rt('folosit','used')} ${day(d.seen)}</span>
+      <button class="sleep" data-out="${esc(d.id)}">${rt('Deconectează','Disconnect')}</button></div>`).join('')}`);
+  const say = s => m.querySelector('#ph-info').innerHTML = s;
+  const change = async (body, done='') => {
+    const r = await manage(body);
+    if (!r.ok) return say(`<div class="res err">⚠️ ${r.error === 'host' ? rt('Adresa trebuie să se termine cu .ts.net.','The address must end in .ts.net.') : rt('Modificare eșuată.','Change failed.')}</div>`);
+    await load(); phoneSettings(done);
+  };
+  const on = (id, f) => { const b = m.querySelector(id); if (b) b.onclick = f; };
+  on('#ph-find', async () => {
+    const r = await manage({op:'phone_find'});
+    if (r.host) m.querySelector('#ph-host').value = r.host;
+    say(`<p class="note">${r.host ? rt('Am găsit adresa.','Address found.') : !r.installed ? rt('Tailscale nu este instalat pe acest calculator.','Tailscale is not installed on this computer.')
+      : !r.running ? rt('Tailscale nu este conectat.','Tailscale is not connected.') : rt('Tailscale nu a dat o adresă .ts.net.','Tailscale gave no .ts.net address.')}</p>`);
+  });
+  on('#ph-on', () => change({op:'phone_set', on:true, host:m.querySelector('#ph-host').value}));
+  on('#ph-off', () => change({op:'phone_set', on:false}));
+  on('#ph-code', async () => {
+    const r = await manage({op:'phone_code'});
+    say(r.ok ? `<p class="note">${rt('Pe telefon, deschide','On the phone, open')} <b>https://${esc(p.host)}</b> ${rt('și scrie codul (valabil 10 minute, o singură dată):','and type this code (valid 10 minutes, once):')}</p>
+      <div style="font-size:30px;font-weight:700;letter-spacing:5px;text-align:center">${r.code.slice(0,4)} ${r.code.slice(4)}</div>` : rt('Pornește întâi accesul.','Turn access on first.'));
+  });
+  m.querySelectorAll('[data-out]').forEach(b => b.onclick = () => change({op:'phone_remove', id:b.dataset.out}));
+}
 $('#local-ai').onclick=async()=>{
   if(!DATA)return;
   const projects=DATA.projects;
@@ -1318,7 +1362,9 @@ $('#local-ai').onclick=async()=>{
 async function load(){
   try{
     const r = await fetch('/api/state?days=' + $('#days').value + rangeQuery(), {cache:'no-store'});
+    if (r.status === 401) return location.reload();           // this phone was disconnected: the pairing page
     DATA = await r.json();
+    document.body.classList.toggle('on-phone', !!DATA.remote);
     $('#upd').textContent = 'live · ' + new Date().toLocaleTimeString(LANG === 'ro' ? 'ro-RO' : 'en-GB');
     render();
   }catch(e){ $('#upd').textContent = t('server_down'); window.studio?.offline(); }
@@ -2224,7 +2270,7 @@ function renderPanel(){
       <h4>${t('write')}</h4>
       <div class="compose">
         <textarea id="msg" placeholder="${esc(t('placeholder'))}" ${a.wsl?'disabled':''}>${esc(DRAFT[a.id] || '')}</textarea>
-        <div class="row"><span class="hint">${modeTxt}${a.usage && a.usage.context >= 20000 ? ' ' + t('per_msg', {k: Math.round(a.usage.context / 1000)}) : ''}</span>
+        <div class="row"><span class="hint">${DATA.remote ? modeTxt.replace(/[^.]*🖥️.*$/u, '') : modeTxt}${a.usage && a.usage.context >= 20000 ? ' ' + t('per_msg', {k: Math.round(a.usage.context / 1000)}) : ''}</span>
           ${a.running && !a.wsl && (!cx || a.mode === 'background') ? `<button class="sleep" id="sleep" ${SENDING?'disabled':''} title="${esc(t('sleep_hint'))}">${t('btn_sleep')}</button>` : ''}
           <button class="term" id="term" ${SENDING?'disabled':''} title="${esc(t('term_hint'))}">${termTxt}</button>
           <button class="buzz" id="buzz" ${!a.running||a.wsl||cx||SENDING?'disabled':''} title="${esc(t(a.running&&!a.wsl ? 'buzz_ok' : 'buzz_no'))}">🐝 BUZZ!</button>
@@ -2235,7 +2281,7 @@ function renderPanel(){
         ['feed', t('sec_feed')],
         a.subagents.length ? ['subs', t('sec_subs', {n: a.subagents.length})] : null,
         a.wsl ? null : ['model', '🧠 ' + esc(modelEffort(a) || modelName(a.model))],
-        a.wsl || !(DATA.profiles || []).length ? null : ['move', t('mv_chip')],
+        a.wsl || DATA.remote || !(DATA.profiles || []).length ? null : ['move', t('mv_chip')],
         a.usage && a.usage.req ? ['usage', t('sec_usage', {t: fmtTok(a.usage.day.tok)})] : null,
         ['details', t('sec_details')],
       ].filter(Boolean).map(([k, label]) => `<button class="psec ${PSECS.has(k) ? 'on' : ''}" data-k="${k}">${label}</button>`).join('')}</div>
@@ -2252,7 +2298,7 @@ function renderPanel(){
             ${a.usage && a.usage.context >= 20000 ? ' ' + t('mdl_note_switch', {k: Math.round(a.usage.context / 1000)}) : ''}</div>
           ${a.pending ? `<div class="usage-mini" style="margin-top:6px;color:var(--work)">⏳ ${t('mdl_pending', {v: esc([a.pending.model && modelName(a.pending.model), a.pending.effort].filter(Boolean).join(' · '))})}</div>` : ''}
         </div>`}
-      ${a.wsl || !PSECS.has('move') || !(DATA.profiles || []).length ? '' : moveHtml(a)}
+      ${a.wsl || DATA.remote || !PSECS.has('move') || !(DATA.profiles || []).length ? '' : moveHtml(a)}
       ${PSECS.has('usage') && a.usage && a.usage.req ? (() => { const u = a.usage, ci = u.in + u.cr + u.cw; return `<h4>📊 ${t('p_usage')}</h4>
         <div class="act" style="margin-top:0">${t('p_usage_line', {d: fmtTok(u.day.tok), c: cx ? 'ChatGPT' : fmtUsd(u.day.cost), t: fmtTok(u.tok), ct: cx ? 'ChatGPT' : fmtUsd(u.cost)})}
           <div style="margin:8px 0 4px">${spark(u.spark, 300, 34)}</div>
@@ -2270,7 +2316,7 @@ function renderPanel(){
         <span class="${e.kind}">${e.kind==='tool' ? `<b>${esc(e.tool)}</b> ${esc(e.text)}` : esc(e.text)}</span></li>`).join('') || '<li>—</li>'}</ul>` : ''}
       ${PSECS.has('subs') && a.subagents.length ? `<h4>${t('subs')}</h4><ul class="feed">${a.subagents.map(s => `<li><span class="ic">${s.done?'✅':(s.age<300?'⚡':'⏸️')}</span><span>${esc(s.description)} <span style="color:var(--muted)">· ${ago(s.age)}</span>${s.now && !s.done ? `<br><span style="color:var(--work);font-weight:700">${esc(toolText(s.now.tool, s.now.text))}</span>` : ''}</span></li>`).join('')}</ul>` : ''}
       ${PSECS.has('details') ? `<h4>${t('details')}</h4>
-      <div class="kv"><b>${t('k_project')}</b><span><select id="move">${opts}<option value="__new__">${t('new_project')}</option><option value="" ${a.project==='@other'?'selected':''}>${t('automatic')}</option></select></span>
+      <div class="kv"><b>${t('k_project')}</b><span><select id="move">${opts}${DATA.remote ? '' : `<option value="__new__">${t('new_project')}</option>`}<option value="" ${a.project==='@other'?'selected':''}>${t('automatic')}</option></select></span>
         <b>${t('k_folder')}</b><span>${esc(a.cwd)}</span><b>${t('k_branch')}</b><span>${esc(a.branch||'—')}</span>
         <b>${t('k_model')}</b><span>${esc(a.model||'—')}</span><b>${t('k_session')}</b><span>${a.id}</span>
         <b>${t('k_active')}</b><span>${ago(a.age)}</span></div>
@@ -2476,8 +2522,8 @@ function agentForm(projName){
       <div><label>${t('f_effort')}</label><select id="f-effort">${eOpts(false)}</select></div></div>
     <label>${t('f_first')}</label><textarea id="f-text"></textarea>
     <label>${t('f_where')}</label>
-    <label class="radio"><input type="radio" name="f-where" value="term" checked> ${t('w_term')}</label>
-    <label class="radio"><input type="radio" name="f-where" value="bg"> ${t('w_bg')}</label>`;
+    ${DATA.remote ? '' : `<label class="radio"><input type="radio" name="f-where" value="term" checked> ${t('w_term')}</label>`}
+    <label class="radio"><input type="radio" name="f-where" value="bg" ${DATA.remote ? 'checked' : ''}> ${DATA.remote ? rt('🌙 În fundal (are nevoie de o primă cerere)','🌙 In the background (needs a first request)') : t('w_bg')}</label>`;
   const md = modal(t('m_new_agent'), body, m => manage({op: 'agent_new', engine: val(m, 'f-engine') || 'claude', account: val(m, 'f-account'), name: val(m, 'f-name'), project: val(m, 'f-proj'),
     folder: val(m, 'f-folder'), model: val(m, 'f-model'), effort: val(m, 'f-effort'), text: val(m, 'f-text'),
     background: (m.querySelector('input[name=f-where]:checked') || {}).value === 'bg'}), t('b_start'));
@@ -2579,7 +2625,9 @@ else if(window.startStudio){
   document.querySelector('header').appendChild(studioButton);
 }
 setLang(LANG);
-load(); setInterval(() => { if (!document.hidden && !document.querySelector('#move:focus')) load(); }, 3000);
+let TICK = 0;                                   // a phone pays for its data: every 12 s, and at once when it is opened again
+load(); setInterval(() => { if (!document.hidden && !document.querySelector('#move:focus') && !(DATA?.remote && ++TICK % 4)) load(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && DATA?.remote) load(); });
 </script>
 </body>
 </html>

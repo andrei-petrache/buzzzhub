@@ -193,6 +193,13 @@ function startStudio(){
         ||empty(L('Nicio sarcină programată. Un agent pornește singur la ora aleasă, cu fișa proiectului, pe contul cu cea mai multă limită.','No scheduled tasks. An agent starts by itself at the chosen time, with the project card, on the account with the most limit left.'))}
       <div style="margin:10px 0 6px">${button('sched-new',i('plus')+L('Sarcină programată','Scheduled task'),'s-button')}</div></section>`;
   }
+  function phonePanel(){
+    const p=DATA.phone;
+    if(!p)return '';
+    return `<section class="s-card">${head('📱 '+L('Telefon','Phone'),'phone',L('Gestionează','Manage'))}
+      <div class="s-event">${dot(p.on?'var(--s-cyan)':'var(--s-gold)')} ${p.on?L('Acces pornit · ','Access on · ')+e(p.host)+' · '+p.devices.length+L(' conectate',' connected'):L('Acces oprit','Access off')}</div>
+      <p class="s-foot">${L('Vezi agenții și scrie-le de pe telefon, prin rețeaua ta privată Tailscale.','See your agents and write to them from your phone, through your private Tailscale network.')}</p></section>`;
+  }
   function automations(){
     const a=DATA.automation||{},events=a.events||[];
     const stamp=t=>t?new Date(t*1000).toLocaleString(LANG==='ro'?'ro-RO':'en-GB'):'—';
@@ -208,7 +215,7 @@ function startStudio(){
     <div class="s-event">/status · /limite · /proiecte · /raport</div>
     <div class="s-event">/task · ${L('Creează o sarcină de verificat','Create a task for review')}</div>
     <p class="s-foot">${L('Comenzile necesită conexiunea botului. Sarcinile nu pornesc agenți automat.','Commands require a connected bot. Tasks do not start agents automatically.')}</p></section></div>
-    ${schedPanel()}${mcpPanel()}<section class="s-card">${head(L('Activitate recentă','Recent activity'))}
+    ${schedPanel()}${phonePanel()}${mcpPanel()}<section class="s-card">${head(L('Activitate recentă','Recent activity'))}
     ${events.map(r=>`<div class="s-auto-row"><b>${e(names[r.kind]||'/'+r.kind)}</b><span>${stamp(r.at)}</span><span>${dot(r.ok?'var(--s-cyan)':'var(--s-red)')} ${r.ok?(names[r.kind]?L('Acceptată de n8n','Accepted by n8n'):L('Procesată','Processed')):L('Eșuată','Failed')}</span></div>`).join('')||empty(L('Nu există încă evenimente înregistrate.','No events recorded yet.'))}</section>`;
   }
   function content(){
@@ -340,7 +347,9 @@ function startStudio(){
     if(key==='menu'){shell.classList.toggle('menu');return;}
     shell.classList.remove('menu');
     if(key==='dismiss'){SEL=null;$('#panel').classList.remove('open');return;}
-    if(key==='router')return $('#router').click();
+    if(DATA.remote&&(['local','trash','project-new','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
+    if(key==='router')return DATA.remote?act('page:route'):$('#router').click();
+    if(key==='phone')return phoneSettings();
     if(key==='local')return $('#local-ai').click();
     if(key==='briefing')return briefing();
     if(key==='sched')return schedList();
