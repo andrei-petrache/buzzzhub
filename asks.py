@@ -67,6 +67,15 @@ def _read_settings(home):
     return s
 
 
+def transcript(d):
+    """The transcript that will hold the result: a sub-agent has its own, next to the session's."""
+    p, sub = str(d.get("transcript_path") or ""), str(d.get("agent_id") or "")
+    if not sub:
+        return p
+    sub = "".join(c for c in sub if c.isalnum() or c in "-_")
+    return str(Path(p).with_suffix("") / "subagents" / f"agent-{sub}.jsonl")
+
+
 def _ours(h):
     return isinstance(h, dict) and "ask_hook.py" in str(h.get("command")) and "--window" in str(h.get("command"))
 

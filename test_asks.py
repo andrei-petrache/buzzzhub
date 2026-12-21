@@ -220,6 +220,17 @@ class Requests(unittest.TestCase):
         self.assertEqual(got, {"ok": 1})
         self.assertTrue(callable(wait.call_args.kwargs["alive"]))
 
+    def test_a_sub_agent_waits_while_its_lead_works(self):
+        with mock.patch.object(server, "running_sessions", return_value={"s" * 36: {"kind": "interactive", "status": "busy"}}), \
+                mock.patch.object(asks, "wait", return_value={}) as wait:
+            for body in (BASH, dict(BASH, agent_id="a1", transcript_path="C:/x/s.jsonl")):
+                self.post({"X-BuzzzHub-Key": asks.key()}, body)
+            later = time.time() + 60
+            with mock.patch.object(server.time, "time", return_value=later):
+                self.assertEqual([c.kwargs["alive"]() for c in wait.call_args_list], [False, True])
+        self.assertEqual(Path(asks.transcript({"agent_id": "a1", "transcript_path": "C:/x/s.jsonl"})),
+                         Path("C:/x/s/subagents/agent-a1.jsonl"))
+
     def test_a_question_is_not_kept_off_its_window(self):
         got, wait = self.ask(ASK, {"s" * 36: {"kind": "interactive", "status": "waiting"}})
         self.assertEqual(got, {})

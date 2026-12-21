@@ -2416,10 +2416,11 @@ class H(BaseHTTPRequestHandler):
             since = time.time()
 
             def alive():
-                now = (running_sessions() or {}).get(sid)
+                # the session's status says nothing about a sub-agent: its lead goes on working while it waits
+                now = None if d.get("agent_id") else (running_sessions() or {}).get(sid)
                 if now and now.get("status") != "waiting" and time.time() - since > 10:
                     return False
-                return not asks.answered(d.get("transcript_path"), d.get("tool_name"), d.get("tool_input"), since)
+                return not asks.answered(asks.transcript(d), d.get("tool_name"), d.get("tool_input"), since)
             return self._json(asks.wait(d, alive=alive))
         if self.path == "/api/bridge":
             if "--demo" in sys.argv:
