@@ -1,5 +1,5 @@
 """Claude Code hook (asks.py): hands a permission request or a question to BuzzzHub and prints its answer.
-Silent on any failure, so Claude asks the usual way."""
+Silent on any failure, so Claude asks the usual way. "--window": installed for the agents you open yourself."""
 import json
 import sys
 import urllib.request
@@ -11,6 +11,8 @@ HERE = Path(__file__).resolve().parent
 def main():
     try:
         d = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        if "--window" in sys.argv:
+            d["window"] = True
         port = int((HERE / "cache" / "port.txt").read_text(encoding="utf-8").strip())
         key = (HERE / "cache" / "ask.key").read_text(encoding="utf-8").strip()
         req = urllib.request.Request(f"http://127.0.0.1:{port}/api/ask", json.dumps(d).encode("utf-8"),

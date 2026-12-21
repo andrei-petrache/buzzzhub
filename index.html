@@ -9,6 +9,7 @@
 <style>
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .quick .psec{font-size:12px}
+.ask{flex-wrap:wrap}.ask p{flex:1 1 190px}
 /* opened from a phone (phone.py): what the server refuses there is not shown */
 .on-phone :is(#term,#term2,#a-del,#rv,#rv-send,#rv-x,[data-act=local],[data-act=trash],[data-act=project-new],[data-act=edit],[data-act=ask],[data-act^=classic],[data-act^="mcp:"]){display:none!important}
 .on-phone :is(input,select,textarea){font-size:16px!important}
@@ -382,6 +383,9 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 </style>
 <link rel="stylesheet" href="studio.css">
 <script src="studio.js"></script>
+<link rel="stylesheet" href="hive.css">
+<script src="hive-gl.js"></script>
+<script src="hive.js"></script>
 </head>
 <body>
 <header>
@@ -1246,6 +1250,24 @@ function askModal(id){
       : {ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
     load();
   });
+}
+
+// the agents you open yourself in a terminal: their requests come here too, after one click on the computer
+function askWindows(){
+  const on = !!DATA.ask_windows;
+  if (DATA.remote) return toast({ok:on, info:on ? rt('E pornit deja. Cererea apare aici în câteva secunde.','Already on. The request shows up here in a few seconds.')
+    : rt('Se pornește o singură dată, de pe calculator: Studio → Telefon → Aprobări din terminal.','Turn it on once, on the computer: Studio → Phone → Approvals from terminals.')});
+  const m = modal('✋ ' + rt('Aprobări din terminal','Approvals from terminals'), `
+    <p class="note">${rt('Când un agent deschis de tine în terminal cere o permisiune sau întreabă ceva, cererea apare și aici, și pe telefon. Rămâne și în fereastra lui: contează primul răspuns.','When an agent you opened in a terminal asks for permission or has a question, the request shows up here and on your phone too. It stays in its window as well: the first answer counts.')}</p>
+    <p class="note">${rt('BuzzzHub adaugă o singură regulă (hook) în setările Claude Code, pentru fiecare cont. Păstrează o copie a setărilor de dinainte. Nimic nu se aprobă singur.','BuzzzHub adds a single hook to the Claude Code settings of each account, and keeps a copy of the settings from before. Nothing is approved by itself.')}</p>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="${on ? 'sleep' : 'term'}" id="aw-go">${on ? rt('Oprește','Turn off') : rt('Pornește','Turn on')}</button></div>`);
+  m.querySelector('#aw-go').onclick = async ev => {
+    ev.target.disabled = true;
+    const r = await manage({op:'ask_windows', on:!on}); m.remove();
+    toast(r.ok ? {ok:true, info:on ? rt('Oprit.','Turned off.') : rt('Pornit. Dacă un agent deja deschis nu apare, repornește-l.','Turned on. If an agent that is already open does not show up, restart it.')}
+      : {ok:false, info:rt('Nu am putut schimba setările Claude Code. Nu am stricat nimic: fișierul are poate o greșeală.','Could not change the Claude Code settings. The file may contain a mistake.')});
+    load();
+  };
 }
 
 // ---------------------------------------------------------------- 📱 the phone (only on the computer)
@@ -2319,7 +2341,8 @@ function renderPanel(){
         <p><b>${t(a.asks==='approval'?'ask_approval':'ask_question')}</b>
         ${t(a.mode==='background'?'ask_bg':'ask_term')} ${t('ask_wait')}</p>
         ${a.ask ? `<button class="send" id="ask-here">✋ ${rt('Răspunde aici','Answer here')}</button>`
-          : `<button class="term" id="term2" ${SENDING?'disabled':''}>${t(a.mode==='background'?'btn_answer':'btn_show')}</button>`}</div>` : ''}
+          : `<button class="term" id="term2" ${SENDING?'disabled':''}>${t(a.mode==='background'?'btn_answer':'btn_show')}</button>
+            ${a.mode!=='background' && !DATA.ask_windows ? `<button class="sleep" id="ask-win">${rt('Vreau să răspund de aici','I want to answer from here')}</button>` : ''}`}</div>` : ''}
       ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
       ${!cx && !a.wsl && (DATA.codex || {}).available ? (() => { const r = a.review;
         if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${t('rv_btn')}</button></div>`;
@@ -2426,6 +2449,7 @@ function renderPanel(){
   if ($('#rv-send')) $('#rv-send').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_send', id: a.id}, false); };
   if ($('#rv-x')) $('#rv-x').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_close', id: a.id}, false); };
   if ($('#term2')) $('#term2').onclick = open;
+  if ($('#ask-win')) $('#ask-win').onclick = askWindows;
   if ($('#ask-here')) $('#ask-here').onclick = () => askModal(a.ask);
   if ($('#sleep')) $('#sleep').onclick = () => {
     if (SENDING) return;
@@ -2710,8 +2734,9 @@ document.querySelectorAll('#mascots button').forEach(b => b.onclick = () => setM
 document.querySelectorAll('#mascots button').forEach(b => b.classList.toggle('on', b.dataset.m === MASCOTS));
 document.querySelectorAll('#langs button').forEach(b => b.onclick = () => setLang(b.dataset.l));
 setTheme({noapte:'night'}[store.get('theme', 'tema')] || store.get('theme', 'tema') || '');
-if(window.startStudio && !new URLSearchParams(location.search).has('classic') && !location.hash.includes('tab='))window.studio=startStudio();
-else if(window.startStudio){
+if(window.startStudio && !/[?&](classic|hive)\b/.test(location.search) && !location.hash.includes('tab='))window.studio=startStudio();
+else if(window.startHive && !location.hash.includes('tab='))window.studio=startHive();      // the Hive; null without WebGL2: the simple rooms
+if(!window.studio && window.startStudio){
   const studioButton=document.createElement('button');
   studioButton.textContent='Studio';studioButton.onclick=()=>location.href=location.pathname;
   document.querySelector('header').appendChild(studioButton);

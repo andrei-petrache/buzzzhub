@@ -2336,7 +2336,7 @@ class H(BaseHTTPRequestHandler):
             return
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
-        if self.path.split("?")[0] in ("/studio.js", "/studio.css"):
+        if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css"):
             name = self.path.split("?")[0][1:]
             return self._send((HERE / name).read_bytes(),
                               ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
@@ -2356,6 +2356,7 @@ class H(BaseHTTPRequestHandler):
             out["bridge_start"] = bridge_start.snapshot(load_config())
             out["schedules"] = schedules.snapshot(load_config())
             out["asks"] = asks.snapshot()
+            out["ask_windows"] = all(asks.installed(h) for h in [moving.MAIN] + moving.homes())
             waiting = asks.pending()
             for a in (a for p in out.get("projects", []) for a in p.get("agents", [])):
                 if a.get("id") in waiting:            # an agent that waits for your answer in BuzzzHub
@@ -2402,10 +2403,24 @@ class H(BaseHTTPRequestHandler):
             if self.headers.get("Origin") is not None or not hmac.compare_digest(
                     self.headers.get("X-BuzzzHub-Key") or "", asks.key()):
                 return self.send_error(403)
-            info = (running_sessions() or {}).get(str(d.get("session_id") or ""))
-            if info and info.get("kind") not in ("background", "bg"):
-                return self._json({})               # open in a window: its own dialog is in front of you
-            return self._json(asks.wait(d))
+            sid = str(d.get("session_id") or "")
+            info = (running_sessions() or {}).get(sid)
+            if d.get("window") and not info:        # maybe just started: look once more, past the 4 s cache
+                time.sleep(4.2)
+                info = (running_sessions() or {}).get(sid)
+            window = bool(info) and info.get("kind") not in ("background", "bg")
+            if not window:                          # the hook from Claude's settings is only for windows (not `claude -p`)
+                return self._json({} if d.get("window") else asks.wait(d))
+            if d.get("hook_event_name") != "PermissionRequest":
+                return self._json({})               # holding this one would keep the question off its window
+            since = time.time()
+
+            def alive():
+                now = (running_sessions() or {}).get(sid)
+                if now and now.get("status") != "waiting" and time.time() - since > 10:
+                    return False
+                return not asks.answered(d.get("transcript_path"), d.get("tool_name"), d.get("tool_input"), since)
+            return self._json(asks.wait(d, alive=alive))
         if self.path == "/api/bridge":
             if "--demo" in sys.argv:
                 return self._json({"ok": False, "error": "BuzzzHub runs in demo mode."})
@@ -2434,6 +2449,10 @@ class H(BaseHTTPRequestHandler):
                 return self._json(board.update(d))
             if op == "alerts":
                 return self._json({"ok": set_alerts(d)})
+            if op == "ask_windows":                 # changes Claude's own settings: only from this computer's page
+                if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                return self._json({"ok": asks.install([moving.MAIN] + moving.homes(), d.get("on") is True)})
             if op == "ask_answer":
                 return self._json(asks.answer(d))
             if op.startswith("phone_"):

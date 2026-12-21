@@ -21,7 +21,7 @@ The computer must be on and awake, with BuzzzHub open.
 
 See agents, usage, limits and tasks; write to an agent; put it to sleep, compact it, change its model, name or project; start a new agent in the background; edit tasks; add, edit, delete and run scheduled tasks.
 
-When an agent in the background asks for permission or asks you a question, answer it in the Inbox (✋): allow once, allow always, or say no with a message. The tab title shows how many agents wait.
+When an agent asks for permission or asks you a question, answer it in the Inbox (✋): allow once, allow always, or say no with a message. The tab title shows how many agents wait. For agents you open yourself in a terminal, first click once on the computer: Studio → Automations → Phone → **Approvals from terminals**.
 
 Everything else is refused by the server: opening windows on the computer, deleting or moving agents, reviews, projects, accounts and sign-in, alerts, connections, and the phone settings themselves.
 

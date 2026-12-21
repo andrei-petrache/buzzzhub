@@ -16,8 +16,8 @@ Open it in a terminal with one click, send it a message or put it to sleep.</p>
 <p align="center"><img src="docs/studio.png" alt="Studio, the home page: agents at work, what needs your review, token use and the limits of each account"></p>
 <p align="center"><i>Studio, the home page (here in Romanian): who is working, what needs your review, tokens for the last 24 hours and the limits of each account.</i></p>
 
-<p align="center"><img src="docs/workshop.png" alt="A project's workshop: every agent in its own room, at the terminal, desk or window, with its crew of sub-agents below"></p>
-<p align="center"><i>🏡 The workshop: every awake agent has a room and moves around depending on what it is doing (here <b>ops</b> is at the terminal, <b>backend</b> at the desk, <b>research</b> by the window). Its crew of sub-agents sits below the room. <b>review</b> needs your approval, so it comes first.</i></p>
+<p align="center"><img src="docs/hive.jpg" alt="The Hive: a project as an island of honeycomb, its agents as robot bees at their screens, one of them under a beam of light because it needs an approval"></p>
+<p align="center"><i>🐝 The Hive: every project is an island, every agent a bee that does what the real agent does (here <b>review</b> waits for an approval, <b>codex</b> is at the terminal, <b>research</b> on the web). Click a bee to talk to it.</i></p>
 
 <p align="center"><img src="docs/usage.png" alt="The usage tab: tokens per hour, per agent and per model, context size per message, and suggestions"></p>
 <p align="center"><i>📊 Usage: tokens and API-equivalent cost per project and agent, live per hour, how big each agent's context is, and local suggestions to spend fewer tokens.</i></p>
@@ -34,7 +34,7 @@ Open it in a terminal with one click, send it a message or put it to sleep.</p>
 
 ## What it does
 
-BuzzzHub opens in **Studio**, the new home page. The workshop, the links map and the detailed usage report are in the **classic interface**; switch from the sidebar, and back with the **Studio** button.
+BuzzzHub opens in **Studio**, the new home page. **The Hive**, in the sidebar, shows the same agents as a living 3D world. The detailed usage report opens from the usage page; go back with the **Studio** button.
 
 - **🗂️ Studio.** An overview, what needs your review, tasks, agents, usage, automations and AI accounts, for one project or all of them. Ctrl+K finds agents, projects, tasks and commands. More: [docs/studio.md](docs/studio.md) (in Romanian).
 - **✅ Tasks.** A board with To do, In progress, Review and Done. A task can name an agent and open a draft for it; nothing is sent until you press Send. Tasks are plain text in `tasks.local.json` on your computer, so keep secrets out of them.
@@ -183,7 +183,8 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `local_chat.py` | the chat with a model in Ollama |
 | `mcp_gateway.py` / `mcp_manager.py` | the MCP gateway: which tools your agents get, the switches and the call counts (never the content). For Windows; the MCP servers themselves are installed separately |
 | `studio.js` / `studio.css` | Studio, the home page |
-| `index.html` | the classic interface and the parts Studio shares with it (no dependencies, SVG mascots, English and Romanian texts) |
+| `hive.js` / `hive-gl.js` / `hive.css` | the Hive, the 3D view, and the small WebGL2 engine that draws it (no libraries) |
+| `index.html` | the detailed usage report, the simple rooms for computers without WebGL2, and the parts Studio shares with it (no dependencies, SVG mascots, English and Romanian texts) |
 | `demo.py` | made-up data for `--demo` |
 | `make_icon.py` | draws the `buzzzhub.ico` / `buzzzhub.png` icon in code, with no libraries |
 | `config.example.json` | the starting configuration |
@@ -242,7 +243,7 @@ We read Anthropic's guides ([costs](https://code.claude.com/docs/en/costs), [pro
 
 ## What it costs
 
-Almost nothing. The dashboard, the workshop, the statuses, the sub-agents and the map all come from Claude's local files and the process list, with no tokens. Only these use a little:
+Almost nothing. The dashboard, the Hive, the statuses, the sub-agents and the map all come from Claude's local files and the process list, with no tokens. Only these use a little:
 
 - **✈️ a message or 🐝 BUZZ!** to a running session: a short `claude -p` relay on Haiku carries it;
 - **📝 Summarise**: one request that reads the conversation, mostly from cache if the agent worked in the last hour;

@@ -37,7 +37,7 @@ class Tasks(unittest.TestCase):
             worker.start()
             conn=HTTPConnection(*srv.server_address,timeout=4)
             try:
-                for asset in ["studio.js","studio.css"]:
+                for asset in ["studio.js","studio.css","hive.js","hive-gl.js","hive.css"]:
                     conn.request("GET","/"+asset)
                     self.assertEqual(conn.getresponse().read(),(BASE/asset).read_bytes())
                 for origin,status in [("https://example.org",403),(f"http://127.0.0.1:{srv.server_port}",200)]:
@@ -94,6 +94,7 @@ def preview():
     html=(BASE/"index.html").read_text(encoding="utf-8").split("load(); setInterval(")[0]
     html=html.replace('<link rel="stylesheet" href="studio.css">','<style>'+(BASE/'studio.css').read_text(encoding='utf-8')+'</style>')
     html=html.replace('<script src="studio.js"></script>','<script>'+(BASE/'studio.js').read_text(encoding='utf-8').replace("'Offline':'Live'","'Offline':'Demo'")+'</script>')
+    html=html.replace('<link rel="stylesheet" href="hive.css">\n<script src="hive-gl.js"></script>\n<script src="hive.js"></script>\n','')
     html=html.replace('<head>',"""<head><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">""")
     html=html.replace('let LANG = store.get', "let LANG = 'ro' || store.get")
     return html+"\nDATA="+json.dumps(fixture()).replace("</","<\\/")+";"+"""
@@ -108,7 +109,7 @@ def preview():
       return {ok:false,info:'Demo · Acțiune disponibilă în aplicația desktop.'};
     };
     document.addEventListener('click',ev=>{
-      if(ev.target.closest('[data-act^="classic"],[data-act="router"],[data-act="local"],[data-act="ask"],a')){
+      if(ev.target.closest('[data-act^="classic"],[data-act="hive"],[data-act="router"],[data-act="local"],[data-act="ask"],a')){
         ev.preventDefault();ev.stopPropagation();
         toast({ok:false,info:'Demo · Acțiune disponibilă în aplicația desktop.'});
       }
@@ -125,6 +126,8 @@ def run_chrome(test, width=1320, screenshot=None, height=860, offline=False):
     html=(BASE/"index.html").read_text(encoding="utf-8").split("load(); setInterval(")[0]
     html=html.replace('href="studio.css"', 'href="'+(BASE/"studio.css").as_uri()+'"')
     html=html.replace('src="studio.js"', 'src="'+(BASE/"studio.js").as_uri()+'"')
+    for f in ("hive.js","hive-gl.js","hive.css"):
+        html=html.replace('"'+f+'"', '"'+(BASE/f).as_uri()+'"')
     html=html.replace('let LANG = store.get', "let LANG = 'ro' || store.get")
     html+="\ntry{DATA="+json.dumps(fixture())+";render();"+test+"}catch(e){document.body.textContent='FAIL '+e.stack}</script></body></html>"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
@@ -149,6 +152,22 @@ class Studio(unittest.TestCase):
         setTimeout(()=>{if(DATA.tasks.find(t=>t.id==='0').state==='doing')document.body.textContent='PREVIEW_PASS'},0);
         """,offline=True)
         self.assertIn('PREVIEW_PASS',body,body)
+
+    def test_hive(self):
+        body=run_chrome("""
+        $('.s-shell')?.remove();window.studio=startHive();
+        if(!window.studio)document.body.textContent='HIVE_PASS no WebGL2';
+        else{
+          render();const act=k=>document.querySelector('#hive [data-do^="'+k+'"]');
+          if(!act('go:')||!act('bee:'))throw Error('dock or stream');
+          act('go:').click();if(!$('.h-crew'))throw Error('crew');
+          $('.h-crew [data-do^="bee:"]').click();if(!SEL||!$('#panel.open')||!$('#hive.panel-on'))throw Error('panel');
+          $('#h-text').value='@';$('#h-text').oninput();if($('#h-pick').hidden||!$('#h-pick button'))throw Error('picker');
+          if(/[<>]img/.test($('#h-feed').textContent)&&$('#h-feed img'))throw Error('escaping');
+          document.body.textContent='HIVE_PASS';
+        }
+        """)
+        self.assertIn('HIVE_PASS',body,body)
 
     def test_navigation(self):
         for width in [1320,780]:

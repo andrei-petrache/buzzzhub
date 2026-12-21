@@ -114,7 +114,7 @@ function startStudio(){
         ${DATA.projects.map((p,k)=>button('project:'+k,`<i style="background:${/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#9188dd'}"></i><span>${e(projName(p.name))}</span><small>${p.agents.length}</small>`,'s-nav '+(p.name===PROJ?'scope':''),projName(p.name))).join('')}
       </div>
       <div class="s-base">${button('local',i('chat')+L('Asistent local','Local assistant')+'<small>Ollama</small>','s-nav','Ollama')}
-      ${button('classic',i('classic')+L('Interfața clasică','Classic mode'),'s-nav','Classic')}
+      ${button('hive',i('classic')+L('Stupul · vedere 3D','The Hive · 3D view'),'s-nav','Hive')}
       <div class="s-bottom">${button('lang',LANG.toUpperCase(),'','RO / EN')}${button('theme',i('sun'),' ',L('Schimbă tema','Theme'))}${button('options',i('more',20),'',L('Opțiuni','Options'))}</div></div>`);
     field('#s-top',`<div class="s-crumb">${button('menu',i('menu'),'s-menu',L('Meniu','Menu'))}${page!=='home'||PROJ?button('back',`<span style="display:inline-flex;transform:rotate(180deg)">${i('right',16)}</span>`,'s-back',L('Înapoi','Back')):''}${i('folder',16)}<span>${e(PROJ?projName(PROJ):L('Toate proiectele','All projects'))}</span>${i('right',13)}<b>${names[page]}</b></div>
       ${button('search',i('search')+`<span>${L('Caută sau execută…','Search or run a command…')}</span><kbd>Ctrl K</kbd>`,'s-search','Ctrl K')}
@@ -210,7 +210,9 @@ function startStudio(){
     if(!p)return '';
     return `<section class="s-card">${head('📱 '+L('Telefon','Phone'),'phone',L('Gestionează','Manage'))}
       <div class="s-event">${dot(p.on?'var(--s-cyan)':'var(--s-gold)')} ${p.on?L('Acces pornit · ','Access on · ')+e(p.host)+' · '+p.devices.length+L(' conectate',' connected'):L('Acces oprit','Access off')}</div>
-      <p class="s-foot">${L('Vezi agenții și scrie-le de pe telefon, prin rețeaua ta privată Tailscale.','See your agents and write to them from your phone, through your private Tailscale network.')}</p></section>`;
+      <p class="s-foot">${L('Vezi agenții și scrie-le de pe telefon, prin rețeaua ta privată Tailscale.','See your agents and write to them from your phone, through your private Tailscale network.')}</p>
+      <div class="s-event">${dot(DATA.ask_windows?'var(--s-cyan)':'var(--s-gold)')} ${DATA.ask_windows?L('Aprobări din terminal: pornite','Approvals from terminals: on'):L('Aprobări din terminal: oprite','Approvals from terminals: off')}</div>
+      <div style="margin:10px 0 6px">${button('ask-windows',L('Aprobări din terminal','Approvals from terminals'),'s-button')}</div></section>`;
   }
   function automations(){
     const a=DATA.automation||{},events=a.events||[];
@@ -363,6 +365,7 @@ function startStudio(){
     if(DATA.remote&&(['local','trash','project-new','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
     if(key==='router')return DATA.remote?act('page:route'):$('#router').click();
     if(key==='phone')return phoneSettings();
+    if(key==='ask-windows')return askWindows();
     if(key==='local')return $('#local-ai').click();
     if(key==='briefing')return briefing();
     if(key==='sched')return schedList();
@@ -394,6 +397,7 @@ function startStudio(){
     if(key==='options')return options();
     if(key==='trash')return trashModal();
     if(key==='search')return search();
+    if(key==='hive'){location.href='?hive';return;}
     if(key.startsWith('classic')){
       const tab=key.split('-')[1];
       location.href='?classic=1'+(tab?'#p='+encodeURIComponent(PROJ||'*')+'&tab='+tab:'');return;

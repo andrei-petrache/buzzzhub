@@ -3,18 +3,23 @@
 The agents BuzzzHub starts get two hooks (settings()). When such an agent needs you, ask_hook.py hands the request
 to BuzzzHub and waits; you answer from the computer or the phone, and the hook gives Claude the answer. When nobody
 answers in time, or BuzzzHub is closed, the hook says nothing and Claude asks the usual way (in its terminal).
-Agents open in a terminal window are left to that window: their dialog is already in front of you."""
+An agent open in a terminal window shows its dialog there at the same time: the first answer, there or here, counts.
+For the agents you open yourself, outside BuzzzHub, install() puts the hook in Claude's own settings (your click)."""
 import json
+import os
 import secrets
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KEY = HERE / "cache" / "ask.key"
 WAIT = 25 * 60                  # s: how long an agent waits for an answer here
 HOOK_TIMEOUT = WAIT + 120       # s: Claude ends the hook after this
+CHECK = 4                       # s: how often a request also shown in a window is checked for an answer there
+QUIET = 20                      # s: a window's request is announced only when nobody answers it there by then
 TEXT = 1500                     # characters of each field shown
 _lock = threading.Lock()
 _open = {}                      # id -> request
@@ -37,12 +42,104 @@ def key():
 
 def settings():
     """The hooks for --settings: permission requests, and questions before Claude shows them."""
+    hook = [_command()]
+    return {"PermissionRequest": [{"hooks": hook}], "PreToolUse": [{"matcher": "AskUserQuestion", "hooks": hook}]}
+
+
+def _command(flag=""):
     exe = Path(sys.executable)
     if exe.name.lower() == "pythonw.exe":           # the desktop app: a hook needs a console's stdin and stdout
         exe = exe.with_name("python.exe")
-    cmd = f'"{exe.as_posix()}" -I "{(HERE / "ask_hook.py").as_posix()}"'
-    hook = [{"type": "command", "command": cmd, "timeout": HOOK_TIMEOUT}]
-    return {"PermissionRequest": [{"hooks": hook}], "PreToolUse": [{"matcher": "AskUserQuestion", "hooks": hook}]}
+    cmd = f'"{exe.as_posix()}" -I "{(HERE / "ask_hook.py").as_posix()}"' + flag
+    return {"type": "command", "command": cmd, "timeout": HOOK_TIMEOUT}
+
+
+# ---------------------------------------------------------------- the agents you open yourself in a terminal
+def _read_settings(home):
+    """Claude's settings.json of one account; ValueError when it is there but not readable as settings."""
+    f = Path(home) / "settings.json"
+    if not f.exists():
+        return {}
+    s = json.loads(f.read_text(encoding="utf-8-sig"))
+    if not isinstance(s, dict) or not isinstance(s.get("hooks", {}), dict) \
+            or not isinstance(s.get("hooks", {}).get("PermissionRequest", []), list):
+        raise ValueError("settings")
+    return s
+
+
+def _ours(h):
+    return isinstance(h, dict) and "ask_hook.py" in str(h.get("command")) and "--window" in str(h.get("command"))
+
+
+def installed(home):
+    try:
+        return any(_ours(h) for row in _read_settings(home).get("hooks", {}).get("PermissionRequest", [])
+                   if isinstance(row, dict) for h in row.get("hooks") or [])
+    except (OSError, ValueError):
+        return False
+
+
+def install(homes, on):
+    """Adds or removes our one hook in the settings.json of these accounts; nothing else in them changes.
+    All are read before any is written, and the file from before the first change stays next to it."""
+    try:
+        todo = [(Path(h) / "settings.json", _read_settings(h)) for h in homes]
+        for f, s in todo:
+            before = json.dumps(s)
+            hooks = dict(s.get("hooks") or {})
+            rows = []
+            for row in hooks.get("PermissionRequest") or []:
+                if isinstance(row, dict) and any(_ours(h) for h in row.get("hooks") or []):
+                    row = dict(row, hooks=[h for h in row["hooks"] if not _ours(h)])
+                    if not row["hooks"]:
+                        continue
+                rows.append(row)
+            if on:
+                rows.append({"hooks": [_command(" --window")]})
+            hooks["PermissionRequest"] = rows
+            if not rows:
+                hooks.pop("PermissionRequest")
+            s["hooks"] = hooks
+            if not hooks:
+                s.pop("hooks")
+            if json.dumps(s) == before:
+                continue
+            copy = f.with_name("settings.json.before-buzzzhub")
+            if f.exists() and not copy.exists():
+                copy.write_bytes(f.read_bytes())
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name("settings.json.buzzzhub-tmp")
+            tmp.write_text(json.dumps(s, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, f)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def answered(path, tool, inp, since=0):
+    """Does the transcript hold a result of this tool call newer than since? Then it was answered in the window."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, os.path.getsize(path) - 2_000_000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except (OSError, TypeError, ValueError):
+        return False
+    done = set()
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+            c = (row.get("message") or {}).get("content")
+            t = datetime.fromisoformat(str(row.get("timestamp")).replace("Z", "+00:00")).timestamp()
+        except (ValueError, AttributeError):
+            continue
+        for x in c if isinstance(c, list) else []:
+            if not isinstance(x, dict):
+                continue
+            if x.get("type") == "tool_result" and t >= since:
+                done.add(x.get("tool_use_id"))
+            elif x.get("type") == "tool_use" and x.get("name") == tool and x.get("input") == inp:
+                return x.get("id") in done          # the newest call like this one
+    return False
 
 
 def _short(v):
@@ -63,8 +160,9 @@ def _questions(inp):
     return out
 
 
-def wait(d, wait_s=WAIT):
-    """Called for the hook: shows the request and returns the hook's output ({} = no answer)."""
+def wait(d, wait_s=WAIT, alive=None):
+    """Called for the hook: shows the request and returns the hook's output ({} = no answer).
+    alive() is given for an agent in a window: False once it was answered there."""
     ev = d.get("hook_event_name")
     tool = str(d.get("tool_name") or "")
     inp = d.get("tool_input") if isinstance(d.get("tool_input"), dict) else {}
@@ -73,19 +171,29 @@ def wait(d, wait_s=WAIT):
         if not qs:
             return {}
     elif ev == "PermissionRequest":
-        kind, qs = "approval", []
+        qs = _questions(inp) if tool == "AskUserQuestion" else []      # a window asks its questions through this event
+        kind = "question" if qs else "approval"
     else:
         return {}
     r = {"id": secrets.token_hex(6), "sid": str(d.get("session_id") or ""), "kind": kind, "tool": tool, "t": time.time(),
+         "event_name": ev, "window": bool(d.get("window")),
          "input": {k: _short(v) for k, v in list(inp.items())[:12]} if kind == "approval" else {},
          "questions": qs, "can_always": bool(d.get("permission_suggestions")), "event": threading.Event(),
          "raw": (inp, d.get("permission_suggestions")), "answer": None}
     with _lock:
+        if any(x["sid"] == r["sid"] and x["window"] != r["window"] and x["raw"][0] == inp and x["tool"] == tool
+               and r["t"] - x["t"] < 10 for x in _open.values()):
+            return {}                               # both our hooks run in this agent: one is enough
         _open[r["id"]] = r
-    if on_new:
-        threading.Thread(target=on_new, args=(dict(r),), daemon=True).start()
     try:
-        r["event"].wait(wait_s)
+        told, end = False, r["t"] + wait_s
+        while time.time() < end and not r["event"].is_set():
+            if on_new and not told and (not alive or time.time() - r["t"] >= QUIET):
+                told = True
+                threading.Thread(target=on_new, args=(dict(r),), daemon=True).start()
+            r["event"].wait(min(CHECK if alive else wait_s, max(0, end - time.time())))
+            if alive and not r["event"].is_set() and not alive():
+                break
     finally:
         with _lock:
             _open.pop(r["id"], None)
@@ -105,7 +213,7 @@ def answer(d):
             why = msg or "The user said no, from BuzzzHub."
             r["answer"] = ({"hookSpecificOutput": {"hookEventName": "PermissionRequest",
                                                    "decision": {"behavior": "deny", "message": why}}}
-                           if r["kind"] == "approval" else
+                           if r["event_name"] == "PermissionRequest" else
                            {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                    "permissionDecisionReason": why}})
         elif r["kind"] == "approval" and choice in ("allow", "always"):
@@ -122,8 +230,11 @@ def answer(d):
                 if not a.strip():
                     return {"ok": False, "error": "empty"}
                 answers[q["question"]] = a.strip()[:1000]
-            r["answer"] = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
-                                                  "updatedInput": dict(inp, answers=answers)}}
+            new = dict(inp, answers=answers)
+            r["answer"] = {"hookSpecificOutput": (
+                {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow", "updatedInput": new}}
+                if r["event_name"] == "PermissionRequest" else
+                {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": new})}
         else:
             return {"ok": False, "error": "choice"}
         r["event"].set()

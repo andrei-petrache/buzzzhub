@@ -78,6 +78,87 @@ class Answers(unittest.TestCase):
         self.assertEqual(s["hooks"]["PreToolUse"][0]["matcher"], "AskUserQuestion")
 
 
+class Window(unittest.TestCase):
+    """An agent open in a terminal: asked there and here, the first answer counts."""
+    WQ = dict(ASK, hook_event_name="PermissionRequest")
+
+    def test_question_through_the_permission_event(self):
+        r, out = later(self.WQ, {"choice": "allow", "answers": {"Ce culoare?": "albastru"}})
+        self.assertTrue(r["ok"])
+        d = out["hookSpecificOutput"]
+        self.assertEqual((d["hookEventName"], d["decision"]["behavior"]), ("PermissionRequest", "allow"))
+        self.assertEqual(d["decision"]["updatedInput"], dict(Q, answers={"Ce culoare?": "albastru"}))
+        r, out = later(self.WQ, {"choice": "deny"})
+        self.assertEqual(out["hookSpecificOutput"]["decision"]["behavior"], "deny")
+
+    def test_answered_in_the_window(self):
+        with mock.patch.object(asks, "CHECK", 0.05), mock.patch.object(asks, "on_new") as tell:
+            t = time.time()
+            self.assertEqual(asks.wait(BASH, 5, alive=lambda: False), {})
+        self.assertLess(time.time() - t, 2)
+        self.assertEqual(asks.snapshot(), [])
+        tell.assert_not_called()                             # answered there at once: no notice
+
+    def test_two_hooks_one_request(self):
+        got = []
+        t = threading.Thread(target=lambda: got.append(asks.wait(BASH, 5)))
+        t.start()
+        while not asks.snapshot():
+            time.sleep(0.01)
+        self.assertEqual(asks.wait(dict(BASH, window=True), 5), {})
+        self.assertEqual(len(asks.snapshot()), 1)
+        asks.answer({"id": asks.snapshot()[0]["id"], "choice": "allow"})
+        t.join(6)
+        self.assertEqual(got[0]["hookSpecificOutput"]["decision"]["behavior"], "allow")
+
+    def test_result_in_the_transcript(self):
+        def row(t, **x):
+            return json.dumps({"timestamp": t, "message": {"content": [x]}})
+        use = row("2026-12-22T10:00:00Z", type="tool_use", id="a", name="Bash", input={"command": "x"})
+        end = row("2026-12-22T10:00:09Z", type="tool_result", tool_use_id="a")
+        at = asks.datetime.fromisoformat("2026-12-22T10:00:01+00:00").timestamp()
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "t.jsonl"
+            f.write_text(use + "\n", encoding="utf-8")
+            self.assertFalse(asks.answered(str(f), "Bash", {"command": "x"}, at))
+            f.write_text(use + "\n" + end + "\n", encoding="utf-8")
+            self.assertTrue(asks.answered(str(f), "Bash", {"command": "x"}, at))
+            self.assertFalse(asks.answered(str(f), "Bash", {"command": "x"}, at + 60))     # an older, equal call
+            self.assertFalse(asks.answered(str(f), "Bash", {"command": "y"}, at))
+        self.assertFalse(asks.answered(None, "Bash", {}, 0))
+
+
+class Install(unittest.TestCase):
+    OWN = {"model": "opus", "hooks": {"PermissionRequest": [{"hooks": [{"type": "command", "command": "mine"}]}], "Stop": []}}
+
+    def test_on_and_off_leave_the_rest_alone(self):
+        with tempfile.TemporaryDirectory() as td:
+            a, b = Path(td) / "a", Path(td) / "b"
+            a.mkdir()
+            (a / "settings.json").write_text(json.dumps(self.OWN), encoding="utf-8")
+            self.assertTrue(asks.install([a, b], True))
+            self.assertTrue(asks.install([a, b], True))         # twice: still one hook
+            self.assertTrue(asks.installed(a) and asks.installed(b))
+            rows = json.loads((a / "settings.json").read_text(encoding="utf-8"))["hooks"]["PermissionRequest"]
+            self.assertEqual([r["hooks"][0]["command"] == "mine" for r in rows], [True, False])
+            self.assertEqual(json.loads((a / "settings.json.before-buzzzhub").read_text(encoding="utf-8")), self.OWN)
+            self.assertTrue(asks.install([a, b], False))
+            self.assertEqual(json.loads((a / "settings.json").read_text(encoding="utf-8")), self.OWN)
+            self.assertFalse(asks.installed(b))
+
+    def test_a_broken_file_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as td:
+            a, b = Path(td) / "a", Path(td) / "b"
+            a.mkdir(), b.mkdir()
+            (b / "settings.json").write_text("{ oops", encoding="utf-8")
+            self.assertFalse(asks.install([a, b], True))
+            self.assertFalse((a / "settings.json").exists())
+            self.assertEqual((b / "settings.json").read_text(encoding="utf-8"), "{ oops")
+
+    def test_a_phone_cannot_turn_it_on(self):
+        self.assertFalse(server.phone.allowed("/api/manage", {"op": "ask_windows", "on": True}))
+
+
 class Hook(unittest.TestCase):
     def run_hook(self, reply, d=BASH):
         tmp = tempfile.TemporaryDirectory()
@@ -128,9 +209,27 @@ class Requests(unittest.TestCase):
         self.assertEqual(self.post({"X-BuzzzHub-Key": "x"})[0], 403)
         self.assertEqual(self.post(dict(k, Origin=f"http://127.0.0.1:{self.port}"))[0], 403)
 
-    def test_a_window_answers_for_itself(self):
-        with mock.patch.object(server, "running_sessions", return_value={"s" * 36: {"kind": "interactive"}}):
-            self.assertEqual(self.post({"X-BuzzzHub-Key": asks.key()}), (200, b"{}"))
+    def ask(self, body, live):
+        with mock.patch.object(server, "running_sessions", return_value=live), mock.patch.object(server.time, "sleep"), \
+                mock.patch.object(asks, "wait", return_value={"ok": 1}) as wait:
+            return json.loads(self.post({"X-BuzzzHub-Key": asks.key()}, body)[1]), wait
+
+    def test_a_window_is_asked_there_and_here(self):
+        live = {"s" * 36: {"kind": "interactive", "status": "waiting"}}
+        got, wait = self.ask(BASH, live)
+        self.assertEqual(got, {"ok": 1})
+        self.assertTrue(callable(wait.call_args.kwargs["alive"]))
+
+    def test_a_question_is_not_kept_off_its_window(self):
+        got, wait = self.ask(ASK, {"s" * 36: {"kind": "interactive", "status": "waiting"}})
+        self.assertEqual(got, {})
+        wait.assert_not_called()
+
+    def test_the_hook_in_claude_settings_is_only_for_windows(self):
+        for live in ({}, {"s" * 36: {"kind": "bg"}}):       # `claude -p`, and an agent that has our other hook
+            got, wait = self.ask(dict(BASH, window=True), live)
+            self.assertEqual(got, {})
+            wait.assert_not_called()
 
     def test_background_agent_waits_here(self):
         with mock.patch.object(server, "running_sessions", return_value={"s" * 36: {"kind": "bg"}}), \
