@@ -385,6 +385,7 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
   <span class="sp"></span>
   <button id="router" style="border-radius:16px;padding:7px 12px">⚡ AI</button>
   <button id="local-ai" style="border-radius:16px;padding:7px 12px">💬 Ollama</button>
+  <button id="sched" style="border-radius:16px;padding:7px 12px">⏰</button>
   <span class="live"><i></i><span id="upd">live</span></span>
   <span class="themes" id="langs">
     <button data-l="en">EN</button>
@@ -610,6 +611,7 @@ en: {
     woke_opened_msg:'Woke it in the background and opened it in {term}. Your message has already reached it.',
     opened:'Opened it in {term}.', term_failed:"Couldn't open the terminal: {err}", demo:'Demo mode: nothing is sent.',
     name_needed:'Write a name first.', proj_exists:'There is already a project called “{name}”.',
+    sched_saved:'Saved “{name}”.', sched_deleted:'Deleted “{name}”.', sched_ran:'Started “{name}” on {account}.', sched_failed:'Not started: {why}.', sched_text:'Write what the agent does (at most 4000 characters; it cannot start with “-”, “/” or “!”).', sched_time:'Pick a time.', sched_days:'Pick at least one day.', sched_many:'At most {n} scheduled tasks.',
     proj_created:'Project “{name}” created.', proj_saved:'Saved.', proj_deleted:'Project “{name}” deleted; its agents are placed automatically again.',
     proj_merged:'“{name}” merged into “{into}”.', no_folder:"The folder {dir} doesn't exist.",
     agent_bg:'“{name}” started in the background with your request.', agent_term:'“{name}” opened in a terminal: write your first request there. It shows up here after it.',
@@ -811,6 +813,7 @@ ro: {
     woke_opened_msg:'Am trezit-o în fundal și am deschis-o în {term}. Mesajul tău a ajuns deja la ea.',
     opened:'Am deschis-o în {term}.', term_failed:'Nu am putut deschide terminalul: {err}', demo:'În modul demo nu trimit nimic.',
     name_needed:'Scrie întâi un nume.', proj_exists:'Există deja un proiect „{name}”.',
+    sched_saved:'Am salvat „{name}”.', sched_deleted:'Am șters „{name}”.', sched_ran:'Am pornit „{name}” pe {account}.', sched_failed:'Nu a pornit: {why}.', sched_text:'Scrie ce face agentul (cel mult 4000 de caractere; nu poate începe cu „-”, „/” sau „!”).', sched_time:'Alege ora.', sched_days:'Alege cel puțin o zi.', sched_many:'Cel mult {n} sarcini programate.',
     proj_created:'Am creat proiectul „{name}”.', proj_saved:'Salvat.', proj_deleted:'Am șters proiectul „{name}”; agenții lui sunt puși din nou automat.',
     proj_merged:'Am unit „{name}” cu „{into}”.', no_folder:'Folderul {dir} nu există.',
     agent_bg:'„{name}” a pornit în fundal cu cererea ta.', agent_term:'„{name}” s-a deschis în terminal: scrie acolo prima cerere. Apare aici după ea.',
@@ -1100,6 +1103,77 @@ function bindRange(){
 
 const chats=new Map();
 let chatBusy=false, chatRefresh=null;
+// ---------------------------------------------------------------- ⏰ scheduled tasks
+const SCHED_DAYS = () => LANG === 'ro' ? ['L','Ma','Mi','J','V','S','D'] : ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function schedWhen(s){
+  const d = s.days.length === 7 ? rt('zilnic','daily') : s.days.length === 5 && !s.days.includes(5) && !s.days.includes(6) ? rt('L–V','Mon–Fri')
+    : s.days.map(i => SCHED_DAYS()[i]).join(' ');
+  return `${esc(s.time)} · ${d}`;
+}
+function schedList(){
+  const list = DATA.schedules || [];
+  const rows = list.map(s => {
+    const last = (s.runs || []).slice(-1)[0];
+    const lastTxt = !last ? rt('nu a rulat încă','not run yet')
+      : (last.ok ? '✅ ' : '⚠️ ') + new Date(last.t * 1000).toLocaleString() + (last.account ? ' · ' + esc(last.account) : '') + (last.ok ? '' : ' · ' + esc(last.msg));
+    return `<div class="account" data-sid="${esc(s.id)}" style="margin-bottom:8px">
+      <b>${s.on ? '⏰' : '⏸️'} ${esc(s.name)}</b> <span class="note">${schedWhen(s)} · ${esc(s.project || rt('fără proiect','no project'))} · ${esc(s.account || rt('cont automat','auto account'))} · ${s.mode === 'acceptEdits' ? rt('poate modifica','may edit') : rt('doar citește','read only')}</span>
+      <div class="note">${rt('Ultima rulare','Last run')}: ${lastTxt}${s.next ? ' · ' + rt('următoarea','next') + ': ' + new Date(s.next * 1000).toLocaleString() : ''}</div>
+      <div style="display:flex;gap:6px;margin-top:6px"><button data-run>▶ ${rt('Rulează acum','Run now')}</button><button data-edit>✏️ ${rt('Editează','Edit')}</button><button data-del>🗑 ${rt('Șterge','Delete')}</button></div></div>`;
+  }).join('');
+  const m = modal('⏰ ' + rt('Sarcini programate','Scheduled tasks'), `<p class="note">${rt(
+    'La ora aleasă, BuzzzHub pornește un agent nou în fundal, cu fișa proiectului, pe contul cu cea mai multă limită rămasă. BuzzzHub trebuie să fie deschis; o rulare ratată se mai face cel mult o oră mai târziu.',
+    'At the chosen time BuzzzHub starts a new background agent, with the project card, on the account with the most limit left. BuzzzHub must be open; a missed run still happens up to an hour later.')}</p>
+    ${rows || `<p class="note">${rt('Nicio sarcină programată.','No scheduled tasks.')}</p>`}
+    <button id="sched-add">＋ ${rt('Sarcină programată','Scheduled task')}</button>`);
+  m.querySelector('#sched-add').onclick = () => schedForm();
+  m.querySelectorAll('[data-sid]').forEach(el => {
+    const s = list.find(x => x.id === el.dataset.sid);
+    el.querySelector('[data-edit]').onclick = () => schedForm(s);
+    el.querySelector('[data-run]').onclick = async e => {
+      if (!confirm(rt(`Pornesc acum un agent pentru „${s.name}”?`, `Start an agent for “${s.name}” now?`))) return;
+      e.currentTarget.disabled = true;
+      const r = await post('/api/manage', {op: 'sched_run', id: s.id});
+      toast(r); await load(); schedList();
+    };
+    el.querySelector('[data-del]').onclick = async () => {
+      if (!confirm(rt(`Șterg sarcina programată „${s.name}”?`, `Delete the scheduled task “${s.name}”?`))) return;
+      const r = await post('/api/manage', {op: 'sched_delete', id: s.id});
+      toast(r); await load(); schedList();
+    };
+  });
+}
+function schedForm(s){
+  const x = s || {days: [0,1,2,3,4], time: '09:00', mode: 'plan', on: true};
+  const projOpts = `<option value="">${rt('fără proiect','no project')}</option>` + DATA.projects.filter(p => p.name !== '@other')
+    .map(p => `<option value="${esc(p.name)}" ${p.name === x.project ? 'selected' : ''}>${p.emoji} ${esc(p.name)}</option>`).join('');
+  const accs = (DATA.profiles || []).filter(p => p.engine !== 'codex' || p.default).map(p => p.name);
+  const accOpts = `<option value="">${rt('automat: cea mai multă limită rămasă','auto: most limit left')}</option>`
+    + accs.map(n => `<option value="${esc(n)}" ${n === x.account ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const folders = [...new Set(DATA.projects.flatMap(p => p.agents.map(a => a.cwd)).filter(Boolean))];
+  const body = `<label>${t('f_name')}</label><input id="f-name" maxlength="60" value="${esc(x.name || '')}">
+    <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>
+    <label>${t('f_folder')}</label><input id="f-folder" list="sched-dirs" value="${esc(x.folder || '')}">
+    <datalist id="sched-dirs">${folders.map(f => `<option value="${esc(f)}"></option>`).join('')}</datalist>
+    <label>${rt('Ce face agentul','What the agent does')}</label><textarea id="f-text" rows="5" maxlength="4000">${esc(x.text || '')}</textarea>
+    <p class="note">${rt('Fără parole sau chei. Nu poate începe cu „-”, „/” sau „!”.','No passwords or keys. It cannot start with “-”, “/” or “!”.')}</p>
+    <label>${rt('Ora','Time')}</label><input id="f-time" type="time" value="${esc(x.time)}" style="width:auto">
+      <div><label>${rt('Zilele','Days')}</label><div id="f-days" style="display:flex;gap:14px;flex-wrap:wrap">${SCHED_DAYS().map((d, i) =>
+        `<label style="display:flex;gap:3px;align-items:center;margin:0"><input type="checkbox" value="${i}" style="width:auto" ${x.days.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div></div>
+    <label>${rt('Contul','Account')}</label><select id="f-acc">${accOpts}</select>
+    <label>${rt('Ce are voie','What it may do')}</label><select id="f-mode">
+      <option value="plan" ${x.mode === 'plan' ? 'selected' : ''}>${rt('doar citește și planifică (recomandat)','read and plan only (recommended)')}</option>
+      <option value="acceptEdits" ${x.mode === 'acceptEdits' ? 'selected' : ''}>${rt('poate modifica fișiere în folder','may edit files in the folder')}</option></select>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="f-on" style="width:auto" ${x.on ? 'checked' : ''}>${rt('Pornită','On')}</label>`;
+  modal('⏰ ' + rt(s ? 'Editează sarcina programată' : 'Sarcină programată nouă', s ? 'Edit scheduled task' : 'New scheduled task'), body, async m => {
+    const r = await post('/api/manage', {op: 'sched_save', id: s ? s.id : '', name: val(m, 'f-name'), project: val(m, 'f-proj'),
+      folder: val(m, 'f-folder'), text: val(m, 'f-text'), time: val(m, 'f-time'), account: val(m, 'f-acc'), mode: val(m, 'f-mode'),
+      on: m.querySelector('#f-on').checked, days: [...m.querySelectorAll('#f-days :checked')].map(c => +c.value)});
+    if (r.ok) setTimeout(schedList, 400);
+    return r;
+  }, t(s ? 'b_save' : 'b_create'));
+}
+$('#sched').onclick = () => { if (DATA) schedList(); };
 $('#local-ai').onclick=async()=>{
   if(!DATA)return;
   const projects=DATA.projects;

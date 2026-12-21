@@ -45,6 +45,7 @@ import accounts  # noqa: E402
 import moving  # noqa: E402
 import bridge_start  # noqa: E402
 import watch  # noqa: E402
+import schedules  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
 OLD_CONFIG = HERE / "proiecte.json"    # pre-1.0 Romanian config, migrated once
@@ -2213,6 +2214,8 @@ def start_watch():
         return result[0]
 
     automation.start(load_config, remote_read, remote_execute, PORT)
+    # ⏰ the previous run of a schedule is still working: the next one waits for it
+    schedules.start(load_config, CLAUDE, new_agent, lambda sid: (_latest.get(sid) or {}).get("status") == "working")
     watch.start(remote_read, load_config, automation.record, automation.outgoing)
 
 
@@ -2269,6 +2272,7 @@ class H(BaseHTTPRequestHandler):
             out["profiles"] = routing.options()
             accounts.attach(out, CLAUDE)
             out["bridge_start"] = bridge_start.snapshot(load_config())
+            out["schedules"] = schedules.snapshot(load_config())
             out["alerts"] = dict(watch.settings(load_config()),
                                  history=[r for r in watch.history() if not r.get("hidden")])
             out["range"] = {"from": rng[0], "to": rng[1], "step": rng[2]}
@@ -2306,13 +2310,21 @@ class H(BaseHTTPRequestHandler):
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))
             op = str(d.get("op") or "")
-            if op in ("board", "refresh_limits", "mcp_toggle", "bridge_start"):
+            if op in ("board", "refresh_limits", "mcp_toggle", "bridge_start", "sched_save", "sched_delete", "sched_run"):
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)
                 if op == "refresh_limits":
                     return self._json(accounts.refresh_limits(CLAUDE))
                 if op == "bridge_start":
                     return self._json({"ok": set_bridge_start(d)})
+                if op == "sched_run":
+                    return self._result(schedules.run_now(load_config(), str(d.get("id") or ""), CLAUDE, new_agent))
+                if op in ("sched_save", "sched_delete"):
+                    cfg = load_config()
+                    r = schedules.save(cfg, d) if op == "sched_save" else schedules.delete(cfg, str(d.get("id") or ""))
+                    if r[0]:
+                        save_config(cfg)
+                    return self._result(r)
                 if op == "mcp_toggle":
                     return self._json(mcp_manager.toggle(d))
                 return self._json(board.update(d))

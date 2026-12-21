@@ -183,6 +183,16 @@ function startStudio(){
         <span>${r.checked?(r.ok?r.tools.length+L(' instrumente',' tools'):L('Eroare','Error')):L('Neverificat','Not checked')} · ${r.calls} / 24h</span>
         ${button('mcp:'+r.client+':'+r.server+':'+Number(!r.enabled),r.enabled?L('Dezactivează','Disable'):L('Activează','Enable'),'s-button')}</div>`).join('')}</section>`;
   }
+  function schedPanel(){
+    const list=DATA.schedules||[];
+    const stamp=t=>new Date(t*1000).toLocaleString(LANG==='ro'?'ro-RO':'en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
+    return `<section class="s-card">${head('⏰ '+L('Sarcini programate','Scheduled tasks'),'sched',L('Gestionează','Manage'))}
+      ${list.map(s=>{const last=(s.runs||[]).slice(-1)[0];
+        return `<div class="s-auto-row"><b>${s.on?'':'⏸ '}${e(s.name)}</b><span>${schedWhen(s)} · ${e(s.project||L('fără proiect','no project'))}</span>
+        <span>${last?dot(last.ok?'var(--s-cyan)':'var(--s-red)')+' '+stamp(last.t)+(last.ok?'':' · '+e(last.msg)):s.next?L('următoarea: ','next: ')+stamp(s.next):'—'}</span></div>`;}).join('')
+        ||empty(L('Nicio sarcină programată. Un agent pornește singur la ora aleasă, cu fișa proiectului, pe contul cu cea mai multă limită.','No scheduled tasks. An agent starts by itself at the chosen time, with the project card, on the account with the most limit left.'))}
+      <div style="margin:10px 0 6px">${button('sched-new',i('plus')+L('Sarcină programată','Scheduled task'),'s-button')}</div></section>`;
+  }
   function automations(){
     const a=DATA.automation||{},events=a.events||[];
     const stamp=t=>t?new Date(t*1000).toLocaleString(LANG==='ro'?'ro-RO':'en-GB'):'—';
@@ -198,7 +208,7 @@ function startStudio(){
     <div class="s-event">/status · /limite · /proiecte · /raport</div>
     <div class="s-event">/task · ${L('Creează o sarcină de verificat','Create a task for review')}</div>
     <p class="s-foot">${L('Comenzile necesită conexiunea botului. Sarcinile nu pornesc agenți automat.','Commands require a connected bot. Tasks do not start agents automatically.')}</p></section></div>
-    ${mcpPanel()}<section class="s-card">${head(L('Activitate recentă','Recent activity'))}
+    ${schedPanel()}${mcpPanel()}<section class="s-card">${head(L('Activitate recentă','Recent activity'))}
     ${events.map(r=>`<div class="s-auto-row"><b>${e(names[r.kind]||'/'+r.kind)}</b><span>${stamp(r.at)}</span><span>${dot(r.ok?'var(--s-cyan)':'var(--s-red)')} ${r.ok?(names[r.kind]?L('Acceptată de n8n','Accepted by n8n'):L('Procesată','Processed')):L('Eșuată','Failed')}</span></div>`).join('')||empty(L('Nu există încă evenimente înregistrate.','No events recorded yet.'))}</section>`;
   }
   function content(){
@@ -333,6 +343,8 @@ function startStudio(){
     if(key==='router')return $('#router').click();
     if(key==='local')return $('#local-ai').click();
     if(key==='briefing')return briefing();
+    if(key==='sched')return schedList();
+    if(key==='sched-new')return schedForm();
     if(key==='hour'){
       const k=Number(arg),ts=Math.floor(DATA.now/3600-23+k)*3600;
       const series=scope().map(a=>[a,a.usage?.spark?.[k]||0]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);

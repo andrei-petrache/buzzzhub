@@ -4,6 +4,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **⏰ Scheduled tasks** (Studio → Automations, or ⏰ in the classic view). At set times and days BuzzzHub starts a new background agent with a request, in a project and a folder, on the account with the most limit left or on one you pick; it only reads and plans unless you allow edits. The agent gets the project card. BuzzzHub must be open: a run missed while it was closed still happens up to an hour late, a run waits while the previous one of the same task is still working, and each task shows its last runs.
 - **Notes for a project's agents.** Each project has a text field, “Notes for its agents”. Every agent BuzzzHub starts in a project, from the interface or from another agent, gets a short project card from its first turn: the project, its folders and these notes. Agents started some other way can ask for it with the new `project_card` tool.
 - **Agents land in the right project.** A shared folder no longer pulls every session that starts in it into one project. The files an agent reads and edits now count, a session called “review” follows its folder, and an agent started by another agent joins that agent's project when nothing else fits. The first start after this update reads all transcripts once more.
 - Renaming an agent no longer fixes it in the project where it happens to be.

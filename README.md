@@ -41,6 +41,7 @@ BuzzzHub opens in **Studio**, the new home page. The workshop, the links map and
 - **🔀 Several accounts.** Add a folder for each Claude or ChatGPT account in **Router** (**Orchestrator** in Romanian) and sign in with the official client. You see each account's 5-hour and weekly limits and which one every agent uses. **🔀 Move** takes an agent to another account: the whole conversation between Claude accounts, or a new agent with a hand-over file made locally. BuzzzHub never moves one by itself. More: [docs/orchestrator.md](docs/orchestrator.md) (in Romanian).
 - **🔔 Alerts.** For fast token use, an agent that repeats the same error, and an account at its reserve: in BuzzzHub, as Windows notifications and, if you set `alert_webhook`, in a local n8n.
 - **⚙️ Automations.** With your own n8n and Telegram bot on this computer (they are not part of this repository), you can ask for the status, limits and usage, add a task, or stop, move and write to an agent after a confirmation. Only the projects and accounts you list are visible. More: [docs/automations.md](docs/automations.md) (in Romanian).
+- **⏰ Scheduled tasks.** At set times BuzzzHub starts a new background agent with a request you wrote, in a project and a folder, on the account with the most limit left (or one you pick). By default it only reads and plans. BuzzzHub must be open; a run missed while it was closed happens up to an hour late.
 - **💬 Local chat.** Ask a model in [Ollama](https://ollama.com) on your computer about a project's state, or have it shorten a long request. It runs no commands and edits no files.
 - **Projects.** Sessions are grouped by project using the project's name or keywords in the session name, the folder it worked in the most, the files it read or edited, or keywords from its first requests. An agent that another agent starts, and that fits nowhere, joins the project of the one that started it. The home page shows how many agents are working in each project. From an agent's panel you can move it to another project or to a new one (➕ new project…). Each project can hold notes for its agents (what it is, where the code is, who leads it); an agent BuzzzHub starts there gets them, with the project's name and folders, from its first turn, and any agent can ask for them with the `project_card` tool. A conversation keeps that card until it is summarised; after that the agent can ask again.
 - **➕ Create, edit, merge and delete.** Make a project from the home page (name, emoji, colour, plus the keywords and folders that pull agents into it), and edit it, merge it into another one or delete it from its page (deleting a project keeps its agents; they get placed automatically again). **➕ New agent** starts a fresh Claude session with a name, a folder, a project and, if you like, a model, an effort and a first request: in a terminal window, or in the background (`claude --session-id … -n … --bg`). From an agent's panel, ✏️ renames it (the same lines `/rename` writes) or moves it, and 🗑️ deletes it: it is put to sleep first and its conversation moves to BuzzzHub's 🗑️ trash, where you can restore it or delete it for good.
@@ -150,6 +151,7 @@ On the first start the app creates `config.json` from `config.example.json`. It 
 - `assignments`: manual moves, saved automatically when you pick another project in an agent's panel.
 - `your_name`: shown in the messages you send ("from …, via BuzzzHub").
 - `alert_webhook`: an `http` address on this computer (`127.0.0.1` or `localhost`) that also gets the alerts, for example a local n8n. They hold only names and numbers, plus one-time buttons to stop or move the agent when the Telegram commands are set up.
+- `schedules`: the scheduled tasks, set in the page (Studio → Automations). What ran and when is kept in `cache/schedules.json`.
 - `scan_wsl` / `extra_roots`: where else to look for transcripts.
 
 Whatever matches nothing goes to **Other**.
@@ -176,6 +178,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `watch.py` | the alerts, the Windows notifications and the webhook |
 | `board.py` | the task board |
 | `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
+| `schedules.py` | scheduled tasks: when they are due, which account starts them, what ran |
 | `local_chat.py` | the chat with a model in Ollama |
 | `mcp_gateway.py` / `mcp_manager.py` | the MCP gateway: which tools your agents get, the switches and the call counts (never the content). For Windows; the MCP servers themselves are installed separately |
 | `studio.js` / `studio.css` | Studio, the home page |
