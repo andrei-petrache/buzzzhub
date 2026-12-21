@@ -11,8 +11,8 @@
 
 <p align="center"><a href="#install">Install</a> · <a href="docs/features.md">All features</a> · <a href="docs/phone.md">On your phone</a> · <a href="CHANGELOG.md">What's new</a></p>
 
-<p align="center"><img src="docs/hive.jpg" alt="The Hive: a project as an island of honeycomb, its agents as robot bees at their screens, one of them under a beam of light because it needs an approval"></p>
-<p align="center"><i>🐝 The Hive: every project is an island, every agent a bee that does what the real agent does (here <b>review</b> waits for an approval, <b>codex</b> is at the terminal, <b>research</b> on the web). Click a bee to talk to it.</i></p>
+<p align="center"><img src="docs/buzzzhub.webp" width="960" alt="A short film: five terminals, one of them waiting; the Hive shows which agent needs an approval; it is answered on a phone and the agent goes on"></p>
+<p align="center"><sub>Made-up data, recorded in demo mode.</sub></p>
 
 ## Why
 
@@ -50,6 +50,9 @@ You need Python 3.10+ and Claude Code (`claude` on your PATH). Step by step: **[
 Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) opens http://127.0.0.1:4777. Change the port with the `BUZZZHUB_PORT` environment variable. Projects and settings: [docs/configuration.md](docs/configuration.md).
 
 ## Screenshots
+
+<p align="center"><img src="docs/hive.jpg" alt="The Hive: a project as an island of honeycomb, its agents as robot bees at their screens, one of them under a beam of light because it needs an approval"></p>
+<p align="center"><i>🐝 The Hive: every project is an island, every agent a bee that does what the real agent does (here <b>review</b> waits for an approval, <b>codex</b> is at the terminal, <b>research</b> on the web). Click a bee to talk to it.</i></p>
 
 <p align="center"><img src="docs/studio.png" alt="Studio, the home page: agents at work, what needs your review, token use and the limits of each account"></p>
 <p align="center"><i>Studio, the home page (here in Romanian): who is working, what needs your review, tokens for the last 24 hours and the limits of each account.</i></p>

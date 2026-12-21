@@ -2,7 +2,7 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
-## Unreleased
+## 0.5.0 (2026-12-22): The Hive, your phone and approvals in one place
 
 - **🐝 The Hive, a living 3D view of your agents** (Studio → The Hive). It replaces the rooms of the classic view. Every project is an island of honeycomb and every agent a small robot bee that does on its cell what the real agent does: types in a terminal, edits, reads, searches the web, sleeps in its cocoon. Sub-agents circle around it, messages fly as comets, the jar in the middle fills with the tokens of the last 24 hours, and an agent that needs you stands under a beam of light. Click a bee for its panel, write to anyone from the bar at the bottom (`@` picks the agent), take the automatic tour (T). The light follows your clock. It works on a phone, uses no tokens and no downloaded libraries. The detailed usage report stays where it was; without WebGL2 you get the simple rooms.
 - **✋ Approve agents that are open in a terminal, also from the phone.** Their permission requests and questions now show up in BuzzzHub while they stay in the window too; the first answer, there or here, counts. Agents opened by BuzzzHub do this by themselves from their next start. For the ones you open yourself, turn on Studio → Automations → Phone → Approvals from terminals, once, on the computer: it adds one hook to the Claude Code settings of each account and keeps a copy of the file from before. Nothing is approved by itself, and turning it off takes the hook out again.
@@ -18,6 +18,8 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - Renaming an agent no longer fixes it in the project where it happens to be.
 - Two changes saved to `config.json` at the same moment no longer undo each other.
 - An agent started by another agent keeps its permission mode (for example read-and-plan) when you move it with a summary.
+- Demo mode (`python server.py --demo`) has an approval you can answer; nothing runs.
+- A shorter README, with the details in `docs/`.
 
 ## 0.4.0 (2026-12-20): Studio, several accounts and automations
 
