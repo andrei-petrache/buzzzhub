@@ -65,6 +65,37 @@ def _id(n):
     return f"00000000-0000-4000-8000-{n:012d}"
 
 
+ASK, AGAIN = "demo-ask", 60       # the made-up request comes back a minute after the answer, for another try
+COMMAND = "gh pr checkout 42 && npm test"
+_answer = {"t": 0.0, "choice": ""}
+
+
+def _answered():
+    """What was chosen for the made-up request, or None while it waits."""
+    return _answer["choice"] if time.time() - _answer["t"] < AGAIN else None
+
+
+def answer(d):
+    """Answers the made-up request. Nothing runs."""
+    if d.get("id") != ASK or d.get("choice") not in ("allow", "always", "deny") or _answered():
+        return False
+    _answer.update(t=time.time(), choice=d["choice"])
+    return True
+
+
+def _review(project):
+    done, use = _answered(), _usage(5, 22, 120, shape=(0, 1, 2, 3))
+    start, ask = (650, "text", "Starting with PR #42 from backend.", None), (20, "tool", COMMAND, "Bash")
+    status, activity, age, text, feed = {
+        None: ("stuck", {"k": "asks", "kind": "approval", "mode": "background"}, 20, start[2], [ask, start]),
+        "deny": ("waiting", {"k": "idle", "mode": "background"}, 2, "OK, I did not run it. What should I do instead?",
+                 [(2, "text", "OK, I did not run it. What should I do instead?", None), start]),
+    }.get(done, ("working", {"k": "tool", "tool": "Bash", "text": COMMAND}, 2, start[2], [(2, *ask[1:]), start]))
+    a = _agent(_id(4), "review", project, status, activity, age, "review the team's PRs", text, feed,
+               mode="background", asks=None if done else "approval", use=use)
+    return a if done else dict(a, ask=ASK)
+
+
 def state():
     P = "Online shop"
     tool = lambda name, text: {"k": "tool", "tool": name, "text": text}
@@ -97,10 +128,7 @@ def state():
                [(240, "text", "The cart page is done and tested on mobile.", None),
                 (300, "tool", "Screenshot of the cart on mobile", "Bash"), (600, "tool", "Cart.tsx", "Write")],
                branch="feat/cart", mode="background", use=_usage(12, 58, 160, shape=(0, 0, 0, 4, 8, 6))),
-        _agent(_id(4), "review", P, "stuck", {"k": "asks", "kind": "approval", "mode": "background"}, 600,
-               "review the team's PRs", "Starting with PR #42 from backend.",
-               [(600, "tool", "gh pr checkout 42", "Bash"), (650, "text", "Starting with PR #42 from backend.", None)],
-               mode="background", asks="approval", use=_usage(5, 22, 120, shape=(0, 1, 2, 3))),
+        _review(P),
         dict(_agent(_id(10), "codex", P, "working", tool("Bash", "pytest tests/test_refunds.py"), 5,
                     "[message from backend, via the BuzzzHub bridge] write the edge-case tests for refunds",
                     "Adding tests for partial and double refunds.",
@@ -160,5 +188,8 @@ def state():
                                            ["gpt-6.1-terra", "GPT-6.1 Terra", ["low", "medium", "high"]]],
              "rate": {"primary": {"used_percent": 34, "window_minutes": 300, "resets_at": time.time() + 7200},
                       "secondary": {"used_percent": 12, "window_minutes": 10080}}}
-    return {"now": time.time(), "projects": projects, "links": link_list, "live_ok": True, "codex": codex, "trash": [],
+    asks = [{"id": a["ask"], "sid": a["id"], "kind": "approval", "tool": "Bash", "t": time.time() - a["age"],
+             "input": {"command": COMMAND, "description": "Get PR #42 and run its tests"}, "questions": [],
+             "can_always": True} for a in agents if a.get("ask")]
+    return {"now": time.time(), "asks": asks, "projects": projects, "links": link_list, "live_ok": True, "codex": codex, "trash": [],
             "range": {"from": time.time() - 86400, "to": time.time(), "step": 1800}}

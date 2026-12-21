@@ -2428,6 +2428,9 @@ class H(BaseHTTPRequestHandler):
             return self._json(bridge(d))
         if self.path == "/api/manage":
             if "--demo" in sys.argv:
+                if d.get("op") == "ask_answer":
+                    import demo
+                    return self._json({"ok": demo.answer(d)})
                 return self._result((False, "demo", {}))
             op = str(d.get("op") or "")
             if op in ("board", "refresh_limits", "mcp_toggle", "bridge_start", "sched_save", "sched_delete", "sched_run"):

@@ -36,7 +36,7 @@ cd buzzzhub
 python server.py --demo
 ```
 
-Then open http://127.0.0.1:4777.
+Then open http://127.0.0.1:4777. The agent called *review* waits for an approval: answer it and it goes on (nothing really runs).
 
 ## Install
 
