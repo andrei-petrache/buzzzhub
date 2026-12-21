@@ -43,7 +43,7 @@ bash start.command
 
 ## First run
 
-- Sessions that match no project show up under **Other**. To group them, open `config.json` in the app's folder (created on the first launch) and give each project the session names (`titles`), keywords (`keywords`) or a piece of the folder it works in (`paths`). The README has an example.
+- Sessions that match no project show up under **Other**. To group them, open `config.json` in the app's folder (created on the first launch) and give each project the session names (`titles`), keywords (`keywords`) or a piece of the folder it works in (`paths`). There is an example in [docs/configuration.md](docs/configuration.md).
 - You can also move a session by hand: click the agent, then pick the project in the side panel, under **project** (or **➕ new project…**).
 - Top right: **EN / RO** for the language, three mascot families (🟠 blobs, 🤖 dev robots, 🦊 animals) and three themes (🍑 Cream, which follows the system light/dark setting, 🌙 Night and 🍵 Matcha).
 
