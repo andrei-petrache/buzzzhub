@@ -253,7 +253,8 @@ def start(d, cfg, claude, new_agent, agents, live_known):
         cx = p["engine"] == "codex"
         home = None if cx or p["home"] == moving.MAIN.resolve() else str(p["home"])
         ok, code, params = new_agent(
-            {"name": title, "folder": str(folder), "text": prompt, "engine": p["engine"], "background": True},
+            {"name": title, "folder": str(folder), "text": prompt, "engine": p["engine"], "background": True,
+             "project": d.get("hub_project") or ""},
             "en", home, [] if cx else ["--permission-mode", mode], window=False,
             sandbox="workspace-write" if mode == "acceptEdits" else "read-only")
         if not ok:

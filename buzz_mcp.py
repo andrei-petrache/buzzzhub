@@ -25,6 +25,12 @@ TOOLS = [
                     "project and status. Use it to find who to write to.",
      "inputSchema": {"type": "object", "properties": {
          "project": {"type": "string", "description": "Only agents of this project (optional)."}}}},
+    {"name": "project_card",
+     "description": "What BuzzzHub knows about a project: its folders and the owner's notes for its agents. Give your own "
+                    "name (or session id) to learn which project you work for, or a project's name.",
+     "inputSchema": {"type": "object", "properties": {
+         "agent": {"type": "string", "description": "An agent's name as list_agents shows it, or its session id."},
+         "project": {"type": "string", "description": "A project's name (used when agent is not given)."}}}},
     {"name": "send_to_agent",
      "description": "Sends a message to another agent through BuzzzHub (Claude or Codex). It arrives as a new request "
                     "in that agent's conversation and may wake it up, so write only when you need it: one clear "
@@ -86,6 +92,9 @@ def call(name, args):
             return r.get("error") or "failed", True
         lines = [f"- {a['title']} · {a['engine']} · {a['project']} · {a['status']}" for a in r["agents"]]
         return "\n".join(lines) or "No agents.", False
+    if name == "project_card":
+        r = hub({"op": "card", "agent": args.get("agent") or "", "project": args.get("project") or ""})
+        return (r.get("card") or r.get("error") or "failed"), not r.get("ok")
     if name == "send_to_agent":
         r = hub({"op": "send", "to": args.get("to") or "", "text": args.get("text") or "",
                  "from": args.get("from_name") or ""})

@@ -52,14 +52,48 @@ class Projects(unittest.TestCase):
 
     def test_started_by_an_agent(self):
         boss = {"id": "boss", "title": "Boss", "project": "Desk"}
-        for folder, sender, want in (("D:/work", "Boss", "Desk"), ("C:/shop", "Boss", None), ("D:/work", "nobody", None)):
-            cfg = json.loads(json.dumps(CFG))
-            with (mock.patch.object(server.bridge_start, "start", return_value={"ok": True, "id": "new", "title": "T"}),
-                  mock.patch.object(server, "load_config", lambda: cfg), mock.patch.object(server, "save_config"),
+        for folder, sender, want in (("D:/work", "Boss", "Desk"), ("C:/shop", "Boss", "Shop"), ("D:/work", "nobody", "@other")):
+            got = []
+            with (mock.patch.object(server.bridge_start, "start", lambda d, *a: got.append(d["hub_project"]) or {"ok": True, "id": "new"}),
+                  mock.patch.object(server, "load_config", lambda: CFG),
                   mock.patch.object(server, "_mark_last_message"), mock.patch.object(server, "_latest", {"boss": boss}),
                   mock.patch.object(server, "find_agents", lambda agents, name: [a for a in agents if a["title"] == name])):
                 server._bridge_start({"project": folder, "from": sender})
-            self.assertEqual(cfg["assignments"].get("new"), want, (folder, sender))
+            self.assertEqual(got, [want], (folder, sender))
+
+    def test_card(self):
+        cfg = json.loads(json.dumps(CFG))
+        cfg["projects"][2].update(description="desk planner", brief='Code in C:\\desk-app.\nLead: "Desk lead", 100%.')
+        card = server.project_card("Desk", cfg)
+        self.assertIn("“Desk” (desk planner)", card)
+        self.assertIn("desk-app", card)
+        self.assertIn("Lead: Desk lead , 100 .", card)
+        self.assertFalse(set(card) & set('"%\n\r'))
+        self.assertEqual(server.project_card(server.OTHER, cfg), "")
+        p = server._project_fields({"name": "Desk", "brief": " x " * 2000}, cfg["projects"][2])
+        self.assertEqual(len(p["brief"]), server.BRIEF_MAX)
+        self.assertEqual(server._project_fields({"name": "Desk"}, cfg["projects"][2])["brief"], cfg["projects"][2]["brief"])
+
+    def test_new_agents_get_the_card(self):
+        cfg = json.loads(json.dumps(CFG))
+        cfg["projects"][2]["brief"] = "Lead: Boss."
+        runs = []
+        class Done:
+            returncode, stdout, stderr = 0, b"", b""
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(server, "load_config", lambda: cfg), mock.patch.object(server, "save_config"), \
+                mock.patch.object(server, "log_message"), mock.patch.object(server, "CLAUDE", "claude"), \
+                mock.patch.object(server.subprocess, "run", lambda cmd, **k: runs.append(cmd) or Done()), \
+                mock.patch.object(server, "codex_new", lambda d, name, folder, text, *a, **k: runs.append(text) or (True, "", {})):
+            for pr in ("Desk", "", "nope"):
+                server.new_agent({"name": "n", "folder": tmp, "text": "do it", "background": True, "project": pr})
+            server.new_agent({"name": "n", "folder": tmp, "text": "do it", "background": True, "project": "Desk", "engine": "codex"})
+        card = server.project_card("Desk", cfg)
+        self.assertEqual(runs[0][runs[0].index("--append-system-prompt") + 1], card)
+        self.assertIn("Lead: Boss.", card)
+        self.assertNotIn("--append-system-prompt", runs[1])
+        self.assertNotIn("--append-system-prompt", runs[2])
+        self.assertEqual(runs[3], card + "\n\ndo it")
 
 
 if __name__ == "__main__":

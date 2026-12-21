@@ -487,6 +487,7 @@ en: {
   add_proj:'➕ New project', add_proj_desc:'Make a project and choose what lands in it.',
   t_new_agent:'➕ New agent', t_edit:'✏️ Edit', t_merge:'🔀 Merge into…', t_delete:'🗑️ Delete',
   m_new_proj:'New project', m_edit_proj:'Edit project', f_name:'Name', f_emoji:'Emoji', f_color:'Color', f_desc:'Description',
+  f_brief:'Notes for its agents', f_brief_note:'Every agent BuzzzHub starts in this project gets them, with the project name and folders: what the project is, where the code lives, who leads it, rules. The agents can also ask for them with the project_card tool. No passwords or keys.',
   f_kw:'Keywords (comma separated)', f_kw_note:'An agent whose name or first requests contain one of them lands here.',
   f_paths:'Folders (part of the path, comma separated)', f_paths_note:'E.g. "mobila-3d": an agent working in a folder with that in its path lands here.',
   b_save:'Save', b_cancel:'Cancel', b_create:'Create', b_close:'Close', b_merge:'Merge', b_start:'Start',
@@ -687,6 +688,7 @@ ro: {
   add_proj:'➕ Proiect nou', add_proj_desc:'Fă un proiect și alege ce intră în el.',
   t_new_agent:'➕ Agent nou', t_edit:'✏️ Editează', t_merge:'🔀 Unește cu…', t_delete:'🗑️ Șterge',
   m_new_proj:'Proiect nou', m_edit_proj:'Editează proiectul', f_name:'Nume', f_emoji:'Emoji', f_color:'Culoare', f_desc:'Descriere',
+  f_brief:'Note pentru agenții lui', f_brief_note:'Le primește fiecare agent pornit din BuzzzHub în acest proiect, cu numele și folderele proiectului: ce e proiectul, unde e codul, cine îl conduce, reguli. Agenții le pot cere și cu unealta project_card. Fără parole sau chei.',
   f_kw:'Cuvinte-cheie (despărțite prin virgulă)', f_kw_note:'Un agent care are unul dintre ele în nume sau în primele cereri ajunge aici.',
   f_paths:'Foldere (o parte din cale, despărțite prin virgulă)', f_paths_note:'De ex. „mobila-3d”: un agent care lucrează într-un folder cu asta în cale ajunge aici.',
   b_save:'Salvează', b_cancel:'Renunță', b_create:'Creează', b_close:'Închide', b_merge:'Unește', b_start:'Pornește',
@@ -2331,11 +2333,12 @@ function projectForm(p){
       <div><label>${t('f_color')}</label><input id="f-color" type="color" value="${esc(pr.color || PALETTE[(DATA.projects.length) % PALETTE.length])}"></div>
       <div><label>${t('f_desc')}</label><input id="f-desc" maxlength="160" value="${esc(pr.description || '')}"></div></div>
     <label>${t('f_kw')}</label><input id="f-kw" value="${esc((pr.keywords || []).join(', '))}"><p class="note">${t('f_kw_note')}</p>
-    <label>${t('f_paths')}</label><input id="f-paths" value="${esc((pr.paths || []).join(', '))}"><p class="note">${t('f_paths_note')}</p>`;
+    <label>${t('f_paths')}</label><input id="f-paths" value="${esc((pr.paths || []).join(', '))}"><p class="note">${t('f_paths_note')}</p>
+    <label>${t('f_brief')}</label><textarea id="f-brief" rows="4" maxlength="1500">${esc(pr.brief || '')}</textarea><p class="note">${t('f_brief_note')}</p>`;
   modal(t(p ? 'm_edit_proj' : 'm_new_proj'), body, async m => {
     const r = await manage({op: p ? 'proj_edit' : 'proj_create', project: p ? p.name : '', name: val(m, 'f-name'),
       emoji: val(m, 'f-emoji'), color: val(m, 'f-color'), description: val(m, 'f-desc'),
-      keywords: val(m, 'f-kw'), paths: val(m, 'f-paths')});
+      keywords: val(m, 'f-kw'), paths: val(m, 'f-paths'), brief: val(m, 'f-brief')});
     if (r.ok){ PROJ = r.p.name; save(); }
     return r;
   }, t(p ? 'b_save' : 'b_create'));

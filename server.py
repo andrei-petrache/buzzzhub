@@ -796,7 +796,7 @@ def state(days, rng=None):
         m = meta.get(n, {})
         projects.append({"name": n, "emoji": m.get("emoji", "📁"), "color": m.get("color", "#c9b8a6"),
                          "description": m.get("description", ""),
-                         "keywords": m.get("keywords") or [], "paths": m.get("paths") or [],
+                         "keywords": m.get("keywords") or [], "paths": m.get("paths") or [], "brief": m.get("brief", ""),
                          "auto_compact": m.get("auto_compact"), "prompt_suggestions": m.get("prompt_suggestions", True),
                          "agents": [a for a in agents if a["project"] == n]})
     usage.INDEX.save()
@@ -1669,7 +1669,29 @@ def _project_fields(d, old=None):
               "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else (old or {}).get("color", "#c9b8a6"),
               "description": short(d.get("description"), 160),
               "keywords": _clean_list(d.get("keywords")), "paths": _clean_list(d.get("paths"))})
+    if "brief" in d:
+        p["brief"] = str(d.get("brief") or "").strip()[:BRIEF_MAX]
     return p
+
+
+BRIEF_MAX = 1500
+
+
+def project_card(name, cfg):
+    """What an agent of this project should know from its first turn: the project, its folders and the owner's notes.
+    One line without the characters a cmd window would change."""
+    pr = next((p for p in cfg.get("projects", []) if p["name"] == name), None)
+    if not pr:
+        return ""
+    parts = [f"BuzzzHub: this session belongs to the project “{pr['name']}”"
+             + (f" ({pr['description']})" if pr.get("description") else "") + "."]
+    if pr.get("paths"):
+        parts.append("Its folders contain: " + ", ".join(pr["paths"]) + ".")
+    if pr.get("brief"):
+        parts.append("The owner's notes for its agents: " + pr["brief"])
+    parts.append(f"Work only for this project; when a request belongs to another one, say so. The other agents of the "
+                 f"project: the BuzzzHub tool list_agents with project “{pr['name']}”.")
+    return re.sub(r'["%\s]+', " ", " ".join(parts)).strip()
 
 
 def manage_project(op, d):
@@ -1755,7 +1777,9 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
         cfg.setdefault("assignments", {})[sid] = project
     else:
         project = OTHER
+    card = project_card(project, cfg)
     if codex_engine:
+        text = f"{card}\n\n{text}" if card and text else text
         return codex_new(d, name, folder, text, project, lang, window, sandbox, found)
     ch = {k: v for k, v in (("model", d.get("model") if d.get("model") in MODELS else None),
                             ("effort", d.get("effort") if d.get("effort") in EFFORTS else None)) if v}
@@ -1763,7 +1787,8 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
         cfg.setdefault("choice", {})[sid] = dict(ch, t=time.time())
     save_config(cfg)
     a = {"id": sid, "title": name, "project": project, "cwd": folder, "cwd_start": folder, "home": home}
-    args = ["--session-id", sid, "-n", name] + list(flags) + _model_flags(a)
+    args = (["--session-id", sid, "-n", name] + list(flags) + _model_flags(a)
+            + (["--append-system-prompt", card] if card else []))
     line = b["new"]
     if text and d.get("background"):
         try:
@@ -2044,19 +2069,21 @@ def _bridge_current():
 
 
 def _bridge_start(d):
-    r = bridge_start.start(d, load_config(), CLAUDE, new_agent, _bridge_current, lambda: _live["val"] is not None)
+    label = short(d.get("from"), 60)
+    sender = next(iter(find_agents(list(_latest.values()), label)), None) if label else None
+    # the project of its title or folder; when nothing says, the one of the agent that started it
+    cfg = load_config()
+    folder = d.get("project") if isinstance(d.get("project"), str) else ""
+    pr = find_project("", {"title": d.get("title") if isinstance(d.get("title"), str) else "",
+                           "cwds": [(folder, 1)] if folder else []}, cfg)
+    if pr == OTHER and sender:
+        pr = sender.get("project") or OTHER
+    r = bridge_start.start(dict(d, hub_project=pr), cfg, CLAUDE, new_agent, _bridge_current,
+                           lambda: _live["val"] is not None)
     if r["ok"]:
         _bridge_t["t"] = 0
-        label = short(d.get("from"), 60)
-        sender = next(iter(find_agents(list(_latest.values()), label)), None) if label else None
         _mark_last_message(r["id"], via_bridge=True, sender=sender["title"] if sender else label or "another agent",
                            sender_id=sender["id"] if sender else None)
-        # nothing in its name or folder says which project it is for: the one of the agent that started it
-        cfg = load_config()
-        if (sender and sender.get("project") in [p["name"] for p in cfg.get("projects", [])]
-                and find_project(r["id"], {"title": r["title"], "cwd": d.get("project")}, cfg) == OTHER):
-            cfg.setdefault("assignments", {})[r["id"]] = sender["project"]
-            save_config(cfg)
     return r
 
 
@@ -2075,6 +2102,22 @@ def set_bridge_start(d):
     return True
 
 
+def _bridge_card(d):
+    """The project card of an agent (by its name or session id) or of a project (by name)."""
+    cfg = load_config()
+    who, pr = str(d.get("agent") or "").strip(), str(d.get("project") or "").strip()
+    if who:
+        hits = find_agents(_bridge_agents(), who)
+        if not hits:
+            return {"ok": False, "error": f"No agent called “{who}”. Use list_agents for the names (a session id also works)."}
+        pr = hits[0]["project"]
+    name = next((p["name"] for p in cfg.get("projects", []) if norm(p["name"]) == norm(pr)), None) if pr else None
+    if not name:
+        return {"ok": False, "error": ("This agent is in no project yet: the user can place it in BuzzzHub." if who else
+                                       "No project with this name. list_agents shows the project of each agent.")}
+    return {"ok": True, "project": name, "card": project_card(name, cfg)}
+
+
 def bridge(d):
     op = d.get("op")
     if op == "accounts":
@@ -2083,6 +2126,8 @@ def bridge(d):
         return _bridge_start(d)
     if op == "stop":
         return _bridge_stop(d)
+    if op == "card":
+        return _bridge_card(d)
     if op not in ("list", "send"):
         return {"ok": False, "error": "Unknown operation."}
     agents = _bridge_agents()

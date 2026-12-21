@@ -222,7 +222,7 @@ class BridgeStart(unittest.TestCase):
                              "permission_mode": "plan", "limit_known": True})
         args, kw = self.new.call_args
         self.assertEqual(args[0], {"name": "danger name", "folder": str(self.work), "text": "do the work",
-                                   "engine": "claude", "background": True})
+                                   "engine": "claude", "background": True, "project": "@other"})
         self.assertEqual(args[2:], (str(self.user / ".profiles" / "one"), ["--permission-mode", "plan"]))
         self.assertEqual(kw, {"window": False, "sandbox": "read-only"})
         self.assertEqual(bs.mode_of(SID % 1), "plan")
@@ -304,7 +304,7 @@ class BridgeStart(unittest.TestCase):
 
     def test_mcp_tools(self):
         self.assertEqual({t["name"] for t in buzz_mcp.TOOLS},
-                         {"list_agents", "send_to_agent", "list_accounts", "start_agent", "stop_agent"})
+                         {"list_agents", "project_card", "send_to_agent", "list_accounts", "start_agent", "stop_agent"})
         self.patch(buzz_mcp, "hub", server.bridge)
         text, err = buzz_mcp.call("list_accounts", {})
         self.assertFalse(err)
