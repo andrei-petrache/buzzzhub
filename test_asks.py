@@ -99,6 +99,27 @@ class Window(unittest.TestCase):
         self.assertEqual(asks.snapshot(), [])
         tell.assert_not_called()                             # answered there at once: no notice
 
+    def test_the_hook_ended(self):
+        with mock.patch.object(asks, "CHECK", 0.05):
+            t = time.time()
+            self.assertEqual(asks.wait(BASH, 5, gone=lambda: True), {})
+        self.assertLess(time.time() - t, 2)
+        self.assertEqual(asks.snapshot(), [])
+
+    def test_a_sub_agents_request_does_not_block_its_lead(self):
+        def req(id_, sub):
+            return {"id": id_, "sid": "s", "sub": sub, "kind": "approval"}
+        lead = {"id": "s", "status": "working", "asks": None, "activity": {"k": "busy"}}
+        with mock.patch.object(asks, "snapshot", return_value=[req("1", "a"), req("2", "b")]):
+            asks.mark([lead])
+            self.assertEqual((lead["status"], lead["asks"], lead["sub_asks"], lead.get("ask")), ("working", None, 2, None))
+            shown = dict(lead, asks="approval", status="stuck")     # its window shows that dialog
+            asks.mark([shown])
+            self.assertEqual(shown["ask"], "1")
+        with mock.patch.object(asks, "snapshot", return_value=[req("1", "a"), req("3", "")]):
+            asks.mark([lead])
+            self.assertEqual((lead["status"], lead["ask"], lead["sub_asks"]), ("stuck", "3", 1))
+
     def test_two_hooks_one_request(self):
         got = []
         t = threading.Thread(target=lambda: got.append(asks.wait(BASH, 5)))
@@ -241,6 +262,21 @@ class Requests(unittest.TestCase):
             got, wait = self.ask(dict(BASH, window=True), live)
             self.assertEqual(got, {})
             wait.assert_not_called()
+
+    def test_a_closed_connection_ends_the_request(self):
+        with mock.patch.object(server, "running_sessions", return_value={"s" * 36: {"kind": "bg"}}), \
+                mock.patch.object(asks, "CHECK", 0.05):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("POST", "/api/ask", json.dumps(BASH), {"Host": "127.0.0.1", "X-BuzzzHub-Key": asks.key()})
+            end = time.time() + 5
+            while not asks.snapshot() and time.time() < end:
+                time.sleep(0.01)
+            time.sleep(0.3)
+            self.assertEqual(len(asks.snapshot()), 1)       # still connected: it goes on waiting
+            c.close()
+            while asks.snapshot() and time.time() < end:
+                time.sleep(0.01)
+            self.assertEqual(asks.snapshot(), [])
 
     def test_background_agent_waits_here(self):
         with mock.patch.object(server, "running_sessions", return_value={"s" * 36: {"kind": "bg"}}), \

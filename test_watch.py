@@ -53,7 +53,8 @@ class WatchTests(unittest.TestCase):
         self.assertFalse(self.check([agent(50_000)])[0]["critical"])
         self.assertEqual(self.check([agent(60_000)], later=100), [])
         self.assertTrue(self.check([agent(100_000)], later=110)[0]["critical"])
-        self.assertEqual(len(self.check([agent(60_000)], later=301)), 1)
+        self.assertEqual(self.check([agent(60_000)], later=3650), [])       # the critical one still counts
+        self.assertEqual(len(self.check([agent(60_000)], later=3800)), 1)
         self.assertEqual(len(self.check([agent(900, "b2")], cfg={"alerts": {"limit": 500}})), 1)
 
     def test_account_reported_once_per_window(self):

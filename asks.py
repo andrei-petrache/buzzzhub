@@ -169,9 +169,10 @@ def _questions(inp):
     return out
 
 
-def wait(d, wait_s=WAIT, alive=None):
+def wait(d, wait_s=WAIT, alive=None, gone=None):
     """Called for the hook: shows the request and returns the hook's output ({} = no answer).
-    alive() is given for an agent in a window: False once it was answered there."""
+    alive() is given for an agent in a window: False once it was answered there.
+    gone(): True when the hook itself has ended, so nobody is left to take the answer."""
     ev = d.get("hook_event_name")
     tool = str(d.get("tool_name") or "")
     inp = d.get("tool_input") if isinstance(d.get("tool_input"), dict) else {}
@@ -184,13 +185,14 @@ def wait(d, wait_s=WAIT, alive=None):
         kind = "question" if qs else "approval"
     else:
         return {}
-    r = {"id": secrets.token_hex(6), "sid": str(d.get("session_id") or ""), "kind": kind, "tool": tool, "t": time.time(),
+    r = {"id": secrets.token_hex(6), "sid": str(d.get("session_id") or ""),
+         "sub": str(d.get("agent_id") or ""), "kind": kind, "tool": tool, "t": time.time(),
          "event_name": ev, "window": bool(d.get("window")),
          "input": {k: _short(v) for k, v in list(inp.items())[:12]} if kind == "approval" else {},
          "questions": qs, "can_always": bool(d.get("permission_suggestions")), "event": threading.Event(),
          "raw": (inp, d.get("permission_suggestions")), "answer": None}
     with _lock:
-        if any(x["sid"] == r["sid"] and x["window"] != r["window"] and x["raw"][0] == inp and x["tool"] == tool
+        if any(x["sid"] == r["sid"] and x["sub"] == r["sub"] and x["window"] != r["window"] and x["raw"][0] == inp and x["tool"] == tool
                and r["t"] - x["t"] < 10 for x in _open.values()):
             return {}                               # both our hooks run in this agent: one is enough
         _open[r["id"]] = r
@@ -200,8 +202,8 @@ def wait(d, wait_s=WAIT, alive=None):
             if on_new and not told and (not alive or time.time() - r["t"] >= QUIET):
                 told = True
                 threading.Thread(target=on_new, args=(dict(r),), daemon=True).start()
-            r["event"].wait(min(CHECK if alive else wait_s, max(0, end - time.time())))
-            if alive and not r["event"].is_set() and not alive():
+            r["event"].wait(min(CHECK if alive or gone else wait_s, max(0, end - time.time())))
+            if not r["event"].is_set() and (gone and gone() or alive and not alive()):
                 break
     finally:
         with _lock:
@@ -252,13 +254,25 @@ def answer(d):
 
 def snapshot():
     with _lock:
-        return [{k: r[k] for k in ("id", "sid", "kind", "tool", "t", "input", "questions", "can_always")}
+        return [{k: r[k] for k in ("id", "sid", "sub", "kind", "tool", "t", "input", "questions", "can_always")}
                 for r in sorted(_open.values(), key=lambda r: r["t"])]
 
 
-def pending():
-    """{session id: its oldest open request}."""
-    out = {}
+def mark(agents):
+    """Puts the open requests on their agents. Only an agent's own request holds it up: while one of its
+    sub-agents waits for you, the agent keeps its status and "sub_asks" counts those requests."""
+    own, subs = {}, {}
     for r in snapshot():
-        out.setdefault(r["sid"], r)
-    return out
+        if r["sub"]:
+            subs.setdefault(r["sid"], []).append(r)
+        else:
+            own.setdefault(r["sid"], r)
+    for a in agents:
+        r, waiting = own.get(a.get("id")), subs.get(a.get("id")) or []
+        if waiting:
+            a["sub_asks"] = len(waiting)
+            if not r and a.get("asks"):             # its window shows the dialog of a sub-agent
+                r = waiting[0]
+        if r:
+            a.update(asks=r["kind"], ask=r["id"], status="stuck",
+                     activity={"k": "asks", "kind": r["kind"], "mode": a.get("mode")})

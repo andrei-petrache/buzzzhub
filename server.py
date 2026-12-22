@@ -14,7 +14,9 @@ import hmac
 import json
 import os
 import re
+import select
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -2281,6 +2283,19 @@ class H(BaseHTTPRequestHandler):
     def _json(self, obj, code=200, headers=()):
         self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", code, headers)
 
+    def _gone(self):
+        """Has the other side closed the connection? Then its hook ended: the agent was stopped or answered."""
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+        except (OSError, ValueError):
+            return True
+
+    def _answer_hook(self, out):
+        try:
+            self._json(out)
+        except OSError:                             # the hook ended meanwhile
+            self.close_connection = True
+
     def _result(self, r):
         ok, msg, params = r
         return self._json({"ok": ok, "msg": msg, "p": params})
@@ -2357,11 +2372,7 @@ class H(BaseHTTPRequestHandler):
             out["schedules"] = schedules.snapshot(load_config())
             out["asks"] = asks.snapshot()
             out["ask_windows"] = all(asks.installed(h) for h in [moving.MAIN] + moving.homes())
-            waiting = asks.pending()
-            for a in (a for p in out.get("projects", []) for a in p.get("agents", [])):
-                if a.get("id") in waiting:            # an agent that waits for your answer in BuzzzHub
-                    a.update(asks=waiting[a["id"]]["kind"], ask=waiting[a["id"]]["id"], status="stuck",
-                             activity={"k": "asks", "kind": waiting[a["id"]]["kind"], "mode": a.get("mode")})
+            asks.mark(a for p in out.get("projects", []) for a in p.get("agents", []))
             if self.remote:
                 out["remote"] = True                # the page hides what a phone may not do
             else:
@@ -2410,7 +2421,7 @@ class H(BaseHTTPRequestHandler):
                 info = (running_sessions() or {}).get(sid)
             window = bool(info) and info.get("kind") not in ("background", "bg")
             if not window:                          # the hook from Claude's settings is only for windows (not `claude -p`)
-                return self._json({} if d.get("window") else asks.wait(d))
+                return self._answer_hook({} if d.get("window") else asks.wait(d, gone=self._gone))
             if d.get("hook_event_name") != "PermissionRequest":
                 return self._json({})               # holding this one would keep the question off its window
             since = time.time()
@@ -2421,7 +2432,7 @@ class H(BaseHTTPRequestHandler):
                 if now and now.get("status") != "waiting" and time.time() - since > 10:
                     return False
                 return not asks.answered(asks.transcript(d), d.get("tool_name"), d.get("tool_input"), since)
-            return self._json(asks.wait(d, alive=alive))
+            return self._answer_hook(asks.wait(d, alive=alive, gone=self._gone))
         if self.path == "/api/bridge":
             if "--demo" in sys.argv:
                 return self._json({"ok": False, "error": "BuzzzHub runs in demo mode."})

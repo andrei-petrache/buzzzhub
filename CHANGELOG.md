@@ -2,6 +2,13 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
+## Unreleased
+
+- **An agent is no longer shown as blocked while only its sub-agents wait for you.** It keeps its real status, and every request has its own row in the Inbox, with the sub-agent's name. Before, only the oldest request was listed.
+- An agent that waits for your answer says "Needs you" instead of "Blocked".
+- A request disappears within seconds when its agent was stopped, instead of staying up to 25 minutes.
+- High token use is reported once an hour for the same agent or project, not every five minutes; an alert that becomes critical still comes at once.
+
 ## 0.5.0 (2026-12-22): The Hive, your phone and approvals in one place
 
 - **🐝 The Hive, a living 3D view of your agents** (Studio → The Hive). It replaces the rooms of the classic view. Every project is an island of honeycomb and every agent a small robot bee that does on its cell what the real agent does: types in a terminal, edits, reads, searches the web, sleeps in its cocoon. Sub-agents circle around it, messages fly as comets, the jar in the middle fills with the tokens of the last 24 hours, and an agent that needs you stands under a beam of light. Click a bee for its panel, write to anyone from the bar at the bottom (`@` picks the agent), take the automatic tour (T). The light follows your clock. It works on a phone, uses no tokens and no downloaded libraries. The detailed usage report stays where it was; without WebGL2 you get the simple rooms.

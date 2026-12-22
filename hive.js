@@ -467,7 +467,7 @@ function startHive(){
       + one(STATE.ask, fmtTok(u.hour?.tok || 0), L('tokeni/oră', 'tokens/hour'), `<svg width="66" height="20" viewBox="0 0 66 20" aria-hidden="true">${bars.map((v, i) => { const h = Math.max(1.5, v/top*20); return `<rect x="${i*3}" y="${20-h}" width="2" height="${h}" rx="1" fill="#ffc24d"/>`; }).join('')}</svg>`));
   }
   function asksBar(){
-    const agents = all(), rows = (DATA.asks || []).map(q => ({id:q.id, a:agents.find(a => a.id === q.sid), text:q.kind === 'question' ? L('îți pune o întrebare', 'has a question for you') : L('cere permisiunea: ', 'asks permission: ') + (q.tool || '')}));
+    const agents = all(), rows = (DATA.asks || []).map(q => ({id:q.id, a:agents.find(a => a.id === q.sid), text:(q.sub ? L('(un sub-agent) ', '(a sub-agent) ') : '') + (q.kind === 'question' ? L('îți pune o întrebare', 'has a question for you') : L('cere permisiunea: ', 'asks permission: ') + (q.tool || ''))}));
     agents.filter(a => a.asks && !rows.some(r => r.a === a)).forEach(a => rows.push({a, text:speech(a)}));
     put('#h-asks', rows.slice(0, 3).map(r => `<div><i>✋</i><p><b>${e(r.a?.title || 'Agent')}</b> ${e(r.text)}</p>${r.a ? btn('bee:' + r.a.id, L('Mergi la el', 'Go there')) : ''}${r.id ? btn('ask:' + r.id, L('Răspunde', 'Answer'), '', 'go') : ''}</div>`).join('') + (rows.length > 3 ? `<small>+${rows.length-3}</small>` : ''));
   }

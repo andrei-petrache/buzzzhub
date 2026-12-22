@@ -47,7 +47,7 @@ function startStudio(){
   const time=ts=>new Date(ts*1000).toLocaleTimeString(LANG==='ro'?'ro-RO':'en-GB',{hour:'2-digit',minute:'2-digit'});
   const dot=(color='var(--s-ok)')=>`<i class="s-dot" style="background:${color}"></i>`;
   const button=(act,body,cls='',title='')=>`<button class="${cls}" data-act="${e(act)}" ${title?`title="${e(title)}" aria-label="${e(title)}"`:''}>${body}</button>`;
-  const tag=(a)=>`<span class="s-tag ${a.status}">${dot('currentColor')}${states()[a.status]||e(a.status)}</span>`;
+  const tag=(a)=>a.asks?`<span class="s-tag asks">${dot('currentColor')}${L('Așteaptă răspuns','Needs you')}</span>`:`<span class="s-tag ${a.status}">${dot('currentColor')}${states()[a.status]||e(a.status)}</span>`;
   const brand=a=>`<span class="s-engine ${a.engine==='codex'?'cx':''}" title="${e(a.engine)}">${a.engine==='codex'?i('stack',17):'<svg width="18" height="18" viewBox="0 0 20 20">'+Array.from({length:12},(_,k)=>`<path d="M10 7V1.6" transform="rotate(${30*k} 10 10)" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`).join('')+'</svg>'}</span>`;
   const shell=document.createElement('div');shell.id='studio';
   document.body.insertBefore(shell,$('#main'));
@@ -85,7 +85,7 @@ function startStudio(){
     for(const a of list){
       const m=a.usage?.minute||{},acc=agentAccount(a);
       let label,icon='alert',level=1;
-      if(a.ask){hits.push({act:'ask:'+a.ask,title:a.title,detail:'✋ '+(a.asks==='approval'?L('Cere permisiunea · răspunde aici','Asks for permission · answer here'):L('Te întreabă · răspunde aici','Asks you · answer here')),icon:'alert',level:-1,age:a.age});continue;}
+      if(a.ask)continue;                                  // its requests are listed below, one row each
       if(a.status==='stuck'){label=activity(a);level=0;}
       else if(looping(m)){label=L('Eroare repetată','Repeated error')+' × '+m.loop.n;level=0;}
       else if(m.burn>=limit()){label=fmtTok(m.burn)+' '+L('tokeni / min','tokens / min');icon='bolt';}
@@ -94,7 +94,11 @@ function startStudio(){
       if(label)hits.push({act:'agent:'+a.id,title:a.title,detail:label,icon,level,age:a.age});
     }
     const known=new Set(agents().map(a=>a.id));
-    if(!PROJ)for(const r of DATA.asks||[])if(!known.has(r.sid))hits.push({act:'ask:'+r.id,title:'Agent #'+r.sid.slice(0,6),detail:'✋ '+(r.kind==='approval'?L('Cere permisiunea · răspunde aici','Asks for permission · answer here'):L('Te întreabă · răspunde aici','Asks you · answer here')),icon:'alert',level:-1});
+    for(const r of DATA.asks||[]){
+      const a=list.find(x=>x.id===r.sid);
+      if(!a&&(PROJ||known.has(r.sid)))continue;
+      hits.push({act:'ask:'+r.id,title:a?a.title:'Agent #'+r.sid.slice(0,6),age:DATA.now-r.t,detail:'✋ '+(r.sub?subName(a,r)+' · ':'')+(r.kind==='approval'?L('Cere permisiunea · răspunde aici','Asks for permission · answer here'):L('Te întreabă · răspunde aici','Asks you · answer here')),icon:'alert',level:-1});
+    }
     for(const p of DATA.profiles||[]){
       if(p.paused||PROJ&&!list.some(a=>a.profile===p.name||a.cwd===p.folder))continue;
       if(p.left!=null&&p.left<=p.reserve)hits.push({act:'router',title:p.name,detail:`${Math.round(p.left)}% ${L('rămas','left')} · ${L('rezervă','reserve')} ${p.reserve}%`,icon:'bolt',level:1});

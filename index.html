@@ -1215,11 +1215,15 @@ function projectMessage(name){
 }
 
 // ---------------------------------------------------------------- ✋ an agent waits for you (asks.py)
+function subName(a, r){          // the sub-agent a request comes from
+  const s = r.sub && a && a.subagents.find(x => x.id === r.sub || x.id === 'agent-' + r.sub);
+  return rt('Sub-agent','Sub-agent') + (s && s.description ? ': ' + s.description : '');
+}
 function askModal(id){
   const r = (DATA.asks || []).find(x => x.id === id);
   if (!r) return toast({ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
   const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === r.sid);
-  const who = a ? esc(a.title) + ' · ' + esc(a.project) : rt('Agent','Agent');
+  const who = (a ? esc(a.title) + ' · ' + esc(a.project) : rt('Agent','Agent')) + (r.sub ? '<br>' + esc(subName(a, r)) : '');
   const pre = 'white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;font-size:13px;margin:6px 0 0';
   const body = r.kind === 'approval'
     ? `<p class="note">${who}</p><p><b>${rt('Vrea să folosească','Wants to use')} ${esc(r.tool)}</b></p>
@@ -2343,6 +2347,9 @@ function renderPanel(){
         ${a.ask ? `<button class="send" id="ask-here">✋ ${rt('Răspunde aici','Answer here')}</button>`
           : `<button class="term" id="term2" ${SENDING?'disabled':''}>${t(a.mode==='background'?'btn_answer':'btn_show')}</button>
             ${a.mode!=='background' && !DATA.ask_windows ? `<button class="sleep" id="ask-win">${rt('Vreau să răspund de aici','I want to answer from here')}</button>` : ''}`}</div>` : ''}
+      ${(DATA.asks || []).filter(r => r.sub && r.sid === a.id && r.id !== a.ask).map(r => `<div class="ask"><span style="font-size:26px">${r.kind==='approval'?'✋':'🙋'}</span>
+        <p><b>${esc(subName(a, r))}</b> ${r.kind==='approval' ? rt('cere permisiunea','asks for permission') : rt('te întreabă ceva','has a question')}</p>
+        <button class="send" data-ask="${esc(r.id)}">✋ ${rt('Răspunde aici','Answer here')}</button></div>`).join('')}
       ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
       ${!cx && !a.wsl && (DATA.codex || {}).available ? (() => { const r = a.review;
         if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${t('rv_btn')}</button></div>`;
@@ -2450,6 +2457,7 @@ function renderPanel(){
   if ($('#rv-x')) $('#rv-x').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_close', id: a.id}, false); };
   if ($('#term2')) $('#term2').onclick = open;
   if ($('#ask-win')) $('#ask-win').onclick = askWindows;
+  document.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => askModal(b.dataset.ask));
   if ($('#ask-here')) $('#ask-here').onclick = () => askModal(a.ask);
   if ($('#sleep')) $('#sleep').onclick = () => {
     if (SENDING) return;

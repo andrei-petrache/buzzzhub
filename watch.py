@@ -16,7 +16,7 @@ import repeats
 
 FILE = Path(__file__).resolve().parent / "cache" / "alerts.json"
 EVERY = 15                  # s between two checks
-QUIET = 300                 # s before the same agent is reported again at the same level
+QUIET = 3600                # s before the same agent is reported again at the same level
 KEEP = 20
 DEFAULTS = {"limit": 50_000, "notify": True, "lang": "en"}
 _lock = threading.Lock()
@@ -106,7 +106,9 @@ def check(projects, profiles, cfg, now=None):
     now = now or time.time()
     old = history()
     active = {r["key"] for r in old if r.get("until", 0) > now}
-    new = [dict(a, at=now) for a in find(projects, profiles, settings(cfg)["limit"], now) if a["key"] not in active]
+    worse = {k.replace(":critical", ":warning").replace(":True", ":False") for k in active}
+    new = [dict(a, at=now) for a in find(projects, profiles, settings(cfg)["limit"], now)
+           if a["key"] not in active | worse]       # after a critical alert, "still high" is no news
     if new:
         # an account alert must survive until its reset, even when many agents are reported after it
         rows = new + old
