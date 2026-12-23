@@ -105,6 +105,11 @@ def check(projects, profiles, cfg, now=None):
     """Adds what is new to the history and returns it. The same alert comes back only after its time is over."""
     now = now or time.time()
     old = history()
+    fine = {f"quota:{p['name']}:{slot}:{int(w['reset'])}" for p in profiles or [] for slot, w in p["windows"].items()
+            if w["reset"] and not w["stale"] and 100 - w["used"] > p["reserve"]}
+    if any(r["key"] in fine and r.get("until", 0) > now for r in old):      # reset by hand: warn again next time
+        old = [dict(r, until=now) if r["key"] in fine else r for r in old]
+        _store(old)
     active = {r["key"] for r in old if r.get("until", 0) > now}
     worse = {k.replace(":critical", ":warning").replace(":True", ":False") for k in active}
     new = [dict(a, at=now) for a in find(projects, profiles, settings(cfg)["limit"], now)

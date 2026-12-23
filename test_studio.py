@@ -53,8 +53,11 @@ class Tasks(unittest.TestCase):
         import accounts, routing, time
         rows = [dict(engine=engine, home=Path(engine)) for engine in ("claude", "codex")]
         reset = int(time.time()) + 600
+
+        def routing_keep(home, got):            # nothing written on the disk
+            routing.reported[home] = got
         rate = {"rateLimits": {"primary": {"usedPercent": 19, "resetsAt": reset, "windowDurationMins": 300}}}
-        with patch.object(routing, "profiles", return_value=rows), patch.object(routing, "reported", {}), \
+        with patch.object(routing, "profiles", return_value=rows), patch.object(routing, "reported", {}), patch.object(accounts, "keep", routing_keep), \
                 patch.object(routing, "client", return_value=("codex", {})), \
                 patch.object(accounts, "codex_status", return_value=rate), \
                 patch.object(accounts, "read_limits", side_effect=OSError):

@@ -18,6 +18,7 @@ TTL = 60
 SIGNED_TTL = 600            # a login that works is asked again rarely: each check starts the client
 
 
+LIMITS = Path(__file__).resolve().parent / "cache" / "limits.json"
 LIMITS_TTL = 300            # s between two readings of the limits
 _asked = {}
 _LINE = re.compile(r"^Current (session|week \(all models\)): (\d+(?:\.\d+)?)% used(?:.*?resets (.+?))?\s*(?:\([^()]*\))?$", re.M)
@@ -55,6 +56,29 @@ def limits(text, now):
     return out
 
 
+def keep(home, got):
+    """Remembers an answer also for the next start: until the first new one, the old status line would be shown."""
+    routing.reported[home] = got
+    try:
+        with _lock:
+            LIMITS.parent.mkdir(exist_ok=True)
+            tmp = LIMITS.with_suffix(".tmp")
+            tmp.write_text(json.dumps(routing.reported.copy()), encoding="utf-8")
+            tmp.replace(LIMITS)
+    except OSError:
+        pass
+
+
+def restore():
+    try:
+        d = json.loads(LIMITS.read_text(encoding="utf-8"))
+        for home, got in d.items():
+            if isinstance(got, dict):
+                routing.reported.setdefault(home, got)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def read_limits(p, claude):
     """Claude's own /usage command: no request to a model, no tokens, works for every signed-in profile."""
     exe, env = routing.client(p, claude)
@@ -71,7 +95,7 @@ def poll(claude, force=None):
         try:
             got = read_limits(p, claude)
             if len(got) > 1:
-                routing.reported[key] = got
+                keep(key, got)
         except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             pass
     try:
@@ -111,7 +135,7 @@ def refresh_limits(claude):
                         got[key] = dict(used_percent=w["usedPercent"], resets_at=w.get("resetsAt"),
                                         window_minutes=w.get("windowDurationMins"))
             if routing.windows_of(got, time.time()):
-                routing.reported[str(p["home"])] = got
+                keep(str(p["home"]), got)
                 return True
         except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
             pass

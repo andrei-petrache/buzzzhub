@@ -70,6 +70,14 @@ class WatchTests(unittest.TestCase):
             self.assertEqual(self.check(profiles=[high], later=3), [])
         self.assertEqual(len(self.check(profiles=[account(95, self.now + 19_000)], later=1000)), 1)
 
+    def test_a_limit_reset_by_hand_warns_again(self):
+        end = self.now + 9000
+        self.assertEqual(len(self.check(profiles=[account(100, end)])), 1)
+        self.assertEqual(self.check(profiles=[account(100, end)], later=1), [])
+        self.assertEqual(self.check(profiles=[account(2, end)], later=2), [])
+        self.assertEqual(self.check(profiles=[account(91, end)], later=3)[0]["value"], 91)
+        self.assertEqual(self.check(profiles=[account(92, end)], later=4), [])
+
     def test_same_session_is_not_counted_twice(self):
         row = {"session": "xyz", "burn": 70_000}
         p = account(0, self.now + 9, agents=[row])
@@ -154,10 +162,15 @@ class AccountTests(unittest.TestCase):
         self.assertIsNone(accounts.reset_time("Feb 31, 5pm", self.NOW))
         self.assertIsNone(accounts.reset_time("soon", self.NOW))
 
-    def test_old_status_line_cannot_lower_the_number(self):
-        w = lambda used, reset, at: {"primary": dict(used_percent=used, resets_at=reset, observed=at)}
+    def test_old_status_line_cannot_change_the_number(self):
+        w = lambda used, reset, at, **x: {"primary": dict(used_percent=used, resets_at=reset, observed=at, **x)}
         pick = lambda a, b: routing.merge(a, b)["primary"]
-        self.assertEqual(pick(w(84, 5000, 99), w(100, 5030, 50)), dict(used_percent=100, resets_at=5030, observed=99))
+        self.assertEqual(pick(w(84, 5000, 99, raised=9), w(100, 5030, 50)), dict(used_percent=100, resets_at=5030, observed=50))
+        self.assertEqual(pick(w(100, 5000, 99, raised=9), w(2, 5000, 50))["used_percent"], 2)     # reset by hand
+        self.assertEqual(pick(w(8, 5000, 99, raised=70), w(2, 5000, 50))["used_percent"], 8)      # used since then
+        self.assertEqual(pick(w(5, 5000, 99, raised=70), w(6, 5000, 50))["used_percent"], 6)
+        self.assertEqual(pick(w(2, 5000, 99), w(100, 5000, 50))["used_percent"], 2)               # Codex: the newer
+        self.assertEqual(pick(w(2, 5000, 40), w(100, 5000, 50))["used_percent"], 100)
         self.assertEqual(pick(w(84, 5000, 99), w(3, 23000, 50))["used_percent"], 3)        # a new window
         self.assertEqual(pick(w(84, 5000, 50), w(0, None, 99))["used_percent"], 0)
         self.assertEqual(routing.merge({}, None), {"observed": 0})
@@ -167,8 +180,19 @@ class AccountTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             claude_quota.record(home, data(100, 5000), 10)
-            self.assertEqual(claude_quota.record(home, data(84, 5000), 20)["primary"]["used_percent"], 100)
+            got = claude_quota.record(home, data(84, 5000), 20)["primary"]
+            self.assertEqual((got["used_percent"], got["raised"], got["observed"]), (100, 10, 20))
+            self.assertEqual(claude_quota.record(home, data(100, 5000), 30)["primary"]["raised"], 10)
             self.assertEqual(claude_quota.record(home, data(2, 23000), 5001)["primary"]["used_percent"], 2)
+
+    def test_answers_survive_a_restart(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(accounts, "LIMITS", Path(tmp) / "c" / "limits.json"):
+            with patch.object(routing, "reported", {}):
+                accounts.restore()                      # no file yet
+                accounts.keep("home", {"observed": 5})
+            with patch.object(routing, "reported", {}):
+                accounts.restore()
+                self.assertEqual(routing.reported, {"home": {"observed": 5}})
 
     def test_app_session_belongs_to_the_paying_account(self):
         s = usage._new_state()

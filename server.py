@@ -2332,6 +2332,7 @@ def start_watch():
     automation.start(load_config, remote_read, remote_execute, PORT)
     # ⏰ the previous run of a schedule is still working: the next one waits for it
     schedules.start(load_config, CLAUDE, new_agent, lambda sid: (_latest.get(sid) or {}).get("status") == "working")
+    accounts.restore()                          # before the first check: no alert from an old status line
     watch.start(remote_read, load_config, automation.record, automation.outgoing)
     asks.on_new = tell_ask
 

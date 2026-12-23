@@ -207,8 +207,11 @@ def profiles():
 
 
 def merge(a, b):
-    """Two reports of one account. In the same window use only grows, so the higher number is the true one:
-    an idle terminal redraws its status line with an old number and a new time."""
+    """What a session wrote (a) and what the client answered when it was asked (b), for one account.
+
+    An idle terminal redraws its status line with an old number and a new time, so in the same window the time of a
+    status line says nothing; "raised", when its number last went up, does. A number can also go down inside a window:
+    the limit was reset by hand. Then only the client's answer knows."""
     out = {}
     for key in ("primary", "secondary", "spend"):
         both = []
@@ -220,7 +223,12 @@ def merge(a, b):
             x, y = both
             rx, ry = x.get("resets_at") or 0, y.get("resets_at") or 0
             if abs(rx - ry) <= 120:
-                both = [dict(max(both, key=lambda w: w["used_percent"]), observed=max(x["observed"], y["observed"]))]
+                if x.get("raised", x["observed"]) <= y["observed"]:
+                    pick = y
+                else:
+                    pick = max(both, key=lambda w: w["used_percent"]) if "raised" in x else x
+                same = x["used_percent"] == y["used_percent"]
+                both = [dict(pick, observed=max(x["observed"], y["observed"]) if same or pick is x else pick["observed"])]
             elif rx and ry:
                 both = [x if rx > ry else y]
             else:                                   # one says "not started": the newer report is right
@@ -298,6 +306,9 @@ def inspect_profile(p, now):
         try:
             raw = json.loads((home / "buzzz-quota.json").read_text(encoding="utf-8"))
             rate = raw if isinstance(raw,dict) else {}
+            for w in rate.values():
+                if isinstance(w, dict):
+                    w.setdefault("raised", 0)       # written before this was noted: unknown, so an answer goes first
         except (OSError, ValueError):
             rate = {}
     if not cx or str(home) in reported:

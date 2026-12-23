@@ -12,7 +12,7 @@ def snapshot(data, now):
     for key, name in (("five_hour", "primary"), ("seven_day", "secondary"), ("spend_limit", "spend")):
         w = limits.get(key)
         if w and all(type(w.get(k)) in (int, float) for k in ("used_percentage", "resets_at")):
-            result[name] = {"used_percent": w["used_percentage"], "resets_at": w["resets_at"], "observed": now}
+            result[name] = {"used_percent": w["used_percentage"], "resets_at": w["resets_at"], "observed": now, "raised": now}
     return result
 
 
@@ -28,9 +28,10 @@ def record(home, data, now):
             if prev.get("resets_at",0) > now and prev.get("observed",old["observed"]) > snap.get(key,{}).get("observed",0):
                 snap[key] = dict(prev, observed=prev.get("observed",old["observed"]))
             elif (key in snap and abs(prev.get("resets_at",0) - snap[key]["resets_at"]) <= 120
-                  and prev.get("used_percent",0) > snap[key]["used_percent"]):
-                # Same window, lower number: an idle terminal redrew an old value. Use only grows until the reset.
-                snap[key]["used_percent"] = prev["used_percent"]
+                  and prev.get("used_percent",0) >= snap[key]["used_percent"]):
+                # Same window, lower number: an idle terminal redrew an old value, or the limit was reset by hand.
+                # Not known here; "raised" keeps its old time, and routing.merge() then trusts a later /usage answer.
+                snap[key].update(used_percent=prev["used_percent"], raised=prev.get("raised", 0))
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         pass
     tmp = home / f".buzzz-quota-{os.getpid()}.tmp"
