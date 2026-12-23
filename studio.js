@@ -104,8 +104,6 @@ function startStudio(){
       if(p.left!=null&&p.left<=p.reserve)hits.push({act:'router',title:p.name,detail:`${Math.round(p.left)}% ${L('rămas','left')} · ${L('rezervă','reserve')} ${p.reserve}%`,icon:'bolt',level:1});
       else if(p.account?.kind==='off')hits.push({act:'router',title:p.name,detail:L('Autentificare necesară','Sign-in needed'),icon:'alert',level:1});
     }
-    const auto=DATA.automation;
-    if(!PROJ&&auto?.configured&&auto.checked&&DATA.now-auto.checked<75&&!auto.online)hits.push({act:'page:automation',title:'n8n',detail:L('Oprit: alertele nu ajung pe Telegram','Not running: alerts do not reach Telegram'),icon:'alert',level:1});
     for(const t of tasks())if(t.state==='review'&&(!PROJ||t.project===PROJ))hits.push({act:'task:'+t.id,title:t.title,detail:L('Verifică sarcina','Review task'),icon:'board',level:2});
     return hits.sort((a,b)=>a.level-b.level||(b.age||0)-(a.age||0));
   }

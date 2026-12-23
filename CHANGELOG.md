@@ -5,7 +5,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 ## Unreleased
 
 - **A message to a running agent costs about 15 times less.** The short relay that carries it now loads only the tool it needs: about 9 thousand tokens instead of 130 to 175 thousand in our own use (Haiku, mostly cached).
-- Studio → Usage says what BuzzzHub itself spent on carrying messages, and the Inbox says when the local n8n is not running, because alerts do not reach Telegram then.
+- Studio → Usage says what BuzzzHub itself spent on carrying messages.
 - **A speedometer for every agent.** It shows how many new tokens the agent and its sub-agents used in the last minute; red begins at your alert limit. The agent's panel also says how much was only re-read from the cache.
 - **See an agent's sub-agents right in the list.** The line under an agent says how many it has and how many work now. Click it to see what each one does, how fast it uses tokens, and to answer the ones that wait for you.
 - **An agent is no longer shown as blocked while only its sub-agents wait for you.** It keeps its real status, and every request has its own row in the Inbox, with the sub-agent's name. Before, only the oldest request was listed.
