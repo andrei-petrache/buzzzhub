@@ -21,6 +21,8 @@ The computer must be on and awake, with BuzzzHub open.
 
 See agents, usage, limits and tasks; write to an agent; put it to sleep, compact it, change its model, name or project; start a new agent in the background; edit tasks; add, edit, delete and run scheduled tasks.
 
+**A written "yes" is not an approval.** A message to a running agent arrives through another Claude session, and Claude never treats such a message as your consent, for example to publish something. BuzzzHub tells the agent to ask you with a real question; the question appears in the Inbox and your answer there counts as yours.
+
 When an agent asks for permission or asks you a question, answer it in the Inbox (✋): allow once, allow always, or say no with a message. The tab title shows how many agents wait. For agents you open yourself in a terminal, first click once on the computer: Studio → Automations → Phone → **Approvals from terminals**.
 
 Everything else is refused by the server: opening windows on the computer, deleting or moving agents, reviews, projects, accounts and sign-in, alerts, connections, and the phone settings themselves.

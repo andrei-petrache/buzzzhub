@@ -4,6 +4,8 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **An approval from the phone that counts.** Claude never takes a message sent to a running agent as your approval, because it arrives through another session. The message now tells the agent to ask with a real question instead; you answer it in the Inbox with one tap, and that answer is yours. Agents started in a project know this from the beginning.
+- An agent's request or question can be answered only from BuzzzHub's own page: a plain command sent to the local address is refused.
 - **Check the work.** An agent's panel opens what it changed: the files, the changed lines, its last answer and its last test run, with a warning if files were changed after that run. Click a line to write a note; all the notes go to the agent in one message. Works for uncommitted files, whole branches, single commits, worktrees and WSL. Only read, no tokens until you send.
 - A project's Git card also lists the worktrees where its agents changed files, not only the folders they were started in.
 - **Timeline.** An agent's panel opens what it really did, step by step: requests, messages, sub-agents, changed files, tests, Git, errors. Filter it, and click a line for the command or the error. Read from the agent's own transcript, only when you open it.

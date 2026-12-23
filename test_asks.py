@@ -279,6 +279,23 @@ class Requests(unittest.TestCase):
                 time.sleep(0.01)
             self.assertEqual(asks.snapshot(), [])
 
+    def test_only_the_page_answers(self):
+        def post(headers):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            self.addCleanup(c.close)
+            c.request("POST", "/api/manage", json.dumps({"op": "ask_answer", "id": "1", "choice": "allow"}),
+                      dict({"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"}, **headers))
+            return c.getresponse().status
+        with mock.patch.object(asks, "answer", return_value={"ok": True}) as answer, mock.patch.object(server, "PORT", self.port):
+            self.assertEqual(post({}), 403)
+            self.assertEqual(post({"Origin": "https://example.com"}), 403)
+            answer.assert_not_called()
+            self.assertEqual(post({"Origin": f"http://127.0.0.1:{self.port}"}), 200)
+
+    def test_a_relayed_message_says_how_to_ask(self):
+        for text in server.SIGNATURE.values():
+            self.assertIn("AskUserQuestion", text.format(who="me"))
+
     def test_allowed_by_claude_itself_ends_the_request(self):
         now = datetime.now(timezone.utc).isoformat()
         with tempfile.TemporaryDirectory() as tmp:
