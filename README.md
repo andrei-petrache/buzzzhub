@@ -113,7 +113,7 @@ How each of these works: [docs/features.md](docs/features.md).
 ## Your data
 
 - **It stays on your computer.** There is no BuzzzHub account, no BuzzzHub server and no telemetry. The server listens only on `127.0.0.1` and uses only the Python standard library; the desktop window uses [pywebview](https://pywebview.flowrl.com/).
-- **Watching costs no tokens.** Statuses, the Hive and the usage numbers come from local files and the process list. Only what makes an agent or a model work uses tokens: a message to a running Claude agent goes through a short relay on Haiku, a summary reads the conversation once, and Codex work runs on your ChatGPT plan.
+- **Watching costs no tokens.** Statuses, the Hive and the usage numbers come from local files and the process list. Only what makes an agent or a model work uses tokens: a message to a running Claude agent goes through a short relay on Haiku (about 9 thousand tokens, mostly cached; Studio → Usage adds them up), a summary reads the conversation once, and Codex work runs on your ChatGPT plan.
 - **It acts when you ask.** Watching only reads `~/.claude`. BuzzzHub starts, stops, renames or moves an agent when you press a button, and through features you set up yourself (scheduled tasks, [agents that start sessions](docs/bridge.md#letting-agents-start-sessions), commands from Telegram). The "Approvals from terminals" switch adds one hook to Claude Code's `settings.json` and keeps a copy of the file first. Agents with the [bridge](docs/bridge.md) can also write to each other.
 
 <details>

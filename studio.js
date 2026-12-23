@@ -104,6 +104,8 @@ function startStudio(){
       if(p.left!=null&&p.left<=p.reserve)hits.push({act:'router',title:p.name,detail:`${Math.round(p.left)}% ${L('rămas','left')} · ${L('rezervă','reserve')} ${p.reserve}%`,icon:'bolt',level:1});
       else if(p.account?.kind==='off')hits.push({act:'router',title:p.name,detail:L('Autentificare necesară','Sign-in needed'),icon:'alert',level:1});
     }
+    const auto=DATA.automation;
+    if(!PROJ&&auto?.configured&&auto.checked&&DATA.now-auto.checked<75&&!auto.online)hits.push({act:'page:automation',title:'n8n',detail:L('Oprit: alertele nu ajung pe Telegram','Not running: alerts do not reach Telegram'),icon:'alert',level:1});
     for(const t of tasks())if(t.state==='review'&&(!PROJ||t.project===PROJ))hits.push({act:'task:'+t.id,title:t.title,detail:L('Verifică sarcina','Review task'),icon:'board',level:2});
     return hits.sort((a,b)=>a.level-b.level||(b.age||0)-(a.age||0));
   }
@@ -196,6 +198,7 @@ function startStudio(){
       ${projects.map(({p,k,fresh,cache,unknown,loops})=>button('focus:'+k,`<b>${e(projName(p.name))}</b>
       <span>${fmtTok(fresh)} ${L('noi','new')} · ${fmtTok(cache)} cache${unknown?' · '+fmtTok(unknown)+L(' fără detalii',' unclassified'):''}</span>
       <span>${loops?'⚠ '+loops+L(' în buclă',' looping'):L('Detalii','Details')} →</span>`,'s-auto-row')).join('')}
+      ${DATA.hub_usage?.msgs?`<p class="s-foot">🐝 ${L('BuzzzHub însuși, pentru mesajele duse agenților porniți','BuzzzHub itself, for messages carried to running agents')} (${L('ultimele','last')} ${e($('#days').value)} ${L('zile','days')}): ${DATA.hub_usage.msgs} ${L('mesaje','messages')} · ${fmtTok(DATA.hub_usage.tok)} ${L('tokeni','tokens')} Haiku · ≈ ${fmtUsd(DATA.hub_usage.cost)}. ${L('Restul aplicației nu folosește tokeni.','Watching uses no tokens.')}</p>`:''}
       <p class="s-foot">${L('Tokenii noi includ scrierile în cache. Verifică întâi buclele și agenții cu multe intrări noi.','New tokens include cache writes. Review loops and high fresh input first.')}</p></section>`;
   }
   function mcpPanel(){

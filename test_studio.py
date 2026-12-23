@@ -11,6 +11,23 @@ import demo
 BASE = Path(__file__).resolve().parent
 
 
+class Relay(unittest.TestCase):
+    def test_a_message_loads_only_what_it_needs(self):
+        import server
+        a = dict(id="s", title="Lead", engine="claude", wsl=False, running=True, live_name="Lead", asks=None)
+        done = subprocess.CompletedProcess([], 0, json.dumps(dict(result="OK", usage=dict(input_tokens=9))).encode(), b"")
+        with patch.dict(server._latest, {"s": a}), patch.object(server, "CLAUDE", "claude"), \
+                patch.object(server, "load_config", return_value={}), patch.object(server, "_env", return_value={}), \
+                patch.object(server, "RELAY_DIR", Path(tempfile.gettempdir())), \
+                patch.object(server, "log_message") as log, patch.object(server.subprocess, "run", return_value=done) as run:
+            self.assertEqual(server.send("s", "salut")[:2], (True, "relayed"))
+        cmd = run.call_args.args[0]
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "SendMessage,ListAgents")
+        self.assertIn("salut", run.call_args.kwargs["input"].decode("utf-8"))
+        self.assertEqual(log.call_args.kwargs["relay_tok"], 9)
+
+
 class Speed(unittest.TestCase):
     def test_each_sub_agent_has_its_speed(self):
         import usage
