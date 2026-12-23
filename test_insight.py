@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import gitinfo
+import review
 import signals
 import timeline
 import usage
@@ -172,6 +173,105 @@ class Git(Base):
                 got = gitinfo.project(agents)
         self.assertEqual([(r["name"], r["main"], r["behind"], r["agents"]) for r in got], [("shop", True, 3, ["one", "in"])])
         self.assertTrue(all(c[:4] == ["wsl.exe", "-d", "Ubuntu", "--exec"] for c in asked))
+
+
+class Review(Git):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.dir / "shop"
+        self.repo.mkdir()
+        self.git(self.repo, "init", "-b", "main")
+        (self.repo / "a.txt").write_text("one\ntwo\nthree\n")
+        (self.repo / "old.txt").write_text("the same text, long enough to be seen as renamed\n" * 5)
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-m", "start")
+        self.wt = self.dir / "wt"
+        self.git(self.repo, "worktree", "add", "-b", "feat", str(self.wt))
+
+    test_repo_and_worktree = test_wsl_only_when_it_runs = None
+
+    def look(self, *edited):
+        return review.look("s", {"cwd": str(self.repo)}, {str(self.wt / f): n for n, f in enumerate(edited)})
+
+    def test_all_the_work_of_a_branch(self):
+        (self.wt / "a.txt").write_text("one\n2\nthree\n")
+        self.git(self.wt, "commit", "-am", "a changed")
+        self.git(self.wt, "mv", "old.txt", "ă [new].txt")
+        (self.wt / "n.txt").write_text("hello\n")
+        (self.wt / ".env").write_text("TOKEN=abc\n")
+        index = (self.repo / ".git/worktrees/wt/index").read_bytes()
+        first, second = self.look("a.txt", "n.txt")
+        self.assertEqual((first["branch"], first["base"], first["landed"], [c["text"] for c in first["commits"]]),
+                         ("feat", "main", False, ["a changed"]))
+        self.assertEqual({f["path"]: (f["s"], f["add"], f["del"], f["mine"], f["hidden"]) for f in first["files"]},
+                         {"a.txt": ("M", 1, 1, True, False), "ă [new].txt": ("R", 0, 0, False, False),
+                          "n.txt": ("?", None, None, True, False), ".env": ("?", None, None, False, True)})
+        self.assertEqual((second["branch"], second["files"], second["landed"]), ("main", [], True))
+        top = first["folder"]
+        self.assertEqual(review.diff("s", top, "a.txt")["rows"],
+                         [["@", 1, 1, ""], [" ", 1, 1, "one"], ["-", 2, None, "two"], ["+", None, 2, "2"], [" ", 3, 3, "three"]])
+        self.assertEqual(review.diff("s", top, "n.txt")["rows"][1:], [["+", None, 1, "hello"]])
+        self.assertEqual(review.diff("s", top, "ă [new].txt")["rows"], [])
+        self.assertEqual(review.diff("s", top, ".env"), {"hidden": True, "rows": [], "cut": False})
+        cid = first["commits"][0]["id"]
+        self.assertEqual([(f["path"], f["mine"]) for f in review.commit("s", top, cid, {})], [("a.txt", False)])
+        self.assertEqual(len(review.diff("s", top, "a.txt", cid)["rows"]), 5)
+        self.assertEqual((self.repo / ".git/worktrees/wt/index").read_bytes(), index)
+
+    def test_the_page_gets_it(self):
+        import server
+        (self.wt / "a.txt").write_text("one\n")
+        agent = {"id": "s", "engine": "claude", "cwd": str(self.repo)}
+        events = [{"kind": "edit", "t": 9, "text": "a.txt", "ok": True, "detail": str(self.wt / "a.txt")}]
+        with patch.object(server, "_latest", {"s": agent}), patch.object(server, "agent_timeline", return_value={"events": events}), \
+                patch.object(server.usage.INDEX, "files", {}):
+            got = server.agent_review({"sid": ["s"]})
+            r = got["repos"][0]
+            self.assertEqual((got["ok"], got["tests"], r["files"][0]["mine"]), (True, None, True))
+            q = {"sid": ["s"], "folder": [r["folder"]]}
+            self.assertEqual(len(server.agent_review(dict(q, file=["a.txt"]))["rows"]), 4)
+            self.assertEqual(len(server.agent_review(dict(q, commit=[r["commits"][0]["id"]]))["files"]), 2)
+            self.assertFalse(server.agent_review(dict(q, file=["../x"]))["ok"])
+            self.assertFalse(server.agent_review({"sid": ["other"]})["ok"])
+
+    def test_only_what_was_listed_opens(self):
+        (self.dir / "private.txt").write_text("x")
+        top = self.look("a.txt")[0]["folder"]
+        self.assertIsNone(review.diff("s", top, "../private.txt"))
+        self.assertIsNone(review.diff("s", top, "a.txt"))               # not changed
+        self.assertIsNone(review.diff("s", str(self.dir), "a.txt"))
+        self.assertIsNone(review.diff("other", top, "a.txt"))
+        self.assertIsNone(review.commit("s", top, "--output=x", {}))
+        self.assertIsNone(review.diff("s", top, "a.txt", "HEAD~1"))
+
+    def test_first_files_of_a_new_repository(self):
+        new = self.dir / "new"
+        new.mkdir()
+        self.git(new, "init", "-b", "main")
+        (new / "a.txt").write_text("x\n")
+        self.git(new, "add", ".")
+        got = review.look("s", {"cwd": str(new)}, {})[0]
+        self.assertEqual([(f["path"], f["s"]) for f in got["files"]], [("a.txt", "A")])
+        self.assertEqual(review.diff("s", got["folder"], "a.txt")["rows"][1:], [["+", None, 1, "x"]])
+
+    def test_long_and_binary_files(self):
+        got, cut = review.rows("@@ -0,0 +1,9999 @@\n" + "+x\n" * 9999)
+        self.assertEqual((len(got), cut), (review.ROWS, True))
+        (self.wt / "b.bin").write_bytes(bytes(range(256)) * 9)
+        self.assertTrue(review.diff("s", self.look("b.bin")[0]["folder"], "b.bin")["binary"])
+
+    def test_secret_names(self):
+        for name in (".env", ".env.local", "a/id_rsa", "server.pem", "credentials.json", "app-secrets.yml", ".npmrc"):
+            self.assertTrue(review.secret(name), name)
+        for name in (".env.example", "secret_santa.py", "environment.ts", "keys.md", "credentials.py"):
+            self.assertFalse(review.secret(name), name)
+
+    def test_tests_before_the_last_change(self):
+        test = {"kind": "test", "t": 5, "text": "Run", "ok": True}
+        edit = lambda t, ok=True: {"kind": "edit", "t": t, "text": "a", "ok": ok}
+        self.assertFalse(review.tests([edit(1), test, edit(9, False)])["changed_after"])
+        self.assertTrue(review.tests([test, edit(9)])["changed_after"])
+        self.assertIsNone(review.tests([edit(1)]))
 
 
 if __name__ == "__main__":

@@ -146,6 +146,23 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 .modal{background:var(--card);color:var(--ink);border-radius:20px;box-shadow:var(--shadow);width:min(520px,100%);max-height:90vh;overflow:auto;padding:22px}
 .modal h3{margin:0 0 14px}
 .modal:has(#tl){width:min(860px,100%)}
+.modal:has(#rw){width:min(1000px,100%)}
+#rw select{width:100%;margin:10px 0}.rwt{font-size:13px;margin:10px 0}
+#rw-f{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.rwa summary{cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rwa .bubble{max-height:220px;overflow:auto;margin-top:8px}
+.rwf{border-top:1px solid var(--line);font-size:13px}.rwf:first-child{border-top:0}
+.rwf summary{display:flex;gap:10px;justify-content:space-between;padding:9px 2px;cursor:pointer;list-style:none;position:sticky;top:0;background:var(--card);z-index:1}
+.rwf summary::-webkit-details-marker{display:none}.rwf .tx{overflow-wrap:anywhere}.rwf .rs{white-space:nowrap;font-size:12px}
+.rwf em{font-style:normal;color:var(--muted);margin-right:6px}.rwf .ok{color:#3d9a5b}.rwf .bad{color:#e46565}
+.rwd{margin:0 0 10px;font:12px/1.55 ui-monospace,Consolas,monospace}.rwd .note{font-family:inherit}
+.dl{display:grid;align-items:start;grid-template-columns:44px 14px minmax(0,1fr);cursor:pointer}.dl:hover{outline:1px solid var(--muted);outline-offset:-1px}
+.dl button{all:unset;color:var(--muted);text-align:right;padding-right:8px;cursor:pointer;user-select:none}.dl button:focus-visible{outline:2px solid var(--work)}
+.dl i{font-style:normal;user-select:none}.dl span{white-space:pre-wrap;overflow-wrap:anywhere}
+.dl.add{background:color-mix(in srgb,#3d9a5b 17%,transparent)}.dl.del{background:color-mix(in srgb,#e46565 15%,transparent)}
+.dl.at{display:block;color:var(--muted);padding:5px 8px;cursor:default;background:color-mix(in srgb,var(--muted) 9%,transparent)}.dl.at:hover{outline:0}
+#rw-text,.rwn textarea{width:100%;box-sizing:border-box}#rw-text{margin-top:10px}
+.rwn{position:relative;margin-top:10px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;font-size:12.5px}.rwn small{color:var(--muted);overflow-wrap:anywhere}
+.rwn code{display:block;margin:3px 24px 6px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rwn button{position:absolute;top:4px;right:4px;border:0;background:none;color:var(--muted);cursor:pointer;padding:6px 9px}
 #tl{max-height:58vh;overflow:auto;margin:12px 0;padding-right:10px}
 #tl h4{margin:14px 0 6px;font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--card);padding:4px 0;z-index:1}
 .tlr{border-top:1px solid var(--line);font-size:13px}
@@ -1329,6 +1346,103 @@ async function timelineModal(id){          // what the agent really did, from it
   m.querySelector('#tl-note').textContent = rt('Doar ce a scris agentul în propriul jurnal, fără tokeni. „Teste” se recunosc după textul comenzii, iar „fără eroare” spune doar că acea comandă s-a încheiat fără eroare.','Only what the agent wrote in its own transcript; uses no tokens. "Tests" are recognised by the command\'s text, and "no error" only says that the command ended without an error.')
     + (data.cut ? ' ' + rt('Evenimentele mai vechi nu apar aici.','Older events are not shown.') : '');
 }
+const REVIEW = {};                          // agent -> {notes, text}: kept if you close the window before sending
+async function reviewModal(id, at){         // what the agent changed, line by line, and your notes to it
+  const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === id);
+  if (!a) return;
+  const mem = REVIEW[id] = REVIEW[id] || {notes: [], text: ''};
+  const ask = q => fetch('/api/review?' + new URLSearchParams({sid: id, ...q}), {cache:'no-store'}).then(r => r.json()).catch(() => ({ok:false}));
+  const files = n => n + ' ' + (LANG === 'ro' ? (n === 1 ? 'fișier' : n % 100 > 19 || n && !(n % 100) ? 'de fișiere' : 'fișiere') : n === 1 ? 'file' : 'files');
+  const m = modal('🔍 ' + rt('Verifică munca','Check the work') + ' · ' + esc(a.title), `<div id="rw"><p class="note">${rt('Se citește…','Reading…')}</p></div>
+    <div id="rw-notes"></div><textarea id="rw-text" rows="2" placeholder="${rt('Observații generale (opțional)','General notes (optional)')}">${esc(mem.text)}</textarea>
+    <p class="note">${rt('Apasă pe o linie ca să scrii o observație despre ea. Toate pleacă într-un singur mesaj, care consumă tokeni ca orice mesaj.','Click a line to write a note about it. All of them go in one message, which uses tokens like any message.')}</p>`,
+    async () => {
+      const text = message();
+      if (!text) return {ok:false, info:rt('Scrie întâi o observație.','Write a note first.')};
+      if (text.length > 7900) return {ok:false, info:rt('Prea mult text pentru un mesaj. Scurtează observațiile.','Too much text for one message. Shorten the notes.')};
+      const who = agentAccount(a);
+      if (who.warn && !confirm(who.text + '\n' + rt('Continui cu această sesiune?','Continue with this session?'))) return null;
+      const r = await post('/api/send', {id, text});
+      if (r.ok) delete REVIEW[id];
+      return r;
+    }, '📨 ' + rt('Trimite observațiile','Send the notes'));
+  const box = m.querySelector('#rw'), list = m.querySelector('#rw-notes'), general = m.querySelector('#rw-text');
+  general.oninput = () => mem.text = general.value;
+  const message = () => {
+    const notes = mem.notes.filter(n => n.text.trim());
+    if (!notes.length && !mem.text.trim()) return '';
+    return [rt('Am verificat ce ai schimbat. Observațiile mele:','I checked your changes. My notes:'),
+      ...notes.map((n, k) => `${k + 1}. ${n.file}:${n.line}${n.old ? rt(' (linie ștearsă)',' (removed line)') : ''} (${n.where})\n   > ${n.code.trim().slice(0, 160)}\n   ${n.text.trim()}`), mem.text.trim()].filter(Boolean).join('\n\n');
+  };
+  const drawNotes = () => {
+    list.innerHTML = mem.notes.map((n, k) => `<div class="rwn"><small>${esc(n.file)}:${n.line}</small><code>${esc(n.code.trim().slice(0, 120))}</code>
+      <textarea rows="2" data-n="${k}" aria-label="${rt('Observație','Note')} ${esc(n.file)}:${n.line}">${esc(n.text)}</textarea><button data-del="${k}" aria-label="${rt('Șterge observația','Remove the note')}">✕</button></div>`).join('');
+    list.querySelectorAll('textarea').forEach(x => x.oninput = () => mem.notes[x.dataset.n].text = x.value);
+    list.querySelectorAll('[data-del]').forEach(x => x.onclick = () => { mem.notes.splice(x.dataset.del, 1); drawNotes(); });
+  };
+  drawNotes();
+  const data = await ask({});
+  if (!m.isConnected) return;
+  if (!data.ok || !data.repos.length){
+    box.innerHTML = `<p class="note">${rt('Niciun proiect Git în folderele unde a lucrat acest agent, deci nu am ce compara.','No Git repository in the folders where this agent worked, so there is nothing to compare.')}</p>`;
+    return;
+  }
+  let R = Math.max(0, data.repos.findIndex(r => r.folder === at)), C = '';
+  const tests = () => {
+    const x = data.tests;
+    if (!x) return `⚪ ${rt('Niciun test găsit în jurnalul lui.','No test run found in its transcript.')}`;
+    const when = ago(DATA.now - x.t) + ' · ' + esc(x.text);
+    return (x.ok === false ? `🔴 <b>${rt('Ultimul test s-a încheiat cu eroare','The last test run ended with an error')}</b>` : x.ok ? `🟢 <b>${rt('Ultimul test s-a încheiat fără eroare','The last test run ended without an error')}</b>` : `⚪ <b>${rt('Test pornit, fără rezultat încă','Tests started, no result yet')}</b>`)
+      + ' · ' + when + (x.changed_after ? `<br>🟠 ${rt('A mai schimbat fișiere după acest test.','It changed files after that run.')}` : '');
+  };
+  const show = async () => {
+    const r = data.repos[R], main = r.base || rt('ultimul commit','the last commit');
+    const where = r.branch + (C ? ', commit ' + C : '');
+    box.innerHTML = `${a.last_text ? `<details class="rwa"><summary>🏁 ${esc(a.last_text.replace(/[*_`#>|]+/g, '').slice(0, 200))}</summary><div class="bubble">${esc(a.last_text)}</div></details>` : ''}
+      <p class="rwt">${tests()}</p>
+      ${data.repos.length > 1 ? `<div class="psecs" style="margin-top:0">${data.repos.map((x, k) => `<button class="psec ${k === R ? 'on' : ''}" data-r="${k}" aria-pressed="${k === R}">${esc(x.name)} · ${esc(x.branch)} ${x.total}</button>`).join('')}</div>` : ''}
+      <select id="rw-c" aria-label="${rt('Ce arăt','What to show')}"><option value="">${rt('Tot ce nu e încă în','Everything not yet in')} ${esc(main)} (${files(r.total)})</option>
+        ${r.commits.map(c => `<option value="${esc(c.id)}" ${c.id === C ? 'selected' : ''}>${r.landed ? rt('deja inclus','already in') + ' · ' : ''}${esc(c.id)} ${esc(c.text)}</option>`).join('')}</select>
+      <div id="rw-f"><p class="note">${rt('Se citește…','Reading…')}</p></div>`;
+    box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { R = +b.dataset.r; C = ''; show(); });
+    box.querySelector('#rw-c').onchange = e => { C = e.target.value; show(); };
+    const target = box.querySelector('#rw-f'), got = C ? await ask({folder: r.folder, commit: C}) : r;
+    if (!target.isConnected) return;
+    if (C && !got.ok){ target.innerHTML = `<p class="note">${rt('Commitul nu poate fi citit acum.','This commit cannot be read right now.')}</p>`; return; }
+    const word = {A:rt('nou','new'), '?':rt('nou','new'), D:rt('șters','deleted'), R:rt('redenumit','renamed'), U:rt('conflict','conflict')};
+    target.innerHTML = got.files.map((f, k) => `<details class="rwf" data-f="${k}"><summary><span class="tx">${f.mine ? '🐝 ' : ''}${f.old ? esc(f.old) + ' → ' : ''}${esc(f.path)}</span>
+        <span class="rs">${word[f.s] ? `<em>${word[f.s]}</em>` : ''}${f.add ? `<b class="ok">+${f.add}</b>` : ''}${f.del ? ` <b class="bad">−${f.del}</b>` : ''}</span></summary><div class="rwd"></div></details>`).join('')
+      + (!C && r.total > got.files.length ? `<p class="note">… +${files(r.total - got.files.length)}</p>` : '')
+      + (got.files.length ? `<p class="note">🐝 ${rt('schimbat sigur de acest agent. La celelalte Git nu știe cine: poate el, printr-o comandă, poate altcineva.','certainly changed by this agent. For the others Git does not know who: maybe this agent, with a command, maybe someone else.')}</p>`
+        : `<p class="note">${rt('Nimic nou aici. Alege un commit din listă ca să vezi ce s-a schimbat în el.','Nothing new here. Choose a commit from the list to see what it changed.')}</p>`);
+    target.querySelectorAll('.rwf').forEach(d => d.ontoggle = async () => {
+      const f = got.files[d.dataset.f], out = d.querySelector('.rwd');
+      if (!d.open || out.dataset.done) return;
+      out.dataset.done = 1;
+      out.innerHTML = `<p class="note">${rt('Se citește…','Reading…')}</p>`;
+      const x = await ask({folder: r.folder, file: f.path, ...(C ? {commit: C} : {})});
+      const say = !x.ok ? rt('Fișierul nu poate fi citit acum. Poate s-a schimbat între timp: deschide din nou fereastra.','This file cannot be read right now. It may have changed: open the window again.')
+        : x.hidden ? rt('Conținutul e ascuns: după nume, fișierul poate conține parole sau chei.','The content is hidden: by its name, the file may hold passwords or keys.')
+        : x.binary ? rt('Fișier care nu e text.','Not a text file.') : !x.rows.length ? rt('Conținutul nu s-a schimbat.','The content did not change.') : '';
+      out.innerHTML = say ? `<p class="note">${say}</p>` : x.rows.map(([k, o, n, s], i) => k === '@' ? `<div class="dl at">${i ? '⋯ ' : ''}${esc(s)}</div>`
+        : `<div class="dl ${k === '+' ? 'add' : k === '-' ? 'del' : ''}" data-i="${i}"><button aria-label="${rt('Observație la linia','Note on line')} ${n || o}">${n || o}</button><i>${k}</i><span>${esc(s) || ' '}</span></div>`).join('')
+        + (x.cut ? `<p class="note">${rt('Fișierul e lung: vezi doar primele linii schimbate.','A long file: only the first changed lines are shown.')}</p>` : '');
+      out.onclick = e => {
+        const row = e.target.closest('[data-i]');
+        if (!row || String(getSelection())) return;        // selecting text to copy is not a click
+        const [k, o, n, s] = x.rows[row.dataset.i], line = n || o;
+        let at = mem.notes.findIndex(q => q.file === f.path && q.line === line && q.old === (k === '-') && q.where === where);
+        if (at < 0) at = mem.notes.push({file: f.path, line, old: k === '-', code: s, text: '', where}) - 1;
+        drawNotes();
+        const t = list.querySelector(`[data-n="${at}"]`);
+        t.scrollIntoView({block:'center'}); t.focus({preventScroll:true});
+      };
+    });
+    const first = target.querySelector('.rwf');
+    if (first && got.files.length < 4) first.open = true;
+  };
+  show();
+}
 function askModal(id){
   const r = (DATA.asks || []).find(x => x.id === id);
   if (!r) return toast({ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
@@ -2475,7 +2589,7 @@ function renderPanel(){
         return `<h4>${t('rv_done_h', {what: t('rv_' + r.what)})}</h4><div class="bubble rvtext">${esc(r.text)}</div>
           <div style="display:flex;gap:8px;margin:8px 0;align-items:center">${r.sent ? `<span class="usage-mini">${t('rv_sent')}</span>` : `<button class="term" id="rv-send" ${SENDING ? 'disabled' : ''}>${t('rv_send')}</button>`}
           <button class="sleep" id="rv-x">${t('rv_close')}</button></div>`; })() : ''}
-      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button>
+      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button> <button class="psec" id="rw-open" style="margin:8px 0 0">🔍 ${rt('Verifică munca: ce a schimbat','Check the work: what it changed')}</button>
       ${(() => { const ci = compactInfo(a); if (!ci) return '';
         if (ci.k === 'running') return `<div class="act cmp">${t('cmp_running')}</div>`;
         if (ci.k === 'done') return `<div class="act cmp">✅ ${t('cmp_done', {pre: Math.round((ci.c.pre || 0) / 1000), post: Math.round(a.usage.context / 1000)})}</div>`;
@@ -2548,6 +2662,7 @@ function renderPanel(){
   if (hadFocus){ box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
   box.oninput = () => DRAFT[a.id] = box.value;
   P.querySelector('#tl-open').onclick = () => timelineModal(a.id);
+  P.querySelector('#rw-open').onclick = () => reviewModal(a.id);
   P.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => {     // fills the box: you still press Send
     box.value = quickCommands()[b.dataset.quick][1]; DRAFT[a.id] = box.value; box.focus();
   });

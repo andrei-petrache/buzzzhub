@@ -55,6 +55,7 @@ import phone  # noqa: E402
 import asks  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
+import review  # noqa: E402
 import signals  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
@@ -1891,8 +1892,46 @@ def agent_timeline(sid):
     return dict(out, ok=True) if out else {"ok": False}
 
 
+def _edits():
+    """{agent: {file: time}}: the files each agent, or its sub-agents, changed in the last day."""
+    out = {}
+    for path, s in list(usage.INDEX.files.items()):
+        if s.get("edits"):
+            mine = out.setdefault(signals.owner(path), {})
+            for f, t in list(s["edits"].items()):
+                mine[f] = max(t, mine.get(f, 0))
+    return out
+
+
 def project_git(name):
-    return {"ok": True, "repos": gitinfo.project([a for a in list(_latest.values()) if a["project"] == name])}
+    edits, agents = _edits(), []
+    for a in list(_latest.values()):
+        if a["project"] == name:
+            mine = edits.get(a["id"], {})
+            dirs = dict.fromkeys(re.sub(r"[\\/][^\\/]*$", "", f) for f in sorted(mine, key=lambda f: -mine[f]))
+            agents.append(dict(a, dirs=list(dirs)[:6]))
+    return {"ok": True, "repos": gitinfo.project(agents)}
+
+
+def agent_review(q):
+    """What an agent changed: the overview, the files of one commit, or the changed lines of one file."""
+    sid, folder, path, cid = (q.get(k, [""])[0] for k in ("sid", "folder", "file", "commit"))
+    a = _latest.get(sid)
+    if not a:
+        return {"ok": False}
+    if path:
+        got = review.diff(sid, folder, path, cid)
+        return dict(got, ok=True) if got else {"ok": False}
+    events = (agent_timeline(sid).get("events") or []) if not cid else []
+    edits = {gitinfo.folder(a, f): t for f, t in _edits().get(sid, {}).items()}
+    for e in events:                                    # older than a day, or before this version
+        if e["kind"] == "edit" and e["ok"] is not False:
+            for f in filter(None, (gitinfo.folder(a, x) for x in e["detail"].split("\n"))):
+                edits[f] = max(e["t"], edits.get(f, 0))
+    if cid:
+        files = review.commit(sid, folder, cid, edits)
+        return {"ok": files is not None, "files": files or []}
+    return {"ok": True, "repos": review.look(sid, a, edits), "tests": review.tests(events)}
 
 
 def edit_agent(sid, d):
@@ -2416,6 +2455,12 @@ class H(BaseHTTPRequestHandler):
                                  history=[r for r in watch.history() if not r.get("hidden")])
             out["range"] = {"from": rng[0], "to": rng[1], "step": rng[2]}
             return self._json(out)
+        if self.path.startswith("/api/review?"):
+            q = parse_qs(self.path.split("?", 1)[1])
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.review(q))
+            return self._json(agent_review(q))
         if self.path.startswith(("/api/timeline?", "/api/git?")):
             q = parse_qs(self.path.split("?", 1)[1])
             if "--demo" in sys.argv:

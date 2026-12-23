@@ -143,6 +143,27 @@ def git():
         repo("main", True, ["ops", "review"], [], 0, [commit("7aa0d52", 90000, "Checkout: new address form")])]}
 
 
+def review(q):
+    """The made-up changes of the agent "backend"."""
+    f = lambda path, s, add, gone, mine: {"path": path, "old": None, "s": s, "add": add, "del": gone, "mine": mine, "hidden": False}
+    files = [f("payments.py", "M", 4, 2, True), f("tests/test_refunds.py", "?", None, None, True), f("orders.py", "M", 1, 1, False)]
+    if "file" in q:
+        new = "?" in [x["s"] for x in files if x["path"] == q["file"][0]]
+        return {"ok": True, "cut": False, "hidden": False, "binary": False, "rows": [["@", 0, 1, ""]] + [
+            ["+", None, n + 1, t] for n, t in enumerate(["from payments import refund", "", "def test_partial_refund():", "    assert refund(order(100), 40).left == 60"])]
+            if new else [["@", 41, 41, "def refund(order, amount):"], [" ", 41, 41, "def refund(order, amount):"],
+                         ["-", 42, None, "    if amount > order.total:"], ["-", 43, None, "        return None"],
+                         ["+", None, 42, "    left = order.total - order.refunded"], ["+", None, 43, "    if amount > left:"],
+                         ["+", None, 44, "        raise RefundTooLarge(left)"], ["+", None, 45, "    order.refunded += amount"],
+                         [" ", 44, 46, "    return bank.send_back(order.payment_id, amount)"]]}
+    if "commit" in q:
+        return {"ok": True, "files": files[:1]}
+    r = git()["repos"][0]
+    return {"ok": True, "repos": [{"name": r["name"], "folder": r["folder"], "main": False, "branch": r["branch"], "base": "origin/main",
+                                   "total": 3, "open": 2, "files": files, "commits": r["commits"], "landed": False}],
+            "tests": {"t": time.time() - 30, "text": "Run the refund tests", "ok": True, "error": "", "changed_after": False}}
+
+
 def state():
     P = "Online shop"
     tool = lambda name, text: {"k": "tool", "tool": name, "text": text}

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 KEEP = 15                   # s: the same answer is given again
-FOLDERS, REPOS = 24, 8      # looked at for one project
+FOLDERS, REPOS = 40, 8      # looked at for one project
 _cache = {}
 _lock = threading.Lock()
 
@@ -30,7 +30,21 @@ def _running():
     return set(r.stdout.decode("utf-16-le", "replace").replace("\ufeff", "").lower().split())
 
 
-def _git(folder, *args):
+def folder(agent, path):
+    """A path as Windows knows it: a session that runs inside WSL writes Linux paths."""
+    path = str(path or "")
+    if not agent.get("wsl"):
+        return path
+    return "\\\\wsl.localhost\\" + agent["distro"] + path.replace("/", "\\") if agent.get("distro") and path.startswith("/") else ""
+
+
+def reachable(folders):
+    """The folders without those of a stopped WSL distribution."""
+    on = _running() if any(in_wsl(f) for f in folders) else ()
+    return [f for f in folders if not in_wsl(f) or in_wsl(f)[0].lower() in on]
+
+
+def _git(folder, *args, ok=(0,)):
     """git's answer, or None. No locks taken (an agent may be committing) and no program started by the repo's settings.
     A repository inside WSL is read by the git installed there: from Windows it is slow and looks changed."""
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
@@ -44,7 +58,7 @@ def _git(folder, *args):
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         return None
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    return r.stdout.decode("utf-8", "replace") if r.returncode in ok else None
 
 
 def _top(folder):
@@ -88,29 +102,25 @@ def _repo(top, common):
 
 def project(agents):
     """The repositories (and worktrees) where these agents work, the most recently used first."""
-    folders = {}
-    for a in sorted(agents, key=lambda a: a["age"]):
-        cwd = str(a.get("cwd") or "")
-        if a.get("wsl"):                                # a session that runs inside WSL writes Linux paths
-            cwd = "\\\\wsl.localhost\\" + a["distro"] + cwd.replace("/", "\\") if a.get("distro") and cwd.startswith("/") else ""
-        if cwd:
-            folders.setdefault(cwd, []).append(a["title"])
+    folders, agents = {}, sorted(agents, key=lambda a: a["age"])
+    for a, places in [(a, [a.get("cwd")]) for a in agents] + [(a, a.get("dirs") or []) for a in agents]:
+        for x in places:                                # where they were started, then where they changed files
+            if folder(a, x):
+                folders.setdefault(folder(a, x), []).append(a["title"])
     folders = dict(list(folders.items())[:FOLDERS])
     key = tuple(folders)
     with _lock:                                         # two windows asking at once: git runs only once
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < KEEP:
             return hit[1]
-        if any(in_wsl(f) for f in folders):
-            on = _running()
-            folders = {f: n for f, n in folders.items() if not in_wsl(f) or in_wsl(f)[0].lower() in on}
+        folders = {f: folders[f] for f in reachable(folders)}
         tops = {}
         with ThreadPoolExecutor(6) as pool:
-            for (folder, names), top in zip(folders.items(), pool.map(_top, folders)):
+            for (_, names), top in zip(folders.items(), pool.map(_top, folders)):
                 if top:
                     tops.setdefault(top, []).extend(names)
             chosen = list(tops)[:REPOS]
-            repos = [dict(r, agents=tops[k][:12]) for k, r in zip(chosen, pool.map(lambda k: _repo(*k), chosen)) if r]
+            repos = [dict(r, agents=list(dict.fromkeys(tops[k]))[:12]) for k, r in zip(chosen, pool.map(lambda k: _repo(*k), chosen)) if r]
         _cache.clear() if len(_cache) > 50 else None
         _cache[key] = (time.time(), repos)
         return repos

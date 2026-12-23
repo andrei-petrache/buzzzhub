@@ -77,6 +77,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🏎️ **A speedometer** for every agent: new tokens in the last minute, red from your alert limit.
 - 👶 **Sub-agents**: how many each agent has, what each one does now and how fast it uses tokens.
 - 🕒 **Timeline**: what an agent really did, step by step: messages, changed files, tests, Git, errors.
+- 🔍 **Check the work**: the lines an agent changed and its last test run; click a line to send it a note.
 - 🏁 **Finished**: who ended their turn and what they said, marked until you open it.
 - 🌿 **Git per project**: branches, worktrees, uncommitted files and the last commits of the folders your agents use.
 - 🔎 **Details**: your last request, the last answer, recent tools and files, branch, model and effort, the command to resume it.

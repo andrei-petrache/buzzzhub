@@ -64,6 +64,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `watch.py` | the alerts, the Windows notifications and the webhook |
 | `timeline.py` | one agent's timeline, read from its transcript when you open it |
 | `gitinfo.py` | the Git state of a project's folders, only read |
+| `review.py` | what an agent changed, for you to check; only read |
 | `signals.py` | the rule about two agents changing the same file |
 | `board.py` | the task board |
 | `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
