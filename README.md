@@ -12,7 +12,7 @@
 <p align="center"><a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/phone.md">On your phone</a> · <a href="CHANGELOG.md">What's new</a></p>
 
 <p align="center"><img src="docs/buzzzhub.webp" width="960" alt="A short film: five terminals, one of them waiting; the Hive shows which agent needs an approval; it is answered on a phone and the agent goes on"></p>
-<p align="center"><sub>Made-up data, recorded in demo mode. <a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.5.0/buzzzhub-features-wide.mp4">Watch the longer film</a> (42 seconds, with sound).</sub></p>
+<p align="center"><sub>Made-up data, recorded in demo mode. With sound: <a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.6.0/buzzzhub-check-wide.mp4">check what an agent really did</a> (35 seconds) · <a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.5.0/buzzzhub-features-wide.mp4">everything it does</a> (42 seconds).</sub></p>
 
 ## Why
 
