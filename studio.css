@@ -84,7 +84,9 @@
 .s-bar:hover,.s-bar:focus-visible{background:var(--s-soft)}
 .s-bar:hover span,.s-bar:focus-visible span{display:block}
 #studio .s-agent,#studio .s-issue,#studio .s-line{display:flex;justify-content:start;gap:12px;width:100%;border-radius:0;padding:14px 0;font-size:13px}
-#studio .s-agent,#studio .s-issue,.s-event,.s-account{border-top:1px solid var(--line)}
+#studio .s-arow,#studio .s-issue,.s-event,.s-account{border-top:1px solid var(--line)}
+#studio .s-subs{display:block;margin:-6px 0 10px 40px;padding:4px 8px;font-size:12px;color:var(--muted);border-radius:7px;text-align:left}#studio .s-subs:hover{color:var(--ink);background:color-mix(in srgb,var(--muted) 12%,transparent)}
+.s-sublist{margin:0 0 14px 48px}
 .s-copy{display:grid;text-align:left;gap:4px;flex:1;min-width:0}
 .s-copy b{font-size:13px;font-weight:620}
 .s-agent .s-copy .s-model{font-size:11px;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
@@ -146,5 +148,6 @@ body:has(.panel.open) #studio #s-shade{display:block;position:fixed;inset:0;z-in
 @media(max-width:1040px){:root[data-studio]{--rail:0px}#s-side{display:none;width:222px;box-shadow:var(--shadow)}#studio .s-menu{display:flex}#studio.menu #s-side{display:flex;z-index:19}#studio.menu #s-shade{display:block;position:fixed;inset:0;z-index:18;background:#0006}}
 @media(max-width:830px){.s-stack{grid-template-columns:1fr}.s-stack>div:last-child{display:contents}.s-stack>.s-card,.s-stack>div:last-child .s-card:first-child{order:-1}.s-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#studio .s-search{min-width:0}#studio .s-search span,#studio .s-search kbd,.s-crumb b,.s-crumb svg:not(button svg){display:none}.s-heading h1{font-size:24px}.s-rnum{display:none}}
 @media(max-width:530px){#s-body{padding:16px 12px}#s-top{padding:0 12px;gap:9px}.s-live,.s-bar:nth-last-child(4) small{display:none}.s-metric>svg{display:none}.s-meter-top{font-size:11px}.s-heading{gap:15px}.s-tag{font-size:10px}.s-bar small{font-size:9px}}
+@media(max-width:530px){#studio .s-agent{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 11px}.s-agent>.s-tag{grid-column:2;grid-row:2;justify-self:start;margin:0}.s-agent>.s-engine{grid-row:1/3}.s-agent>.speedo{grid-column:3;grid-row:1/3}#studio .s-subs{margin-left:33px}.s-sublist{margin-left:8px}}
 #studio .s-back{display:flex;padding:5px;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){[data-studio] *,[data-studio] *::before,[data-studio] *::after{transition:none!important;animation:none!important}}

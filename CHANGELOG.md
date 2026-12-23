@@ -4,6 +4,8 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **A speedometer for every agent.** It shows how many new tokens the agent and its sub-agents used in the last minute; red begins at your alert limit. The agent's panel also says how much was only re-read from the cache.
+- **See an agent's sub-agents right in the list.** The line under an agent says how many it has and how many work now. Click it to see what each one does, how fast it uses tokens, and to answer the ones that wait for you.
 - **An agent is no longer shown as blocked while only its sub-agents wait for you.** It keeps its real status, and every request has its own row in the Inbox, with the sub-agent's name. Before, only the oldest request was listed.
 - An agent that waits for your answer says "Needs you" instead of "Blocked".
 - A request disappears within seconds when its agent was stopped, instead of staying up to 25 minutes.

@@ -314,6 +314,24 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 .tiplist{list-style:none;margin:0;padding:0}
 .tiplist li{padding:8px 0;border-bottom:1px dashed var(--line);font-size:13px}
 .tiplist li b{font-weight:800}
+.speedo{display:grid;justify-items:center;line-height:1.1;--g:var(--muted);flex:none;width:58px}
+.speedo svg{width:46px;height:26px;overflow:visible}.speedo path{stroke-width:5}
+.speedo .g0{stroke:color-mix(in srgb,var(--muted) 28%,transparent)}.speedo .g1{stroke:color-mix(in srgb,#ff6b8a 55%,transparent)}
+.speedo .g2{stroke:var(--g)}.speedo .g3{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round}.speedo circle{fill:var(--ink)}
+.speedo g{transform-origin:30px 30px;transform:rotate(var(--to));animation:needle .9s cubic-bezier(.3,1.4,.6,1)}
+@keyframes needle{from{transform:rotate(var(--from))}}
+.speedo b{font-size:12px;margin-top:3px}.speedo small{font-size:9px;color:var(--muted);font-weight:500;white-space:nowrap}
+.speedo.ok{--g:#4fd6a8}.speedo.warm{--g:#ffb454}.speedo.hot{--g:#ff6b8a}.speedo.hot b{color:#ff6b8a}.speedo.off{opacity:.55}
+.speedo.big{width:112px}.speedo.big svg{width:104px;height:59px}.speedo.big b{font-size:19px}.speedo.big small{font-size:11px}
+.speed{display:flex;gap:16px;align-items:center;margin:4px 0 12px}.speed>div{display:grid;gap:4px;min-width:0}.speed>div small{color:var(--muted);line-height:1.45;font-size:12px}
+.subs-head{display:flex!important;width:100%;justify-content:space-between;gap:8px;margin:0 0 10px;text-align:left}
+.sublist{max-height:320px;overflow:auto;margin:0 0 12px}
+.subrow{display:flex;gap:10px;align-items:start;padding:8px 2px;border-top:1px solid color-mix(in srgb,var(--muted) 18%,transparent);font-size:13px;text-align:left}
+.subrow>i{width:8px;height:8px;border-radius:50%;background:var(--muted);margin-top:5px;flex:none}
+.subrow.is-on>i{background:#4fd6a8;box-shadow:0 0 0 3px #4fd6a833}.subrow.is-ask>i{background:#ffb454}.subrow.is-done,.subrow.is-idle{opacity:.72}
+.subrow>div{flex:1;min-width:0;display:grid;gap:2px}.subrow b{font-weight:600;overflow-wrap:anywhere}.subrow small,.more{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.subrow em{font-style:normal;font-size:12px;white-space:nowrap;color:#4fd6a8}
+@media(prefers-reduced-motion:reduce){.speedo g{animation:none}}
 .usage-mini{font-size:11px;color:var(--muted);font-weight:700;white-space:nowrap}
 .spark{display:inline-block;vertical-align:middle}
 .spark rect{fill:var(--orange)}
@@ -1218,6 +1236,42 @@ function projectMessage(name){
 function subName(a, r){          // the sub-agent a request comes from
   const s = r.sub && a && a.subagents.find(x => x.id === r.sub || x.id === 'agent-' + r.sub);
   return rt('Sub-agent','Sub-agent') + (s && s.description ? ': ' + s.description : '');
+}
+// ------------------------------------------------------------ speed and sub-agents of one agent (list and panel)
+const SPEED = {};                 // agent id -> where its needle was and is, so that it moves instead of jumping
+function gauge(a, big){
+  const m = a.usage?.minute || {}, v = m.burn || 0, max = limit();
+  const p = Math.min(1, Math.sqrt(v / (2 * max))), to = Math.round(p * 180 - 90), now = Date.now();   // red begins at the alert limit
+  let s = SPEED[a.id];
+  if (!s) s = SPEED[a.id] = {from:-90, to, t:now};
+  else if (s.to !== to){ s.from = s.to; s.to = to; s.t = now; }
+  else if (now - s.t > 1500) s.from = to;
+  const hot = v >= max ? 'hot' : v >= max / 2 ? 'warm' : v ? 'ok' : 'off', arc = 'M6 30A24 24 0 0 1 54 30';
+  const what = rt('Tokeni noi în ultimul minut, cu tot cu sub-agenți. Roșu începe la pragul de alertă','New tokens in the last minute, sub-agents included. Red begins at the alert limit') + ` (${fmtTok(max)}).`;
+  return `<span class="speedo ${hot} ${big ? 'big' : ''}" title="${esc(what)}"><svg viewBox="0 0 60 34" aria-hidden="true" fill="none">
+    <path class="g0" pathLength="100" d="${arc}"/><path class="g1" pathLength="100" stroke-dasharray="0 71 29 1" d="${arc}"/>
+    ${v ? `<path class="g2" pathLength="100" stroke-dasharray="${(p * 100).toFixed(1)} 101" d="${arc}"/>` : ''}
+    <g style="--from:${s.from}deg;--to:${s.to}deg"><path class="g3" d="M30 30V11"/></g><circle cx="30" cy="30" r="3"/></svg>
+    <b>${fmtTok(v)}</b><small>${rt('tokeni/min','tokens/min')}</small></span>`;
+}
+function subInfo(a){
+  const speed = a.usage?.minute?.subs || {}, open = (DATA.asks || []).filter(r => r.sub && r.sid === a.id);
+  const list = a.subagents.map(s => {
+    const ask = open.find(r => s.id === r.sub || s.id === 'agent-' + r.sub), key = Object.keys(speed).find(k => k === s.id || k.endsWith(s.id));
+    return {...s, ask, speed:key ? speed[key] : 0, is:ask ? 'ask' : s.done ? 'done' : s.age < 300 ? 'on' : 'idle'};
+  });
+  const rank = {ask:0, on:1, idle:2, done:2};
+  list.sort((x, y) => rank[x.is] - rank[y.is] || x.age - y.age);
+  const n = a.sub_n || list.length, on = list.filter(s => s.is === 'on').length, asks = list.filter(s => s.is === 'ask').length;
+  return {n, list, text:n + ' ' + (n === 1 ? rt('sub-agent','sub-agent') : LANG === 'ro' && (n % 100 > 19 || n % 100 === 0) ? 'de sub-agenți' : rt('sub-agenți','sub-agents'))
+    + (on ? ' · ' + on + ' ' + rt('lucrează acum','working now') : '')
+    + (asks ? ' · ' + asks + ' ' + rt('te așteaptă', asks === 1 ? 'needs you' : 'need you') : '')};
+}
+function subRows(list, answer = false){
+  const word = {ask:rt('Te așteaptă','Needs you'), on:rt('Lucrează','Working'), done:rt('A terminat','Finished'), idle:rt('Oprit','Stopped')};
+  return list.map(s => `<div class="subrow is-${s.is}"><i></i><div><b>${esc(s.description)}</b>
+    <small>${word[s.is]} · ${ago(s.age)}${s.now && !s.done ? ' · ' + esc(toolText(s.now.tool, s.now.text)) : ''}</small></div>
+    ${answer && s.ask ? `<button class="s-button" data-act="ask:${esc(s.ask.id)}">✋ ${rt('Răspunde','Answer')}</button>` : ''}${s.speed ? `<em>${fmtTok(s.speed)}/min</em>` : ''}</div>`).join('');
 }
 function askModal(id){
   const r = (DATA.asks || []).find(x => x.id === id);
@@ -2350,6 +2404,13 @@ function renderPanel(){
       ${(DATA.asks || []).filter(r => r.sub && r.sid === a.id && r.id !== a.ask).map(r => `<div class="ask"><span style="font-size:26px">${r.kind==='approval'?'✋':'🙋'}</span>
         <p><b>${esc(subName(a, r))}</b> ${r.kind==='approval' ? rt('cere permisiunea','asks for permission') : rt('te întreabă ceva','has a question')}</p>
         <button class="send" data-ask="${esc(r.id)}">✋ ${rt('Răspunde aici','Answer here')}</button></div>`).join('')}
+      ${(() => { const m = a.usage?.minute || {}, si = subInfo(a), again = (m.fresh || 0) - (m.burn || 0), open = PSECS.has('subs');
+        return `<div class="speed">${gauge(a, true)}<div><b>${rt('Viteza acum','Speed now')}</b>
+          <small>${m.requests ? `${m.requests} ${m.requests === 1 ? rt('cerere','request') : rt('cereri','requests')} ${rt('în ultimul minut','in the last minute')}${again >= 1000 ? `<br>+ ${fmtTok(again)} ${rt('context reîncărcat','context reloaded')}` : ''}${m.cached ? `<br>+ ${fmtTok(m.cached)} ${rt('recitiți din cache, mai ieftini','re-read from the cache, cheaper')}` : ''}`
+            : rt('Nicio cerere în ultimul minut.','No requests in the last minute.')}</small></div></div>
+        ${si.n ? `<button class="psec subs-head ${open ? 'on' : ''}" data-k="subs" aria-expanded="${open}">🐝 ${si.text}<span>${open ? '▴' : '▾'}</span></button>
+          ${open ? `<div class="sublist">${subRows(si.list)}${si.n > si.list.length ? `<small class="more">${rt('Se văd cei mai recenți','Showing the most recent')} ${si.list.length}.</small>` : ''}</div>` : ''}`
+          : `<div class="usage-mini" style="margin:0 0 10px">🐝 ${rt('Fără sub-agenți','No sub-agents')}</div>`}`; })()}
       ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
       ${!cx && !a.wsl && (DATA.codex || {}).available ? (() => { const r = a.review;
         if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${t('rv_btn')}</button></div>`;
@@ -2382,7 +2443,6 @@ function renderPanel(){
       </div>
       <div class="psecs"><span class="lbl">${t('sec_show')}</span>${[
         ['feed', t('sec_feed')],
-        a.subagents.length ? ['subs', t('sec_subs', {n: a.subagents.length})] : null,
         a.wsl ? null : ['model', '🧠 ' + esc(modelEffort(a) || modelName(a.model))],
         a.wsl || DATA.remote || !(DATA.profiles || []).length ? null : ['move', t('mv_chip')],
         a.usage && a.usage.req ? ['usage', t('sec_usage', {t: fmtTok(a.usage.day.tok)})] : null,
@@ -2417,7 +2477,6 @@ function renderPanel(){
       <h4>${t('recent')}</h4>
       <ul class="feed">${a.feed.slice().reverse().map(e => `<li><span class="tm">${hhmm(e.ts)}</span><span class="ic">${ic[e.kind]}</span>
         <span class="${e.kind}">${e.kind==='tool' ? `<b>${esc(e.tool)}</b> ${esc(e.text)}` : esc(e.text)}</span></li>`).join('') || '<li>—</li>'}</ul>` : ''}
-      ${PSECS.has('subs') && a.subagents.length ? `<h4>${t('subs')}</h4><ul class="feed">${a.subagents.map(s => `<li><span class="ic">${s.done?'✅':(s.age<300?'⚡':'⏸️')}</span><span>${esc(s.description)} <span style="color:var(--muted)">· ${ago(s.age)}</span>${s.now && !s.done ? `<br><span style="color:var(--work);font-weight:700">${esc(toolText(s.now.tool, s.now.text))}</span>` : ''}</span></li>`).join('')}</ul>` : ''}
       ${PSECS.has('details') ? `<h4>${t('details')}</h4>
       <div class="kv"><b>${t('k_project')}</b><span><select id="move">${opts}${DATA.remote ? '' : `<option value="__new__">${t('new_project')}</option>`}<option value="" ${a.project==='@other'?'selected':''}>${t('automatic')}</option></select></span>
         <b>${t('k_folder')}</b><span>${esc(a.cwd)}</span><b>${t('k_branch')}</b><span>${esc(a.branch||'—')}</span>

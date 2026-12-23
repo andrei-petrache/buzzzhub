@@ -11,6 +11,26 @@ import demo
 BASE = Path(__file__).resolve().parent
 
 
+class Speed(unittest.TestCase):
+    def test_each_sub_agent_has_its_speed(self):
+        import usage
+        def s(*rows):
+            return dict(usage._new_state(), recent=[list(r) for r in rows])
+        own, one, two = s((995, 900, 0, 0)), s((990, 5000, 0, 3000), (995, 1000, 0, 400)), s((100, 7000, 0, 0))
+        m = usage.minute(own, [("agent-1", one), ("agent-2", two)], 1000)
+        self.assertEqual((m["burn"], m["subs"]), (3900, {"agent-1": 3000}))
+
+    def test_all_sub_agents_are_counted(self):
+        import server
+        with tempfile.TemporaryDirectory() as td:
+            sd = Path(td) / "s" / "subagents"
+            sd.mkdir(parents=True)
+            for i in range(35):
+                (sd / f"agent-{i}.meta.json").write_text(json.dumps({"description": f"d{i}", "finished": i % 2}), encoding="utf-8")
+            for _ in range(2):                      # the second time from the cache
+                self.assertEqual(len(server.subagents_of(Path(td) / "s.jsonl", 0)), server.SUBS_SHOWN)
+
+
 class Tasks(unittest.TestCase):
     def test_manual_limits(self):
         import accounts, routing, time

@@ -429,6 +429,10 @@ def _sub_now(jl: Path, st):
     return now
 
 
+_meta_cache = {}
+SUBS_SHOWN = 30             # the most recent ones; "sub_n" says how many there are in all
+
+
 def subagents_of(path: Path, now_t):
     """A session's sub-agents, read on every refresh (they work even while the parent is quiet)."""
     sd = path.with_suffix("") / "subagents"
@@ -449,11 +453,15 @@ def subagents_of(path: Path, now_t):
         found.append((mt, meta, jl, st))
     found.sort(key=lambda x: -x[0])
     out = []
-    for mt, meta, jl, st in found[:14]:
-        try:
-            md = json.loads(meta.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+    for mt, meta, jl, st in found[:SUBS_SHOWN]:
+        md = _meta_cache.get(str(meta))
+        if md is None:
+            try:
+                md = json.loads(meta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if md.get("finished"):                  # nothing in it changes any more
+                _meta_cache[str(meta)] = md
         done = bool(md.get("finished"))
         out.append({
             "id": meta.name.replace(".meta.json", ""),
@@ -752,6 +760,7 @@ def state(days, rng=None):
                 "last_prompt": p["last_prompt"], "last_text": p["last_text"],
                 "feed": p["feed"],
                 "subagents": subs,
+                "sub_n": len(subs) if len(subs) < SUBS_SHOWN else sum(1 for _ in (f.with_suffix("") / "subagents").glob("*.meta.json")),
                 "usage": {k: v for k, v in u.items() if k != "hours"} if u else None,
                 "cache_age": now_t - u["last"] if u and u.get("last") else None,
                 "compact": COMPACT.get(sid),

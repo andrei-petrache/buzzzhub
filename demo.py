@@ -1,4 +1,5 @@
 """Made-up data for demo mode (screenshots, presentations): python server.py --demo"""
+import math
 import time
 
 import usage as _usage_mod
@@ -39,6 +40,15 @@ def _iso(seconds_ago):
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - seconds_ago)) + ".000Z"
 
 
+def _minute(id_, status, subs, now):
+    """A made-up speed that goes gently up and down."""
+    n = int(id_[-2:])
+    burn = int((6000 + n * 7919 % 46000) * (1 + 0.3 * math.sin(now / 9 + n))) if status == "working" else 0
+    busy = [f"s{i}" for i, s in enumerate(subs) if not s[1]]
+    return {"fresh": burn, "cached": burn * 14, "requests": burn // 6000, "burn": burn, "loop": None,
+            "subs": {s: burn // (len(busy) + 1 + i) for i, s in enumerate(busy)} if burn else {}}
+
+
 def _agent(id_, title, project, status, activity, age, prompt, text, feed, subagents=(), running=True,
            branch="main", mode="terminal", asks=None, use=None):
     now = time.time()
@@ -55,7 +65,7 @@ def _agent(id_, title, project, status, activity, age, prompt, text, feed, subag
                        "mtime": now - a, "age": a,
                        "now": None if done else {"tool": rest[0], "text": rest[1]} if rest else None}
                       for i, (d, done, a, *rest) in enumerate(subagents)],
-        "usage": use[0] if use else None,
+        "usage": dict(use[0], minute=_minute(id_, status, subagents, now)) if use else None,
         "cache_age": age + 60, "compact": None,
         "tips": [{"k": k, "p": p} for k, p in use[1]] if use else [],
     }

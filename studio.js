@@ -172,8 +172,15 @@ function startStudio(){
     return `<small class="s-model">${e(current)}</small>`+
       (next&&next!==current?`<small class="s-model s-next">${L('La pornire','Next start')} → ${e(next)}</small>`:'');
   }
+  const opened=new Set();            // agents whose sub-agents are shown in the list
+  function subs(a){
+    const x=subInfo(a);if(!x.n)return '';
+    const on=opened.has(a.id),top=x.list.slice(0,8);
+    return button('subs:'+a.id,`${on?'▾':'▸'} ${x.text}`,'s-subs',on?L('Ascunde sub-agenții','Hide the sub-agents'):L('Arată sub-agenții','Show the sub-agents'))+
+      (on?`<div class="s-sublist">${subRows(top,true)}${x.n>top.length?button('allsubs:'+a.id,L('Vezi mai mulți','See more')+i('arrow',15),'s-link'):''}</div>`:'');
+  }
   function rows(list,fresh=false){
-    return list.length?`<div class="s-rows">${list.map(a=>button('agent:'+a.id,`${brand(a)}<span class="s-copy"><b>${e(a.title)}</b><small>${e(projName(a.project))} · ${e(a.profile||a.engine)}</small>${modelLine(a)}</span>${tag(a)}<span class="s-rnum">${fresh?(a.usage?.day?.fresh==null?'—':fmtTok(a.usage.day.fresh)):fmtTok(a.usage?.day?.tok||0)}<small>${fresh?L('noi · 24 h','new · 24h'):'24 h'}</small></span>${i('right',14)}`,'s-agent',a.title+' · '+agentAccount(a).text+' · '+activity(a))).join('')}</div>`:empty(L('Niciun agent în această selecție.','No agents in this selection.'));}
+    return list.length?`<div class="s-rows">${list.map(a=>'<div class="s-arow">'+button('agent:'+a.id,`${brand(a)}<span class="s-copy"><b>${e(a.title)}</b><small>${e(projName(a.project))} · ${e(a.profile||a.engine)}</small>${modelLine(a)}</span>${tag(a)}${gauge(a)}<span class="s-rnum">${fresh?(a.usage?.day?.fresh==null?'—':fmtTok(a.usage.day.fresh)):fmtTok(a.usage?.day?.tok||0)}<small>${fresh?L('noi · 24 h','new · 24h'):'24 h'}</small></span>${i('right',14)}`,'s-agent',a.title+' · '+agentAccount(a).text+' · '+activity(a))+subs(a)+'</div>').join('')}</div>`:empty(L('Niciun agent în această selecție.','No agents in this selection.'));}
   function efficiency(){
     const projects=DATA.projects.map((p,k)=>{
       let fresh=0,cache=0,unknown=0,loops=0;
@@ -392,6 +399,8 @@ function startStudio(){
     if(key==='project-new')return projectForm();
     if(key==='edit')return projectForm(DATA.projects.find(p=>p.name===PROJ));
     if(key==='agent')return openAgent(arg);
+    if(key==='subs'){opened.has(arg)?opened.delete(arg):opened.add(arg);return paint();}
+    if(key==='allsubs'){PSECS.add('subs');return openAgent(arg);}
     if(key==='task-new'||key==='new')return editor({state:arg});
     if(key==='task'&&task)return editor(task);
     if(key==='draft'&&task)return agents().some(a=>a.id===task.agent&&!a.wsl&&(!task.project||a.project===task.project))?openAgent(task.agent,task):editor(task);

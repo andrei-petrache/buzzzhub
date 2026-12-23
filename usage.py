@@ -432,12 +432,15 @@ def window_of(own, subs, rng):
 def minute(own, subs, now):
     """The last 60 s. "burn" leaves out the largest cache write of each transcript: a long conversation that wakes up
     writes its whole context again once (100k+ tokens). That is one normal step, not an agent running wild."""
-    rows, burn = [], 0
-    for s in [own] + [v for _, v in subs]:
+    rows, burn, each = [], 0, {}
+    for name, s in [("", own), *subs]:
         mine = [r for r in s.get("recent", []) if now - 60 < r[0] <= now]
-        burn += sum(r[1] for r in mine) - max((r[3] for r in mine if len(r) > 3), default=0)
+        n = sum(r[1] for r in mine) - max((r[3] for r in mine if len(r) > 3), default=0)
+        burn += n
         rows += mine
-    return {"fresh": sum(r[1] for r in rows), "cached": sum(r[2] for r in rows), "requests": len(rows), "burn": burn,
+        if name and n:
+            each[name] = n                          # how fast each sub-agent goes
+    return {"fresh": sum(r[1] for r in rows), "cached": sum(r[2] for r in rows), "requests": len(rows), "burn": burn, "subs": each,
             "loop": repeats.worst([own] + [v for _, v in subs], now)}
 
 
