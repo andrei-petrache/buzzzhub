@@ -21,6 +21,7 @@ import repeats
 HERE = Path(__file__).resolve().parent
 CACHE_FILE = HERE / "cache" / "usage.json"
 VERSION = 10
+RECENT = 300                # s: the speed is an average over this time
 
 CACHE_TTL = 3600            # Claude Code writes its prompt cache with a 1-hour lifetime
 REBUILD_MIN = 20_000
@@ -148,8 +149,8 @@ def _account(s, model, one, t, main=True):
     """Adds one request's tokens to file state s: per model, per hour, per 10-minute slot, context."""
     _add(s["models"].setdefault(model, _empty()), one)
     if t:
-        if t >= time.time() - 60:
-            s["recent"] = [row for row in s.get("recent", []) if row[0] >= time.time() - 60]
+        if t >= time.time() - RECENT:
+            s["recent"] = [row for row in s.get("recent", []) if row[0] >= time.time() - RECENT]
             s["recent"].append([t, total(one) - one["cr"], one["cr"], one["cw5"] + one["cw1h"]])
         h = str(int(t // 3600))
         hb = s["hours"].setdefault(h, {"tok": 0, "cost": 0.0})
@@ -457,18 +458,32 @@ def window_of(own, subs, rng):
     return w
 
 
+RELOAD = 20_000             # a step that writes this much to the cache, and more than it reads from it, loads the context again
+
+
 def minute(own, subs, now):
-    """The last 60 s. "burn" leaves out the largest cache write of each transcript: a long conversation that wakes up
-    writes its whole context again once (100k+ tokens). That is one normal step, not an agent running wild."""
-    rows, burn, each = [], 0, {}
+    """The last 60 s ("fresh", "cached", "requests", "burn": for the alerts) and "speed", new tokens per minute.
+
+    A request is written down when it ends and a long one takes minutes, so the last 60 s are often empty while the agent
+    works: the speed is the average of the last 5 minutes, or since the first request in them.
+    "burn" and "speed" leave out one context reload of each transcript: a long conversation that wakes up writes its whole
+    context again (100k+ tokens). That is one normal step, not an agent running wild."""
+    def total_of(mine):
+        again = [r[3] for r in mine if len(r) > 3 and r[3] >= RELOAD and r[3] > r[2]]     # writes more than it re-reads
+        return sum(r[1] for r in mine) - max(again, default=0)
+    rows, late, burn, each = [], [], 0, {}
     for name, s in [("", own), *subs]:
-        mine = [r for r in s.get("recent", []) if now - 60 < r[0] <= now]
-        n = sum(r[1] for r in mine) - max((r[3] for r in mine if len(r) > 3), default=0)
-        burn += n
-        rows += mine
-        if name and n:
-            each[name] = n                          # how fast each sub-agent goes
-    return {"fresh": sum(r[1] for r in rows), "cached": sum(r[2] for r in rows), "requests": len(rows), "burn": burn, "subs": each,
+        mine = [r for r in s.get("recent", []) if now - RECENT < r[0] <= now]
+        last = [r for r in mine if now - 60 < r[0]]
+        burn += total_of(last)
+        rows += last
+        late += mine
+        each[name] = total_of(mine)
+    minutes = max(60, now - min((r[0] for r in late), default=now)) / 60
+    speeds = {k: round(n / minutes) for k, n in each.items()}
+    return {"fresh": sum(r[1] for r in rows), "cached": sum(r[2] for r in rows), "requests": len(rows), "burn": burn,
+            "speed": sum(speeds.values()), "steps": len(late), "again": sum(r[1] for r in late) - sum(each.values()),
+            "reread": sum(r[2] for r in late), "subs": {k: v for k, v in speeds.items() if k and v},
             "loop": repeats.worst([own] + [v for _, v in subs], now)}
 
 

@@ -151,7 +151,8 @@ class RoutingTests(unittest.TestCase):
                    usage=dict(input_tokens=20, output_tokens=10, cache_read_input_tokens=2000)))
         f.write_text((json.dumps(row)+"\n")*2)
         s = usage._scan(f, f.stat(), usage._new_state())
-        self.assertEqual(usage.minute(s, [], time.time()), dict(fresh=30, cached=2000, requests=1, burn=30, subs={}, loop=None))
+        self.assertEqual(usage.minute(s, [], time.time()), dict(
+            fresh=30, cached=2000, requests=1, burn=30, speed=30, steps=1, again=0, reread=2000, subs={}, loop=None))
         self.assertEqual(usage.minute(s, [("child",s)], time.time())["fresh"], 60)
         self.assertEqual(usage.minute(s, [], time.time()+61)["fresh"], 0)
 

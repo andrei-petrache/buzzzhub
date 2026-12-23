@@ -46,6 +46,7 @@ def _minute(id_, status, subs, now):
     burn = int((6000 + n * 7919 % 46000) * (1 + 0.3 * math.sin(now / 9 + n))) if status == "working" else 0
     busy = [f"s{i}" for i, s in enumerate(subs) if not s[1]]
     return {"fresh": burn, "cached": burn * 14, "requests": burn // 6000, "burn": burn, "loop": None,
+            "speed": burn, "steps": burn // 1500, "again": 0, "reread": burn * 60,
             "subs": {s: burn // (len(busy) + 1 + i) for i, s in enumerate(busy)} if burn else {}}
 
 

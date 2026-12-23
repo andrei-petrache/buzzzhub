@@ -35,7 +35,17 @@ class Speed(unittest.TestCase):
             return dict(usage._new_state(), recent=[list(r) for r in rows])
         own, one, two = s((995, 900, 0, 0)), s((990, 5000, 0, 3000), (995, 1000, 0, 400)), s((100, 7000, 0, 0))
         m = usage.minute(own, [("agent-1", one), ("agent-2", two)], 1000)
-        self.assertEqual((m["burn"], m["subs"]), (3900, {"agent-1": 3000}))
+        self.assertEqual((m["burn"], m["speed"], m["subs"]), (6900, 6900, {"agent-1": 6000}))
+
+    def test_a_long_step_does_not_stop_the_needle(self):
+        import usage
+        s = dict(usage._new_state(), recent=[[760, 4000, 90_000, 3000], [880, 6000, 95_000, 5000]])
+        m = usage.minute(s, [], 1000)                       # nothing in the last minute, 10k in the last 4
+        self.assertEqual((m["burn"], m["speed"], m["steps"], m["again"], m["reread"]), (0, 2500, 2, 0, 185_000))
+        self.assertEqual(usage.minute(s, [], 1200)["speed"], 0)
+        s["recent"].append([990, 200_500, 15_000, 200_000])  # it woke up: the whole context again, once
+        m = usage.minute(s, [], 1000)
+        self.assertEqual((m["burn"], m["speed"], m["again"]), (500, 2625, 200_000))
 
     def test_all_sub_agents_are_counted(self):
         import server

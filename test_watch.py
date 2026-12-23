@@ -44,7 +44,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual((m["fresh"], m["burn"]), (231_500, 3_500))
         many = usage._new_state()
         many["recent"] = [[self.now - i, 20_000, 0, 5_000] for i in range(5)]
-        self.assertEqual(usage.minute(many, [], self.now)["burn"], 95_000)
+        self.assertEqual(usage.minute(many, [], self.now)["burn"], 100_000)     # small writes are new text
         many["recent"] = [[self.now - 1, 60_000, 0]]            # a row saved before the cache write was kept
         self.assertEqual(usage.minute(many, [], self.now)["burn"], 60_000)
 

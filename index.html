@@ -1267,15 +1267,17 @@ function subName(a, r){          // the sub-agent a request comes from
 }
 // ------------------------------------------------------------ speed and sub-agents of one agent (list and panel)
 const SPEED = {};                 // agent id -> where its needle was and is, so that it moves instead of jumping
+// it finished its turn: the average of the last 5 minutes is no longer its speed now
+const speedOf = a => { const m = a.usage?.minute || {}; return a.status === 'working' || m.requests ? m.speed || 0 : 0; };
 function gauge(a, big){
-  const m = a.usage?.minute || {}, v = m.burn || 0, max = limit();
+  const m = a.usage?.minute || {}, v = speedOf(a), max = limit();
   const p = Math.min(1, Math.sqrt(v / (2 * max))), to = Math.round(p * 180 - 90), now = Date.now();   // red begins at the alert limit
   let s = SPEED[a.id];
   if (!s) s = SPEED[a.id] = {from:-90, to, t:now};
   else if (s.to !== to){ s.from = s.to; s.to = to; s.t = now; }
   else if (now - s.t > 1500) s.from = to;
   const hot = v >= max ? 'hot' : v >= max / 2 ? 'warm' : v ? 'ok' : 'off', arc = 'M6 30A24 24 0 0 1 54 30';
-  const what = rt('Tokeni noi în ultimul minut, cu tot cu sub-agenți. Roșu începe la pragul de alertă','New tokens in the last minute, sub-agents included. Red begins at the alert limit') + ` (${fmtTok(max)}).`;
+  const what = rt('Tokeni noi pe minut, media ultimelor 5 minute, cu tot cu sub-agenți. Roșu începe la pragul de alertă','New tokens per minute, average of the last 5 minutes, sub-agents included. Red begins at the alert limit') + ` (${fmtTok(max)}).`;
   return `<span class="speedo ${hot} ${big ? 'big' : ''}" title="${esc(what)}"><svg viewBox="0 0 60 34" aria-hidden="true" fill="none">
     <path class="g0" pathLength="100" d="${arc}"/><path class="g1" pathLength="100" stroke-dasharray="0 71 29 1" d="${arc}"/>
     ${v ? `<path class="g2" pathLength="100" stroke-dasharray="${(p * 100).toFixed(1)} 101" d="${arc}"/>` : ''}
@@ -2574,10 +2576,10 @@ function renderPanel(){
       ${(DATA.asks || []).filter(r => r.sub && r.sid === a.id && r.id !== a.ask).map(r => `<div class="ask"><span style="font-size:26px">${r.kind==='approval'?'✋':'🙋'}</span>
         <p><b>${esc(subName(a, r))}</b> ${r.kind==='approval' ? rt('cere permisiunea','asks for permission') : rt('te întreabă ceva','has a question')}</p>
         <button class="send" data-ask="${esc(r.id)}">✋ ${rt('Răspunde aici','Answer here')}</button></div>`).join('')}
-      ${(() => { const m = a.usage?.minute || {}, si = subInfo(a), again = (m.fresh || 0) - (m.burn || 0), open = PSECS.has('subs');
+      ${(() => { const m = a.usage?.minute || {}, si = subInfo(a), again = m.again || 0, open = PSECS.has('subs');
         return `<div class="speed">${gauge(a, true)}<div><b>${rt('Viteza acum','Speed now')}</b>
-          <small>${m.requests ? `${m.requests} ${m.requests === 1 ? rt('cerere','request') : rt('cereri','requests')} ${rt('în ultimul minut','in the last minute')}${again >= 1000 ? `<br>+ ${fmtTok(again)} ${rt('context reîncărcat','context reloaded')}` : ''}${m.cached ? `<br>+ ${fmtTok(m.cached)} ${rt('recitiți din cache, mai ieftini','re-read from the cache, cheaper')}` : ''}`
-            : rt('Nicio cerere în ultimul minut.','No requests in the last minute.')}</small></div></div>
+          <small>${m.steps ? `${m.steps} ${m.steps === 1 ? rt('cerere','request') : LANG === 'ro' && m.steps % 100 > 19 ? 'de cereri' : rt('cereri','requests')} ${rt('în ultimele 5 minute','in the last 5 minutes')}${again >= 1000 ? `<br>+ ${fmtTok(again)} ${rt('context reîncărcat','context reloaded')}` : ''}${m.reread ? `<br>+ ${fmtTok(m.reread)} ${rt('recitiți din cache, mai ieftini','re-read from the cache, cheaper')}` : ''}`
+            : rt('Nicio cerere în ultimele 5 minute.','No requests in the last 5 minutes.') + (a.status === 'working' ? ' ' + rt('Un pas lung se numără când se termină.','A long step is counted when it ends.') : '')}</small></div></div>
         ${si.n ? `<button class="psec subs-head ${open ? 'on' : ''}" data-k="subs" aria-expanded="${open}">🐝 ${si.text}<span>${open ? '▴' : '▾'}</span></button>
           ${open ? `<div class="sublist">${subRows(si.list)}${si.n > si.list.length ? `<small class="more">${rt('Se văd cei mai recenți','Showing the most recent')} ${si.list.length}.</small>` : ''}</div>` : ''}`
           : `<div class="usage-mini" style="margin:0 0 10px">🐝 ${rt('Fără sub-agenți','No sub-agents')}</div>`}`; })()}

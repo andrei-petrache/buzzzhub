@@ -4,6 +4,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **The speedometer shows the real speed.** It looked only at the last 60 seconds, so it fell to 0 during every longer step, and it left out new text together with context reloads. Now it is the average of the last 5 minutes, and only real reloads are left out. The alert for fast use also counts that new text.
 - **Account limits are right after a manual reset.** When a limit was reset by hand in the middle of its window, BuzzzHub went on showing the old number, for example 100%, until the window ended. Now Claude's own later answer counts, also after BuzzzHub is restarted, and you are warned again if the limit runs low a second time.
 - **An approval from the phone that counts.** Claude never takes a message sent to a running agent as your approval, because it arrives through another session. The message now tells the agent to ask with a real question instead; you answer it in the Inbox with one tap, and that answer is yours. Agents started in a project know this from the beginning.
 - An agent's request or question can be answered only from BuzzzHub's own page: a plain command sent to the local address is refused.
