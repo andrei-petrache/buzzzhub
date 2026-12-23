@@ -1,5 +1,6 @@
 """The git state of a project's folders, only read: branch, changed files, last commits. Nothing is fetched or changed."""
 import os
+import posixpath
 import re
 import subprocess
 import threading
@@ -13,12 +14,32 @@ _cache = {}
 _lock = threading.Lock()
 
 
+def in_wsl(folder):
+    """(distribution, Linux path) of a folder inside WSL, or None."""
+    m = re.match(r"\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)(.*)", str(folder).replace("/", "\\"), re.I)
+    return (m[1], m[2].replace("\\", "/") or "/") if m else None
+
+
+def _running():
+    """The WSL distributions that run now: looking into a stopped one would start it."""
+    try:
+        r = subprocess.run(["wsl.exe", "--list", "--running", "--quiet"], capture_output=True, timeout=8,
+                           stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return set(r.stdout.decode("utf-16-le", "replace").replace("\ufeff", "").lower().split())
+
+
 def _git(folder, *args):
-    """git's answer, or None. No locks taken (an agent may be committing) and no program started by the repo's settings."""
+    """git's answer, or None. No locks taken (an agent may be committing) and no program started by the repo's settings.
+    A repository inside WSL is read by the git installed there: from Windows it is slow and looks changed."""
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
     try:
-        r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "-C", str(folder), *args],
+        wsl = in_wsl(folder)
+        start = ["wsl.exe", "-d", wsl[0], "--exec", "env", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"] if wsl else []
+        r = subprocess.run([*start, "git", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "-C",
+                            wsl[1] if wsl else str(folder), *args],
                            capture_output=True, timeout=8, env=env, stdin=subprocess.DEVNULL,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
@@ -27,11 +48,16 @@ def _git(folder, *args):
 
 
 def _top(folder):
-    if not folder or str(folder).startswith("\\\\") or not Path(folder).is_dir():
+    wsl = in_wsl(folder)
+    if not wsl and (str(folder).startswith("\\\\") or not Path(folder).is_dir()):
         return None
     out = (_git(folder, "rev-parse", "--show-toplevel", "--git-common-dir") or "").splitlines()
     if len(out) < 2:
         return None
+    if wsl:                                             # kept as Windows paths, like the folders of the agents
+        base = "\\\\wsl.localhost\\" + wsl[0]
+        common = out[1] if out[1].startswith("/") else posixpath.join(wsl[1], out[1])
+        return tuple(base + posixpath.normpath(x).replace("/", "\\") for x in (out[0], common))
     common = Path(out[1])
     return os.path.normpath(out[0]), os.path.normcase(os.path.normpath(common if common.is_absolute() else Path(folder) / common))
 
@@ -64,14 +90,20 @@ def project(agents):
     """The repositories (and worktrees) where these agents work, the most recently used first."""
     folders = {}
     for a in sorted(agents, key=lambda a: a["age"]):
-        if a.get("cwd") and not a.get("wsl"):
-            folders.setdefault(a["cwd"], []).append(a["title"])
+        cwd = str(a.get("cwd") or "")
+        if a.get("wsl"):                                # a session that runs inside WSL writes Linux paths
+            cwd = "\\\\wsl.localhost\\" + a["distro"] + cwd.replace("/", "\\") if a.get("distro") and cwd.startswith("/") else ""
+        if cwd:
+            folders.setdefault(cwd, []).append(a["title"])
     folders = dict(list(folders.items())[:FOLDERS])
     key = tuple(folders)
     with _lock:                                         # two windows asking at once: git runs only once
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < KEEP:
             return hit[1]
+        if any(in_wsl(f) for f in folders):
+            on = _running()
+            folders = {f: n for f, n in folders.items() if not in_wsl(f) or in_wsl(f)[0].lower() in on}
         tops = {}
         with ThreadPoolExecutor(6) as pool:
             for (folder, names), top in zip(folders.items(), pool.map(_top, folders)):

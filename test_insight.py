@@ -6,6 +6,7 @@ import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import gitinfo
 import signals
@@ -149,6 +150,28 @@ class Git(Base):
         self.assertEqual(sorted(got[1]["files"]), [["??", "ă nou.txt"], ["R", "b.txt"]])
         self.assertEqual(got[1]["commits"][0]["text"], "First | commit")
         self.assertEqual((repo / ".git/index").read_bytes(), before)
+
+    def test_wsl_only_when_it_runs(self):
+        shop = r"\\wsl.localhost\Ubuntu\home\me\shop"
+        self.assertEqual(gitinfo.in_wsl(shop), ("Ubuntu", "/home/me/shop"))
+        self.assertIsNone(gitinfo.in_wsl(r"C:\work"))
+        self.assertIsNone(gitinfo.in_wsl(r"\\server\share"))
+        agents = [{"title": "one", "cwd": shop, "age": 1}, {"title": "in", "wsl": True, "distro": "Ubuntu", "cwd": "/home/me/shop", "age": 2}]
+        asked = []
+
+        def run(cmd, **_):
+            asked.append(cmd)
+            out = ("/home/me/shop\n.git\n" if "rev-parse" in cmd else "## main...origin/main [behind 3]\0" if "status" in cmd else "")
+            return subprocess.CompletedProcess(cmd, 0, out.encode(), b"")
+        with patch.object(gitinfo.subprocess, "run", run), patch.object(gitinfo, "_cache", {}):
+            with patch.object(gitinfo, "_running", return_value=set()):
+                self.assertEqual(gitinfo.project(agents), [])
+                self.assertEqual(asked, [])                     # a stopped one is not started
+            gitinfo._cache.clear()
+            with patch.object(gitinfo, "_running", return_value={"ubuntu"}):
+                got = gitinfo.project(agents)
+        self.assertEqual([(r["name"], r["main"], r["behind"], r["agents"]) for r in got], [("shop", True, 3, ["one", "in"])])
+        self.assertTrue(all(c[:4] == ["wsl.exe", "-d", "Ubuntu", "--exec"] for c in asked))
 
 
 if __name__ == "__main__":
