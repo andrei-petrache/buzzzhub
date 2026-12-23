@@ -2,28 +2,30 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
-## Unreleased
+## 0.6.0 (2026-12-23): Check the work, see what happened, approve from anywhere
 
-- **The speedometer shows the real speed.** It looked only at the last 60 seconds, so it fell to 0 during every longer step, and it left out new text together with context reloads. Now it is the average of the last 5 minutes, and only real reloads are left out. The alert for fast use also counts that new text.
-- **Account limits are right after a manual reset.** When a limit was reset by hand in the middle of its window, BuzzzHub went on showing the old number, for example 100%, until the window ended. Now Claude's own later answer counts, also after BuzzzHub is restarted, and you are warned again if the limit runs low a second time.
-- **An approval from the phone that counts.** Claude never takes a message sent to a running agent as your approval, because it arrives through another session. The message now tells the agent to ask with a real question instead; you answer it in the Inbox with one tap, and that answer is yours. Agents started in a project know this from the beginning.
-- An agent's request or question can be answered only from BuzzzHub's own page: a plain command sent to the local address is refused.
 - **Check the work.** An agent's panel opens what it changed: the files, the changed lines, its last answer and its last test run, with a warning if files were changed after that run. Click a line to write a note; all the notes go to the agent in one message. Works for uncommitted files, whole branches, single commits, worktrees and WSL. Only read, no tokens until you send.
-- A project's Git card also lists the worktrees where its agents changed files, not only the folders they were started in.
+- **An approval from the phone that counts.** Claude never takes a message sent to a running agent as your approval, because it arrives through another session. The message now tells the agent to ask with a real question instead; you answer it in the Inbox with one tap, and that answer is yours. Agents started in a project know this from the beginning.
 - **Timeline.** An agent's panel opens what it really did, step by step: requests, messages, sub-agents, changed files, tests, Git, errors. Filter it, and click a line for the command or the error. Read from the agent's own transcript, only when you open it.
 - **The Overview starts with what matters:** what needs you, who finished (with the last answer, and a mark until you open it), who works now. Usage and limits moved to the side.
 - **A project opens on its own overview, with its Git state:** the repositories and worktrees its agents use, uncommitted files, commits not pushed, the last commits. Only read, never fetched or changed. Folders inside WSL are read by the git installed there, if that distribution is running.
+- A project's Git card also lists the worktrees where its agents changed files, not only the folders they were started in.
+- **A speedometer for every agent.** It shows how many new tokens the agent and its sub-agents use per minute, averaged over the last 5 minutes; red begins at your alert limit. The agent's panel also says how much was only re-read from the cache or loaded again after a pause.
+- **See an agent's sub-agents right in the list.** The line under an agent says how many it has and how many work now. Click it to see what each one does, how fast it uses tokens, and to answer the ones that wait for you.
 - **Same file, two agents.** The Inbox says when two agents changed the same file less than an hour apart, with the full path. Before, it noticed only two edits at the very same moment. It learns from changes made after this update.
 - The Inbox also says when a working agent has written nothing for 20 minutes, and when the agent of a task in progress has stopped.
-- An agent no longer stays on "Needs you" after Claude allowed the request by itself (auto mode): BuzzzHub now sees that the call already has its result.
 - **A message to a running agent costs about 15 times less.** The short relay that carries it now loads only the tool it needs: about 9 thousand tokens instead of 130 to 175 thousand in our own use (Haiku, mostly cached).
 - Studio → Usage says what BuzzzHub itself spent on carrying messages.
-- **A speedometer for every agent.** It shows how many new tokens the agent and its sub-agents used in the last minute; red begins at your alert limit. The agent's panel also says how much was only re-read from the cache.
-- **See an agent's sub-agents right in the list.** The line under an agent says how many it has and how many work now. Click it to see what each one does, how fast it uses tokens, and to answer the ones that wait for you.
+
+Fixed and changed:
+
+- **Account limits are right after a manual reset.** When a limit was reset by hand in the middle of its window, BuzzzHub went on showing the old number, for example 100%, until the window ended. Now Claude's own later answer counts, also after BuzzzHub is restarted, and you are warned again if the limit runs low a second time.
 - **An agent is no longer shown as blocked while only its sub-agents wait for you.** It keeps its real status, and every request has its own row in the Inbox, with the sub-agent's name. Before, only the oldest request was listed.
-- An agent that waits for your answer says "Needs you" instead of "Blocked".
+- An agent no longer stays on "Needs you" after Claude allowed the request by itself (auto mode): BuzzzHub now sees that the call already has its result.
 - A request disappears within seconds when its agent was stopped, instead of staying up to 25 minutes.
-- High token use is reported once an hour for the same agent or project, not every five minutes; an alert that becomes critical still comes at once.
+- High token use is reported once an hour for the same agent or project, not every five minutes; an alert that becomes critical still comes at once. It now also counts new text that was left out together with context reloads.
+- An agent that waits for your answer says "Needs you" instead of "Blocked".
+- An agent's request or question can be answered only from BuzzzHub's own page: a plain command sent to the local address is refused.
 
 ## 0.5.0 (2026-12-22): The Hive, your phone and approvals in one place
 
