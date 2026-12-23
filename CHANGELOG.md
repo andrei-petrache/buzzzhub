@@ -9,6 +9,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - **A project opens on its own overview, with its Git state:** the repositories and worktrees its agents use, uncommitted files, commits not pushed, the last commits. Only read, never fetched or changed.
 - **Same file, two agents.** The Inbox says when two agents changed the same file less than an hour apart, with the full path. Before, it noticed only two edits at the very same moment. It learns from changes made after this update.
 - The Inbox also says when a working agent has written nothing for 20 minutes, and when the agent of a task in progress has stopped.
+- An agent no longer stays on "Needs you" after Claude allowed the request by itself (auto mode): BuzzzHub now sees that the call already has its result.
 - **A message to a running agent costs about 15 times less.** The short relay that carries it now loads only the tool it needs: about 9 thousand tokens instead of 130 to 175 thousand in our own use (Haiku, mostly cached).
 - Studio → Usage says what BuzzzHub itself spent on carrying messages.
 - **A speedometer for every agent.** It shows how many new tokens the agent and its sub-agents used in the last minute; red begins at your alert limit. The agent's panel also says how much was only re-read from the cache.

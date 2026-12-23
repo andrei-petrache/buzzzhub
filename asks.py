@@ -169,9 +169,10 @@ def _questions(inp):
     return out
 
 
-def wait(d, wait_s=WAIT, alive=None, gone=None):
+def wait(d, wait_s=WAIT, alive=None, gone=None, quiet=None):
     """Called for the hook: shows the request and returns the hook's output ({} = no answer).
-    alive() is given for an agent in a window: False once it was answered there.
+    alive(): False once the call has its result, so it was answered somewhere else.
+    quiet: seconds before you are told; without it, QUIET when alive() is given (a window shows it too).
     gone(): True when the hook itself has ended, so nobody is left to take the answer."""
     ev = d.get("hook_event_name")
     tool = str(d.get("tool_name") or "")
@@ -198,8 +199,9 @@ def wait(d, wait_s=WAIT, alive=None, gone=None):
         _open[r["id"]] = r
     try:
         told, end = False, r["t"] + wait_s
+        quiet = (QUIET if alive else 0) if quiet is None else quiet
         while time.time() < end and not r["event"].is_set():
-            if on_new and not told and (not alive or time.time() - r["t"] >= QUIET):
+            if on_new and not told and time.time() - r["t"] >= quiet:
                 told = True
                 threading.Thread(target=on_new, args=(dict(r),), daemon=True).start()
             r["event"].wait(min(CHECK if alive or gone else wait_s, max(0, end - time.time())))

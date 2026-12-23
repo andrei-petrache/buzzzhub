@@ -2462,7 +2462,18 @@ class H(BaseHTTPRequestHandler):
                 info = (running_sessions() or {}).get(sid)
             window = bool(info) and info.get("kind") not in ("background", "bg")
             if not window:                          # the hook from Claude's settings is only for windows (not `claude -p`)
-                return self._answer_hook({} if d.get("window") else asks.wait(d, gone=self._gone))
+                if d.get("window"):
+                    return self._answer_hook({})
+                since = time.time()
+
+                def unanswered():
+                    # Claude may allow it by itself (auto mode) and leave the hook running: the result tells
+                    path = asks.transcript(d)
+                    if not d.get("agent_id") and not os.path.isfile(path):
+                        path = _transcript(sid) or path             # it moved, with the agent, to another folder
+                    return not asks.answered(path, d.get("tool_name"), d.get("tool_input"), since)
+                return self._answer_hook(asks.wait(d, alive=unanswered, gone=self._gone,
+                                                   quiet=asks.QUIET if d.get("permission_mode") == "auto" else 0))
             if d.get("hook_event_name") != "PermissionRequest":
                 return self._json({})               # holding this one would keep the question off its window
             since = time.time()

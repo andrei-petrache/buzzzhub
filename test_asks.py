@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -277,6 +278,24 @@ class Requests(unittest.TestCase):
             while asks.snapshot() and time.time() < end:
                 time.sleep(0.01)
             self.assertEqual(asks.snapshot(), [])
+
+    def test_allowed_by_claude_itself_ends_the_request(self):
+        now = datetime.now(timezone.utc).isoformat()
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "t.jsonl"
+            call = {"timestamp": now, "message": {"content": [
+                {"type": "tool_use", "id": "1", "name": BASH["tool_name"], "input": BASH["tool_input"]}]}}
+            f.write_text(json.dumps(call) + "\n", encoding="utf-8")
+            body = dict(BASH, transcript_path=str(f), permission_mode="auto")
+            _, wait = self.ask(body, {BASH["session_id"]: {"kind": "background", "status": "busy"}})
+            still, quiet = wait.call_args.kwargs["alive"], wait.call_args.kwargs["quiet"]
+            self.assertTrue(still())
+            self.assertEqual(quiet, asks.QUIET)
+            done = {"timestamp": datetime.fromtimestamp(time.time() + 1, timezone.utc).isoformat(), "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "1", "content": "ok"}]}}
+            with open(f, "a", encoding="utf-8") as h:
+                h.write(json.dumps(done) + "\n")
+            self.assertFalse(still())
 
     def test_background_agent_waits_here(self):
         with mock.patch.object(server, "running_sessions", return_value={"s" * 36: {"kind": "bg"}}), \
