@@ -145,6 +145,17 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:var(--card);color:var(--ink);border-radius:20px;box-shadow:var(--shadow);width:min(520px,100%);max-height:90vh;overflow:auto;padding:22px}
 .modal h3{margin:0 0 14px}
+.modal:has(#tl){width:min(860px,100%)}
+#tl{max-height:58vh;overflow:auto;margin:12px 0;padding-right:10px}
+#tl h4{margin:14px 0 6px;font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--card);padding:4px 0;z-index:1}
+.tlr{border-top:1px solid var(--line);font-size:13px}
+.tlr summary,.tlr .sm{display:grid;grid-template-columns:42px 20px minmax(0,1fr) auto;gap:8px;padding:8px 2px;align-items:baseline}
+.tlr summary{cursor:pointer;list-style:none}.tlr summary::-webkit-details-marker{display:none}
+.tlr summary:hover{background:color-mix(in srgb,var(--muted) 9%,transparent)}
+.tlr .tm,.tlr .rs{color:var(--muted);font-size:11.5px;white-space:nowrap}
+.tlr .tx{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.tlr em{font-style:normal;font-weight:700;margin-right:6px}.tlr .bad{color:#e46565}.tlr .ok{color:#3d9a5b}
+.tlr pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px 70px;padding:9px 11px;border-radius:9px;background:var(--bg);font-size:12px;max-height:240px;overflow:auto}
 .modal:has(#burn-list){width:min(980px,100%)}
 .dispatch{display:grid;grid-template-columns:1.15fr 1fr;gap:22px}
 .dispatch section{min-width:0}
@@ -1272,6 +1283,51 @@ function subRows(list, answer = false){
   return list.map(s => `<div class="subrow is-${s.is}"><i></i><div><b>${esc(s.description)}</b>
     <small>${word[s.is]} · ${ago(s.age)}${s.now && !s.done ? ' · ' + esc(toolText(s.now.tool, s.now.text)) : ''}</small></div>
     ${answer && s.ask ? `<button class="s-button" data-act="ask:${esc(s.ask.id)}">✋ ${rt('Răspunde','Answer')}</button>` : ''}${s.speed ? `<em>${fmtTok(s.speed)}/min</em>` : ''}</div>`).join('');
+}
+const TL_KINDS = {
+  key: e => e.ok === false || !['read','cmd','tool','text'].includes(e.kind),
+  all: () => true,
+  talk: e => ['you','in','out','text','done','ask'].includes(e.kind),
+  files: e => ['edit','git'].includes(e.kind),
+  run: e => ['cmd','test','git'].includes(e.kind),
+  bad: e => e.ok === false,
+};
+let TL_SHOW = 'key';
+async function timelineModal(id){          // what the agent really did, from its own transcript
+  const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === id);
+  if (!a) return;
+  const icon = {start:'🌱', you:'🙋', in:'📩', out:'✈️', sub:'🐝', edit:'✏️', read:'📖', test:'🧪', git:'🌿', cmd:'⌨️', tool:'🔧', text:'💬', done:'🏁', compact:'📝', ask:'✋'};
+  const word = {start:rt('Sesiunea a început','Session started'), you:rt('Cererea ta','You asked'), in:rt('Mesaj primit','Message received'), out:rt('Mesaj trimis','Message sent'),
+    sub:'Sub-agent', edit:rt('Fișier schimbat','File changed'), read:rt('A citit','Read'), test:rt('Teste','Tests'), git:'Git', cmd:rt('Comandă','Command'), tool:rt('Unealtă','Tool'),
+    text:rt('A spus','Said'), done:rt('Răspuns final','Finished its turn'), compact:rt('Conversație rezumată','Conversation summarised'), ask:rt('A cerut permisiunea','Asked for permission')};
+  const names = {key:rt('Important','Key moments'), all:rt('Tot','Everything'), talk:rt('Mesaje','Messages'), files:rt('Fișiere și Git','Files and Git'), run:rt('Comenzi și teste','Commands and tests'), bad:rt('Erori','Errors')};
+  const m = modal('🕒 ' + rt('Cronologie','Timeline') + ' · ' + esc(a.title), `<div id="tl-chips" class="psecs" style="margin-top:0"></div><div id="tl" aria-live="polite"><p class="note">${rt('Se citește…','Reading…')}</p></div>
+    <p class="note" id="tl-note"></p>`);
+  let data;
+  try { data = await (await fetch('/api/timeline?sid=' + encodeURIComponent(id), {cache:'no-store'})).json(); } catch(e){ data = {}; }
+  if (!m.isConnected) return;
+  const box = m.querySelector('#tl'), chips = m.querySelector('#tl-chips');
+  if (!data.ok){ box.innerHTML = `<p class="note">${rt('Jurnalul acestui agent nu poate fi citit acum.','This agent\'s transcript cannot be read right now.')}</p>`; return; }
+  const open = (DATA.asks || []).filter(r => r.sid === id).map(r => ({t:r.t, kind:'ask', text:(r.sub ? subName(a, r) + ' · ' : '') + (r.tool || ''), detail:r.input?.command || '', ok:null, n:1}));
+  const events = [...data.events, ...open].sort((x, y) => y.t - x.t);
+  const took = ms => ms >= 90000 ? Math.round(ms / 60000) + ' min' : ms >= 1000 ? Math.round(ms / 1000) + ' s' : '';
+  const day = ts => new Date(ts * 1000).toLocaleDateString(LANG === 'ro' ? 'ro-RO' : 'en-GB', {weekday:'long', day:'numeric', month:'long'});
+  const draw = () => {
+    chips.innerHTML = Object.entries(names).map(([k, v]) => `<button class="psec ${k === TL_SHOW ? 'on' : ''}" data-tl="${k}" aria-pressed="${k === TL_SHOW}">${v} ${events.filter(TL_KINDS[k]).length}</button>`).join('');
+    chips.querySelectorAll('button').forEach(b => b.onclick = () => { TL_SHOW = b.dataset.tl; draw(); });
+    let last = '';
+    box.innerHTML = events.filter(TL_KINDS[TL_SHOW]).map(e => {
+      const d = day(e.t), head = d === last ? '' : `<h4>${esc(last = d)}</h4>`, bad = e.ok === false && !e.refused;
+      const text = e.kind === 'compact' ? (e.pre && e.post ? `${fmtTok(e.pre)} → ${fmtTok(e.post)} ${rt('tokeni','tokens')}` : '') : e.kind === 'tool' && e.tool ? e.tool + (e.text ? ' · ' + e.text : '') : e.text;
+      const more = [e.detail !== e.text ? e.detail : '', e.error].filter(Boolean).join('\n\n');
+      const mark = e.refused ? `<em class="no">${rt('ai refuzat','you said no')}</em>` : bad ? `<em class="bad">${rt('eroare','error')}</em>` : ['test','git'].includes(e.kind) && e.ok ? `<em class="ok">${rt('fără eroare','no error')}</em>` : '';
+      const row = `<span class="tm">${hhmm(new Date(e.t * 1000).toISOString())}</span><span aria-hidden="true">${icon[e.kind] || '·'}</span><span class="tx"><b>${word[e.kind] || esc(e.kind)}${e.n > 1 ? ' ×' + e.n : ''}</b> ${esc(text)}</span><span class="rs">${mark}${took(e.ms)}</span>`;
+      return head + (more ? `<details class="tlr"><summary>${row}</summary><pre>${esc(more)}</pre></details>` : `<div class="tlr"><div class="sm">${row}</div></div>`);
+    }).join('') || `<p class="note">${rt('Nimic de acest fel în perioada citită.','Nothing of this kind in the part that was read.')}</p>`;
+  };
+  draw();
+  m.querySelector('#tl-note').textContent = rt('Doar ce a scris agentul în propriul jurnal, fără tokeni. „Teste” se recunosc după textul comenzii, iar „fără eroare” spune doar că acea comandă s-a încheiat fără eroare.','Only what the agent wrote in its own transcript; uses no tokens. "Tests" are recognised by the command\'s text, and "no error" only says that the command ended without an error.')
+    + (data.cut ? ' ' + rt('Evenimentele mai vechi nu apar aici.','Older events are not shown.') : '');
 }
 function askModal(id){
   const r = (DATA.asks || []).find(x => x.id === id);
@@ -2419,7 +2475,7 @@ function renderPanel(){
         return `<h4>${t('rv_done_h', {what: t('rv_' + r.what)})}</h4><div class="bubble rvtext">${esc(r.text)}</div>
           <div style="display:flex;gap:8px;margin:8px 0;align-items:center">${r.sent ? `<span class="usage-mini">${t('rv_sent')}</span>` : `<button class="term" id="rv-send" ${SENDING ? 'disabled' : ''}>${t('rv_send')}</button>`}
           <button class="sleep" id="rv-x">${t('rv_close')}</button></div>`; })() : ''}
-      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}
+      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button>
       ${(() => { const ci = compactInfo(a); if (!ci) return '';
         if (ci.k === 'running') return `<div class="act cmp">${t('cmp_running')}</div>`;
         if (ci.k === 'done') return `<div class="act cmp">✅ ${t('cmp_done', {pre: Math.round((ci.c.pre || 0) / 1000), post: Math.round(a.usage.context / 1000)})}</div>`;
@@ -2491,6 +2547,7 @@ function renderPanel(){
   const box = $('#msg');
   if (hadFocus){ box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
   box.oninput = () => DRAFT[a.id] = box.value;
+  P.querySelector('#tl-open').onclick = () => timelineModal(a.id);
   P.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => {     // fills the box: you still press Send
     box.value = quickCommands()[b.dataset.quick][1]; DRAFT[a.id] = box.value; box.focus();
   });
@@ -2550,7 +2607,7 @@ function renderPanel(){
     if (confirm(t('mv_confirm', {t: a.title, to: to.name, w: t(way === 'full' ? 'mv_full' : 'mv_sum'), warn})))
       run('/api/move', {id: a.id, to: to.name, way, text: box.value.trim()}, true);
   };
-  P.querySelectorAll('.psec:not([data-quick])').forEach(b => b.onclick = () => {
+  P.querySelectorAll('.psec[data-k]').forEach(b => b.onclick = () => {
     const k = b.dataset.k;
     PSECS.has(k) ? PSECS.delete(k) : PSECS.add(k);
     store.set('psecs', [...PSECS].join(','));

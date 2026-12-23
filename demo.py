@@ -106,6 +106,43 @@ def _review(project):
     return a if done else dict(a, ask=ASK)
 
 
+def timeline():
+    """A made-up morning of one agent."""
+    now, out = time.time(), []
+    for ago_, kind, text, tool, detail, ok, ms, *error in [
+            (7400, "start", "", None, "", None, None),
+            (7390, "you", "implement card payments", None, "", None, None),
+            (7300, "read", "orders.py", "Read", "C:/work/online-shop/orders.py", True, 200),
+            (6900, "sub", "Find every place that reads the order total", "Agent", "", True, 95000),
+            (6100, "edit", "payments.py", "Edit", "C:/work/online-shop/payments.py", True, 300),
+            (5900, "test", "Run the payment tests", "Bash", "pytest tests/test_payments.py", False, 14000,
+             "FAILED tests/test_payments.py::test_partial - assert 40 == 100"),
+            (5600, "edit", "payments.py", "Edit", "C:/work/online-shop/payments.py", True, 300),
+            (5400, "test", "Run the payment tests", "Bash", "pytest tests/test_payments.py", True, 15000),
+            (5300, "git", "Commit the /pay endpoint", "Bash", "git commit -m \"Add the /pay endpoint\"", True, 900),
+            (5200, "out", "→ review: PR #42 is ready for review", "SendMessage", "", True, 400),
+            (5190, "done", "The /pay endpoint is done and tested. Refunds are next.", None, "", None, None),
+            (900, "in", "research: SCA needs a second factor above 30 EUR", None, "", None, None),
+            (400, "cmd", "Look at the refund table", "Bash", "sqlite3 shop.db .schema", True, 300),
+            (30, "test", "Run the refund tests", "Bash", "pytest tests/test_refunds.py", True, 9000)]:
+        out.append(dict(t=now - ago_, kind=kind, text=text, tool=tool, detail=detail, ok=ok, ms=ms, n=1,
+                        **({"error": error[0]} if error else {})))
+    return {"ok": True, "events": out, "cut": False}
+
+
+def git():
+    now = time.time()
+    commit = lambda i, ago_, text: {"id": i, "t": now - ago_, "text": text}
+    repo = lambda branch, main, agents, files, ahead, commits: {
+        "name": "online-shop", "folder": "C:/work/" + branch, "main": main, "branch": branch, "upstream": True, "ahead": ahead,
+        "behind": 0, "changed": len(files), "conflicts": 0, "files": files, "agents": agents, "commits": commits}
+    return {"ok": True, "repos": [
+        repo("feat/payments", False, ["backend", "codex"], [["M", "payments.py"], ["??", "tests/test_refunds.py"]], 2,
+             [commit("4be1c07", 5300, "Add the /pay endpoint"), commit("91d2f3a", 9000, "Order total in one place")]),
+        repo("feat/cart", False, ["frontend"], [], 1, [commit("c03e9b1", 300, "Cart page, tested on mobile")]),
+        repo("main", True, ["ops", "review"], [], 0, [commit("7aa0d52", 90000, "Checkout: new address form")])]}
+
+
 def state():
     P = "Online shop"
     tool = lambda name, text: {"k": "tool", "tool": name, "text": text}
@@ -201,5 +238,7 @@ def state():
     asks = [{"id": a["ask"], "sid": a["id"], "kind": "approval", "tool": "Bash", "t": time.time() - a["age"],
              "input": {"command": COMMAND, "description": "Get PR #42 and run its tests"}, "questions": [],
              "can_always": True} for a in agents if a.get("ask")]
-    return {"now": time.time(), "asks": asks, "projects": projects, "links": link_list, "live_ok": True, "codex": codex, "trash": [],
+    return {"now": time.time(), "asks": asks, "projects": projects,
+            "overlaps": [{"file": "C:/work/online-shop/tests/test_refunds.py", "t": time.time() - 40, "agents": [
+                {"sid": _id(10), "t": time.time() - 40}, {"sid": _id(2), "t": time.time() - 1500}]}], "links": link_list, "live_ok": True, "codex": codex, "trash": [],
             "range": {"from": time.time() - 86400, "to": time.time(), "step": 1800}}

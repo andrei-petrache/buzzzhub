@@ -125,6 +125,18 @@ def _dirs(m, s):
         s["dirs"] = dict(sorted(s["dirs"].items(), key=lambda kv: -kv[1])[:200])
 
 
+def _edited(s, files, t):
+    """Remembers for a day which files were really changed: two agents on the same file is worth knowing."""
+    if not t or time.time() - t > 86400:
+        return
+    e = s.setdefault("edits", {})
+    for f in files:
+        if isinstance(f, str) and re.search(r"[\\/]", f):
+            e[f] = t
+    if len(e) > 200:
+        s["edits"] = dict(sorted(e.items(), key=lambda kv: -kv[1])[:120])
+
+
 # ---------------------------------------------------------------- per-file state
 def _new_state():
     return {"off": 0, "seen": [], "models": {}, "hours": {}, "first": 0, "last": 0, "context": 0,
@@ -189,6 +201,13 @@ def _scan(path: Path, st, s):
     for ln in data[:end].split(b"\n"):
         _client(ln, s)
         repeats.claude(ln, s)
+        if b'"structuredPatch"' in ln and b'"toolUseResult"' in ln:
+            try:                             # what the tool answered: the change was made, not only asked for
+                d = json.loads(ln)
+                _edited(s, [(d.get("toolUseResult") or {}).get("filePath")], _ts(d.get("timestamp")))
+            except (ValueError, AttributeError):
+                pass
+            continue
         if b"cross-session-message" in ln and b'"type":"user"' in ln.replace(b" ", b""):
             pending_cross = True             # the next request is a turn started by another session
             s["cross_msgs"] += 1
@@ -251,6 +270,15 @@ def _scan_codex(path: Path, st, s):
     end = data.rfind(b"\n") + 1
     for ln in data[:end].split(b"\n"):
         repeats.codex(ln, s)
+        if b'"FileChange"' in ln and b'"item_completed"' in ln:
+            try:
+                d = json.loads(ln)
+                it = d["payload"]["item"]
+                if it.get("type") == "FileChange" and it.get("status") != "failed":
+                    _edited(s, list(it.get("changes") or {}), _ts(d.get("timestamp")))
+            except (ValueError, AttributeError, KeyError, TypeError):
+                pass
+            continue
         if b'"thread_settings_applied"' in ln or b'"turn_context"' in ln:
             try:
                 p = json.loads(ln).get("payload") or {}

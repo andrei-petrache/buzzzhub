@@ -4,6 +4,11 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **Timeline.** An agent's panel opens what it really did, step by step: requests, messages, sub-agents, changed files, tests, Git, errors. Filter it, and click a line for the command or the error. Read from the agent's own transcript, only when you open it.
+- **The Overview starts with what matters:** what needs you, who finished (with the last answer, and a mark until you open it), who works now. Usage and limits moved to the side.
+- **A project opens on its own overview, with its Git state:** the repositories and worktrees its agents use, uncommitted files, commits not pushed, the last commits. Only read, never fetched or changed.
+- **Same file, two agents.** The Inbox says when two agents changed the same file less than an hour apart, with the full path. Before, it noticed only two edits at the very same moment. It learns from changes made after this update.
+- The Inbox also says when a working agent has written nothing for 20 minutes, and when the agent of a task in progress has stopped.
 - **A message to a running agent costs about 15 times less.** The short relay that carries it now loads only the tool it needs: about 9 thousand tokens instead of 130 to 175 thousand in our own use (Haiku, mostly cached).
 - Studio → Usage says what BuzzzHub itself spent on carrying messages.
 - **A speedometer for every agent.** It shows how many new tokens the agent and its sub-agents used in the last minute; red begins at your alert limit. The agent's panel also says how much was only re-read from the cache.

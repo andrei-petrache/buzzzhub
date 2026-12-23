@@ -61,6 +61,37 @@ function startStudio(){
     node.querySelectorAll('[data-scroll]').forEach((x,k)=>{if(scroll[k]){x.scrollTop=scroll[k][0];x.scrollLeft=scroll[k][1];}});
     if(prev)[...node.querySelectorAll('[data-act]')].find(x=>x.dataset.act===prev)?.focus({preventScroll:true});
   };
+  // at work, but nothing written for 20 minutes, by it or by a sub-agent: maybe a long command, maybe stopped
+  const quiet=a=>a.running&&a.status==='working'&&a.age>1200&&!a.subagents.some(s=>!s.done&&s.age<1200);
+  let seen={};try{seen=JSON.parse(store.get('seen')||'{}')||{};}catch(e){}
+  const finished=list=>list.filter(a=>!a.asks&&a.last_text&&a.age<43200&&(a.status==='waiting'||a.status==='sleeping')).sort((a,b)=>a.age-b.age);
+  const fresh=a=>!(seen[a.id]>=Math.floor(a.mtime));
+  function see(a){                                       // you opened it: its last answer is no longer new
+    seen[a.id]=Math.floor(a.mtime);
+    seen=Object.fromEntries(Object.entries(seen).sort((x,y)=>y[1]-x[1]).slice(0,300));store.set('seen',JSON.stringify(seen));
+  }
+  function done(list){
+    const all=finished(list),n=all.filter(fresh).length,top=[...all.filter(fresh),...all.filter(a=>!fresh(a))].slice(0,5);
+    return all.length?`<section class="s-card">${head(L('Au terminat','Finished')+(n?` <span class="s-num">${n} ${L(n===1?'nou':'noi','new')}</span>`:''),'filter:waiting',L('Vezi toți','View all'))}
+      ${top.map(a=>button('agent:'+a.id,`${brand(a)}<span class="s-copy"><b>${fresh(a)?dot('var(--s-gold)')+' ':''}${e(a.title)}</b><small>${e(short(a.last_text.replace(/[*_`#>|]+/g,'').replace(/\s+/g,' ').trim(),220))}</small></span><span class="s-rnum"><small>${ago(a.age)}</small></span>${i('right',14)}`,'s-issue',a.title)).join('')}</section>`:'';
+  }
+  const gits={};                                         // project -> {at, repos}: asked only while its page is open
+  function repo(){
+    const g=gits[PROJ]||(gits[PROJ]={at:0});
+    if(Date.now()-g.at>20000){
+      const name=PROJ;g.at=Date.now();
+      fetch('/api/git?project='+encodeURIComponent(name),{cache:'no-store'}).then(r=>r.json()).then(r=>{g.repos=r.repos||[];if(PROJ===name&&page==='home')paint();}).catch(()=>{g.repos=g.repos||[];});
+    }
+    if(!g.repos)return `<section class="s-card">${head('Git')}${empty(L('Se citește…','Reading…'))}</section>`;
+    if(!g.repos.length)return '';
+    return `<section class="s-card">${head('Git')}${g.repos.map(r=>`<details class="s-repo" data-keep="${e(r.folder)}" ${g.open?.has(r.folder)?'open':''}><summary>
+        <span class="s-copy"><b>${e(r.name)}${r.main?'':' · worktree'}</b><small>${e(r.branch)}${r.agents.length?' · '+e(r.agents.slice(0,3).join(', '))+(r.agents.length>3?' +'+(r.agents.length-3):''):''}</small></span>
+        ${r.conflicts?`<span class="s-tag stuck">${r.conflicts} ${L('conflicte','conflicts')}</span>`:''}<span class="s-tag ${r.changed?'asks':''}">${r.changed?r.changed+' '+L(r.changed===1?'fișier nesalvat în Git':'fișiere nesalvate în Git',r.changed===1?'uncommitted file':'uncommitted files'):L('curat','clean')}</span>
+        ${r.ahead?`<span class="s-tag working">↑ ${r.ahead}</span>`:''}${r.behind?`<span class="s-tag stuck">↓ ${r.behind}</span>`:''}</summary>
+        ${r.files.length?`<pre>${r.files.map(([s,f])=>e(s.padEnd(3)+f)).join('\n')}${r.changed>r.files.length?'\n… +'+(r.changed-r.files.length):''}</pre>`:''}
+        ${r.commits.map(c=>`<div class="s-commit"><code>${e(c.id)}</code><span>${e(c.text)}</span><small>${ago(DATA.now-c.t)}</small></div>`).join('')}</details>`).join('')}
+      <p class="s-foot">↑ ${L('netrimise pe server','not pushed')} · ↓ ${L('de adus; doar ce știe Git local, fără să întrebe serverul','to pull; only what the local Git knows, the server is not asked')}</p></section>`;
+  }
   function issues(list){
     const hits=[];
     DATA.projects.forEach((p,k)=>{
@@ -70,18 +101,12 @@ function startStudio(){
         detail:fmtTok(total)+L(' tokeni/min cumulat pe proiect',' tokens/min across the project'),
         icon:'bolt',level:total>=2*limit()?0:1});
     });
-    const writers=new Map();
-    for(const a of list){
-      const x=a.activity||{};
-      if(a.status!=='working'||!a.cwd||!['Edit','Write','NotebookEdit'].includes(x.tool)||!x.text)continue;
-      const k=JSON.stringify([a.cwd,x.text]);
-      if(!writers.has(k))writers.set(k,[]);
-      writers.get(k).push(a);
+    for(const o of DATA.overlaps||[]){
+      const who=o.agents.map(x=>agents().find(a=>a.id===x.sid)).filter(Boolean);
+      if(who.length>1&&who.some(a=>list.includes(a)))hits.push({act:'overlap:'+DATA.overlaps.indexOf(o),level:1,icon:'alert',age:DATA.now-o.t,
+        title:L('Același fișier, doi agenți','Same file, two agents')+' · '+o.file.split(/[\\/]/).pop(),
+        detail:who.map(a=>a.title).join(' / ')+' · '+ago(DATA.now-o.t)});
     }
-    for(const group of writers.values())if(group.length>1)hits.push({
-      act:'overlap:'+group[0].id,level:0,icon:'alert',
-      title:L('Posibil conflict','Possible conflict')+' · '+group[0].activity.text,
-      detail:group.map(a=>a.title).join(' / ')});
     for(const a of list){
       const m=a.usage?.minute||{},acc=agentAccount(a);
       let label,icon='alert',level=1;
@@ -89,6 +114,7 @@ function startStudio(){
       if(a.status==='stuck'){label=activity(a);level=0;}
       else if(looping(m)){label=L('Eroare repetată','Repeated error')+' × '+m.loop.n;level=0;}
       else if(m.burn>=limit()){label=fmtTok(m.burn)+' '+L('tokeni / min','tokens / min');icon='bolt';}
+      else if(quiet(a)){label=L('Fără activitate de ','No activity for ')+Math.round(a.age/60)+' min · '+activity(a);icon='clock';}
       else if(a.review?.state==='done'){label=L('Raportul Codex este gata','Codex review ready');icon='check';level=2;}
       else if(a.running&&acc.warn){label=acc.text;}
       if(label)hits.push({act:'agent:'+a.id,title:a.title,detail:label,icon,level,age:a.age});
@@ -103,6 +129,11 @@ function startStudio(){
       if(p.paused||PROJ&&!list.some(a=>a.profile===p.name||a.cwd===p.folder))continue;
       if(p.left!=null&&p.left<=p.reserve)hits.push({act:'router',title:p.name,detail:`${Math.round(p.left)}% ${L('rămas','left')} · ${L('rezervă','reserve')} ${p.reserve}%`,icon:'bolt',level:1});
       else if(p.account?.kind==='off')hits.push({act:'router',title:p.name,detail:L('Autentificare necesară','Sign-in needed'),icon:'alert',level:1});
+    }
+    for(const t of tasks()){
+      const a=t.state==='doing'&&list.find(x=>x.id===t.agent);
+      if(a&&!a.asks&&['waiting','sleeping'].includes(a.status)&&a.mtime>t.updated)
+        hits.push({act:'task:'+t.id,title:t.title,detail:a.title+' '+L('s-a oprit. E gata sarcina?','has stopped. Is the task done?'),icon:'board',level:2});
     }
     for(const t of tasks())if(t.state==='review'&&(!PROJ||t.project===PROJ))hits.push({act:'task:'+t.id,title:t.title,detail:L('Verifică sarcina','Review task'),icon:'board',level:2});
     return hits.sort((a,b)=>a.level-b.level||(b.age||0)-(a.age||0));
@@ -258,7 +289,8 @@ function startStudio(){
     const title=heading(headingText,sub,edit+(page==='home'||page==='inbox'?button('briefing',i('pulse')+L('Rezumat live','Live briefing'),'s-button'):newAgent)+newTask);
     const stats=`<div class="s-metrics">${metric('pulse',L('În lucru','Working'),c.working,'filter:working','var(--s-cyan)')}${metric('inbox',L('De verificat','Needs attention'),hits.length,'page:inbox','var(--s-gold)')}${metric('board',L('Sarcini deschise','Open tasks'),items.filter(t=>t.state!=='done').length,'page:board','var(--s-purple)')}${metric('bolt',L('Tokeni · 24 h','Tokens · 24h'),fmtTok(list.reduce((v,a)=>v+(a.usage?.day?.tok||0),0)),'page:chart','var(--s-blue)')}</div>`;
     if(page==='automation')return automations();
-    if(page==='home')return title+stats+`<div class="s-stack"><div>${chart(list)}<section class="s-card">${head(names.agents,'page:agents',L('Vezi toți','View all'))}${rows(list.slice(0,7))}</section></div><div>${queue(hits,3)}${capacity()}</div></div>`;
+    const busy=list.filter(a=>a.status==='working');
+    if(page==='home')return title+stats+`<div class="s-stack"><div>${queue(hits,5)}${done(list)}${PROJ?repo():''}<section class="s-card">${head(L('Lucrează acum','Working now'),'page:agents',L('Toți agenții','All agents'))}${busy.length?rows(busy.slice(0,8)):empty(L('Niciun agent nu lucrează acum.','No agent is working now.'))}</section></div><div>${chart(list)}${capacity()}</div></div>`;
     if(page==='board')return title+board(items);
     if(page==='route')return title+capacity(true);
     if(page==='inbox')return title+queue(hits)+`<section class="s-card">${head(L('Istoric global','Global history'),'router',L('Setări alerte','Alert settings'))}${(DATA.alerts?.history||[]).map(a=>`<div class="s-event">${time(a.at)} · ${e(alertText(a))}</div>`).join('')||empty(L('Nicio alertă recentă.','No recent alerts.'))}</section>`;
@@ -305,7 +337,7 @@ function startStudio(){
     if(!a)return;
     if(task&&DRAFT[id]?.trim()){toast({ok:false,info:L('Există deja o ciornă. Am păstrat-o.','Existing draft preserved.')});return;}
     if(task)DRAFT[id]=[task.title,task.body].filter(Boolean).join('\n\n');
-    SEL=id;LASTRES=null;pushLayer();renderPanel();
+    SEL=id;LASTRES=null;see(a);pushLayer();renderPanel();paint();
     if(task)$('#msg')?.focus();
   }
   function search(){
@@ -391,10 +423,10 @@ function startStudio(){
       return inspect(time(ts)+' – '+time(Math.min(ts+3600,DATA.now)),series.map(([a,n])=>[a,fmtTok(n)+' · '+Math.round(100*n/total)+'%']),fmtTok(total)+L(' tokeni, inclusiv citirile din cache',' tokens, including cache reads'));
     }
     if(key==='overlap'){
-      const first=agents().find(a=>a.id===arg);
-      if(!first)return;
-      return inspect(first.activity.text,scope().filter(a=>a.status==='working'&&a.cwd===first.cwd&&a.activity?.text===first.activity.text&&['Edit','Write','NotebookEdit'].includes(a.activity.tool)).map(a=>[a,a.branch||a.engine]),
-        L('Aceeași denumire de fișier și același dosar de lucru. Verifică locațiile exacte înainte să intervii.','Same file name and working directory. Check full paths before intervening.'));
+      const o=(DATA.overlaps||[])[Number(arg)];
+      if(!o)return;
+      return inspect(o.file.split(/[\\/]/).pop(),o.agents.map(x=>[agents().find(a=>a.id===x.sid),ago(DATA.now-x.t)]).filter(x=>x[0]).map(([a,when])=>[a,when+(a.branch?' · '+a.branch:'')]),
+        o.file+' · '+L('Acești agenți au schimbat acest fișier la mai puțin de o oră unul de altul. Poate fi o predare normală; dacă nu, spune-i unuia să aștepte. Schimbările făcute prin comenzi nu se văd aici.','These agents changed this file less than an hour apart. It may be a normal handover; if not, tell one of them to wait. Changes made by commands are not seen here.'));
     }
     if(key==='agent-new')return agentForm(PROJ);
     if(key==='project-new')return projectForm();
@@ -418,11 +450,15 @@ function startStudio(){
     }
     filter='all';
     if(key==='page'){page=arg;if(page==='automation'){PROJ=null;save();}}
-    if(key==='project'||key==='all'){PROJ=key==='all'?null:projects()[Number(arg)];if(['route','automation'].includes(page))page='home';save();}
+    if(key==='project'||key==='all'){PROJ=key==='all'?null:projects()[Number(arg)];if(key==='project'||['route','automation'].includes(page))page='home';save();}
     if(key==='focus'){PROJ=DATA.projects[Number(arg)].name;page='chart';save();}
     if(key==='filter'){filter=arg;page='agents';}
     remember();window.scrollTo(0,0);paint();
   }
+  shell.addEventListener('toggle',ev=>{                  // an opened repository stays open when the page is drawn again
+    const g=gits[PROJ],k=ev.target.dataset?.keep;
+    if(g&&k){g.open=g.open||new Set();ev.target.open?g.open.add(k):g.open.delete(k);}
+  },true);
   shell.onclick=ev=>{const b=ev.target.closest('[data-act]');if(b&&DATA)act(b.dataset.act);};
   document.addEventListener('keydown',ev=>{
     if(ev.key==='Escape')shell.classList.remove('menu');

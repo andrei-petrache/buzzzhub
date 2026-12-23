@@ -26,6 +26,7 @@ import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 PORT = int(os.environ.get("BUZZZHUB_PORT") or os.environ.get("AGENTI_PORT") or "4777")
 
@@ -52,6 +53,9 @@ import watch  # noqa: E402
 import schedules  # noqa: E402
 import phone  # noqa: E402
 import asks  # noqa: E402
+import timeline  # noqa: E402
+import gitinfo  # noqa: E402
+import signals  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
 OLD_CONFIG = HERE / "proiecte.json"    # pre-1.0 Romanian config, migrated once
@@ -823,6 +827,7 @@ def state(days, rng=None):
             hub["tok"] += m["relay_tok"]
             hub["cost"] += m.get("relay_cost") or 0
     return {"now": now_t, "projects": projects, "links": link_list, "live_ok": live is not None,
+            "overlaps": signals.overlaps(usage.INDEX.files, {a["id"] for a in agents}, now_t),
             "hub_usage": hub, "global_auto_compact": _global_auto_compact(), "trash": trash_list(), "moved": moved,
             "codex": {"available": codex.available(), "rate": codex_rate, "models": codex.models()}}
 
@@ -1874,6 +1879,22 @@ def _transcript(sid):
     return None
 
 
+def agent_timeline(sid):
+    a = _latest.get(sid)
+    if not a:
+        return {"ok": False}
+    try:
+        f = next((x for x in codex.all_files() if x.stem.endswith(sid)), None) if a["engine"] == "codex" else _transcript(sid)
+        out = timeline.read(f, a["engine"]) if f else None
+    except OSError:
+        out = None
+    return dict(out, ok=True) if out else {"ok": False}
+
+
+def project_git(name):
+    return {"ok": True, "repos": gitinfo.project([a for a in list(_latest.values()) if a["project"] == name])}
+
+
 def edit_agent(sid, d):
     a = _latest.get(sid)
     if not a:
@@ -2395,6 +2416,12 @@ class H(BaseHTTPRequestHandler):
                                  history=[r for r in watch.history() if not r.get("hidden")])
             out["range"] = {"from": rng[0], "to": rng[1], "step": rng[2]}
             return self._json(out)
+        if self.path.startswith(("/api/timeline?", "/api/git?")):
+            q = parse_qs(self.path.split("?", 1)[1])
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.timeline() if "sid" in q else demo.git())
+            return self._json(agent_timeline(q["sid"][0]) if "sid" in q else project_git(q.get("project", [""])[0]))
         if self.path.split("?")[0].split("#")[0] in ("/", "/index.html"):
             return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         self.send_error(404)

@@ -76,6 +76,9 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🐝 **The Hive**, a living 3D view: projects are islands, agents are bees that do what the real agent does, sub-agents circle around them, messages fly as comets. It has an automatic tour, and simple rooms for computers without WebGL2.
 - 🏎️ **A speedometer** for every agent: new tokens in the last minute, red from your alert limit.
 - 👶 **Sub-agents**: how many each agent has, what each one does now and how fast it uses tokens.
+- 🕒 **Timeline**: what an agent really did, step by step: messages, changed files, tests, Git, errors.
+- 🏁 **Finished**: who ended their turn and what they said, marked until you open it.
+- 🌿 **Git per project**: branches, worktrees, uncommitted files and the last commits of the folders your agents use.
 - 🔎 **Details**: your last request, the last answer, recent tools and files, branch, model and effort, the command to resume it.
 - 🕸️ **Links**: a map of who wrote to whom.
 
@@ -92,6 +95,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🤝 **Claude Code and Codex** side by side, with the same buttons.
 - 🔍 **Review with Codex**: it reads what a Claude agent changed, and one click sends the findings to that agent.
 - 🌉 **The bridge**, an MCP server: agents find each other, write to each other and, if you allow it, start new ones. [More](docs/bridge.md).
+- ⚠️ **Same file, two agents**: a warning when two agents change one file less than an hour apart.
 - 📁 **Projects**: agents are grouped by folder, name and files; each project can hold notes that its new agents get from the first turn.
 - ✅ **A task board** with To do, In progress, Review and Done.
 - ⏰ **Scheduled agents** at set times and days, on the account with the most limit left. By default they only read and plan.
