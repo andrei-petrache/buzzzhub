@@ -9,10 +9,10 @@
 <img src="https://img.shields.io/badge/Python-3.10%2B-6fb1e0" alt="Python 3.10+">
 <img src="https://img.shields.io/badge/UI-English%20%C2%B7%20Rom%C3%A2n%C4%83-9b8ce0" alt="English and Romanian"></p>
 
-<p align="center"><a href="#install">Install</a> · <a href="docs/features.md">All features</a> · <a href="docs/phone.md">On your phone</a> · <a href="CHANGELOG.md">What's new</a></p>
+<p align="center"><a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/phone.md">On your phone</a> · <a href="CHANGELOG.md">What's new</a></p>
 
 <p align="center"><img src="docs/buzzzhub.webp" width="960" alt="A short film: five terminals, one of them waiting; the Hive shows which agent needs an approval; it is answered on a phone and the agent goes on"></p>
-<p align="center"><sub>Made-up data, recorded in demo mode.</sub></p>
+<p align="center"><sub>Made-up data, recorded in demo mode. <a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.5.0/buzzzhub-features-wide.mp4">Watch the longer film</a> (42 seconds, with sound).</sub></p>
 
 ## Why
 
@@ -24,7 +24,7 @@ With several agents in several terminals, one of them is usually stopped on a qu
 - **📊 Know what it costs.** Tokens and API-equivalent cost per project, agent and model, the limits of each account, and suggestions for spending less.
 - **🤝 Claude and Codex together.** Agents can write to each other through a small MCP server, and Codex can review what a Claude agent changed.
 
-Also: a task board, scheduled agents, several accounts, alerts. The full list is in [docs/features.md](docs/features.md).
+Also: a task board, scheduled agents, several accounts, alerts. The full list is [below](#everything-it-does).
 
 ## Try it without your own data
 
@@ -55,7 +55,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 <p align="center"><i>🐝 The Hive: every project is an island, every agent a bee that does what the real agent does (here <b>review</b> waits for an approval, <b>codex</b> is at the terminal, <b>research</b> on the web). Click a bee to talk to it.</i></p>
 
 <p align="center"><img src="docs/studio.png" alt="Studio, the home page: agents at work, what needs your review, token use and the limits of each account"></p>
-<p align="center"><i>Studio, the home page (here in Romanian): who is working, what needs your review, tokens for the last 24 hours and the limits of each account.</i></p>
+<p align="center"><i>Studio, the home page: who is working, what needs your review, tokens for the last 24 hours and the limits of each account.</i></p>
 
 <p align="center"><img src="docs/usage.png" alt="The usage tab: tokens per hour, per agent and per model, context size per message, and suggestions"></p>
 <p align="center"><i>📊 Usage: tokens and API-equivalent cost per project and agent, live per hour, how big each agent's context is, and local suggestions to spend fewer tokens.</i></p>
@@ -65,6 +65,50 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 
 <p align="center"><img src="docs/links.png" alt="The links map: who wrote to whom and how many messages"></p>
 <p align="center"><i>The links map (here with dev robots and the night theme): arrows show who wrote to whom, their thickness how many messages there were.</i></p>
+
+## Everything it does
+
+<p align="center"><img src="docs/speed.png" alt="The list of agents: each with its status, a speedometer for tokens per minute and its sub-agents, one of them waiting for an answer"></p>
+<p align="center"><i>Each agent has a speedometer and its own sub-agents, opened with a click.</i></p>
+
+**See your agents**
+- 🗂️ **Studio**, the home page: overview, Inbox, tasks, agents, usage, automations and AI accounts, for one project or all of them. Ctrl+K finds anything.
+- 🐝 **The Hive**, a living 3D view: projects are islands, agents are bees that do what the real agent does, sub-agents circle around them, messages fly as comets. It has an automatic tour, and simple rooms for computers without WebGL2.
+- 🏎️ **A speedometer** for every agent: new tokens in the last minute, red from your alert limit.
+- 👶 **Sub-agents**: how many each agent has, what each one does now and how fast it uses tokens.
+- 🔎 **Details**: your last request, the last answer, recent tools and files, branch, model and effort, the command to resume it.
+- 🕸️ **Links**: a map of who wrote to whom.
+
+**Answer and steer them**
+- ✋ **Approvals and questions**, also those of sub-agents: allow once, allow always, say no with a message, or write your own answer.
+- ✈️ **Messages** to any agent, running or closed, with quick commands (Go on, Summary, Tests, Pause, Commit), a message to a project's lead, and 🐝 **BUZZ!** for a quiet one.
+- ➕ **New agents** with a name, folder, project, model, effort and first request, in a terminal or in the background.
+- 🖥️ **Terminal**: open any agent in a window with one click, or bring its window to the front.
+- 🧠 **Model and effort**, changed from the panel and remembered for later starts.
+- 😴 **Put to sleep** and wake again, rename, move between projects, delete to a trash you can restore from.
+- 📱 **From your phone**, through your own Tailscale network. [How to set it up](docs/phone.md).
+
+**Work as a team**
+- 🤝 **Claude Code and Codex** side by side, with the same buttons.
+- 🔍 **Review with Codex**: it reads what a Claude agent changed, and one click sends the findings to that agent.
+- 🌉 **The bridge**, an MCP server: agents find each other, write to each other and, if you allow it, start new ones. [More](docs/bridge.md).
+- 📁 **Projects**: agents are grouped by folder, name and files; each project can hold notes that its new agents get from the first turn.
+- ✅ **A task board** with To do, In progress, Review and Done.
+- ⏰ **Scheduled agents** at set times and days, on the account with the most limit left. By default they only read and plan.
+
+**Keep the cost down**
+- 📊 **Usage** per project, agent, sub-agent and model, for any period, with an estimate at API prices, the cache share and the context size per step.
+- 💡 **Suggestions** written by local rules, with no model calls. [What we learned about saving tokens](docs/saving-tokens.md).
+- 📝 **Summarise** a big conversation while its cache is warm, or by itself from a size you pick per project.
+- 🔀 **Several accounts**: the 5-hour and weekly limits of each, and a button that moves an agent to another account. BuzzzHub never moves one by itself.
+- 🔔 **Alerts** for fast token use, a repeated error or an account near its limit, in the app and as Windows notifications.
+
+**Around it**
+- ⚙️ **Telegram commands** through your own n8n on this computer: status, limits, tasks, and stop, move or write to an agent after a confirmation.
+- 💬 **Local chat** with a model in [Ollama](https://ollama.com) about a project's state.
+- 🎨 Three families of mascots, three themes, English and Romanian.
+
+How each of these works: [docs/features.md](docs/features.md).
 
 ## Your data
 
