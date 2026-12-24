@@ -186,6 +186,25 @@ class Requests(Base):
             r = self.ask("GET", "/api/attachment?f=" + quote(ref), dict(VIA, Cookie=h["Cookie"]))
             self.assertEqual((r.status, r.getheader("Content-Type")), (200, "image/png"))
             self.assertEqual(self.ask("GET", "/api/attachment?f=" + quote(ref), VIA).status, 401)
+            t, mine = Path(td) / "t.jsonl", Path(td) / "ș.png"
+            mine.write_bytes(data)
+            (Path(td) / "x.html").write_text("<script>1</script>")
+            use = {"type": "tool_use", "id": "toolu_01", "name": "SendUserFile", "input": {"files": [str(mine), "x.html"]}}
+            t.write_text("\n".join(json.dumps(x) for x in (
+                {"type": "assistant", "cwd": td, "message": {"content": [use]}},
+                {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_01"}]}})), encoding="utf-8")
+            with mock.patch.object(server, "_transcript", return_value=t), \
+                    mock.patch.dict(server._latest, {sid: {"id": sid, "engine": "claude"}}):
+                sent, ok = f"/api/sent?sid={sid}&id=toolu_01&n=", dict(VIA, Cookie=h["Cookie"])
+                self.assertEqual(self.ask("GET", sent + "0", VIA).status, 401)
+                r = self.ask("GET", sent + "0", ok)
+                self.assertEqual((r.status, r.getheader("Content-Type"), r.getheader("Content-Length")), (200, "image/png", str(len(data))))
+                r = self.ask("GET", sent + "1", ok)
+                self.assertEqual((r.getheader("Content-Type"), r.getheader("X-Content-Type-Options")), ("application/octet-stream", "nosniff"))
+                self.assertTrue(r.getheader("Content-Disposition").startswith("attachment"))
+                for bad in (sent + "2", sent + "-1", sent + "x", sent, f"/api/sent?sid={sid}&id=toolu_02&n=0",
+                            "/api/sent?sid=other&id=toolu_01&n=0", "/api/sent?f=" + quote(str(mine))):
+                    self.assertEqual(self.ask("GET", bad, ok).status, 404, bad)
             for bad in ("../../config.json", f"{sid}/../../x", sid + "/0123456789ab-none.png", ""):
                 self.assertEqual(self.ask("GET", "/api/attachment?f=" + quote(bad), dict(VIA, Cookie=h["Cookie"])).status, 404, bad)
             js = dict(PAGE, Cookie=h["Cookie"])

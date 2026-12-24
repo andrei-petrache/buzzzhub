@@ -4,6 +4,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **Pictures and files an agent sends you** (Claude Code's `SendUserFile`) now show in its chat, also on the phone: pictures as thumbnails that open on the whole screen, other files as downloads. Your own pictures open the same way. Only files the agent really sent can be opened, and no path leaves your computer.
 - **Opus 5.6 and Sonnet 5.6** are in the list of models, and the usage estimate has their prices. Before, Opus 5.6 was counted at the higher price of Opus 5.
 - The README and [docs/features.md](docs/features.md) now describe everything up to 0.7.0, with a new film.
 

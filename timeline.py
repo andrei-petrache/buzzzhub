@@ -5,6 +5,7 @@ label of a command ("test", "git"), from its text, and "ok"/"error", from what t
 """
 import json
 import re
+from pathlib import Path
 
 import codex
 from usage import _ts
@@ -21,6 +22,7 @@ _GIT = re.compile(r"\bgit\b[^|;&\n]*?\s(commit|push|merge|rebase|tag|revert|cher
 _READ = ("Read", "Grep", "Glob", "NotebookRead", "ToolSearch")
 _EDIT = ("Edit", "Write", "NotebookEdit")
 _MSG = ("SendMessage", "mcp__buzzzhub__send_to_agent")
+_SENT, MAX_SENT = "SendUserFile", 30             # the tool an agent shows you files with
 _FROM = re.compile(r'from-name="([^"]+)"')
 _BRIDGE = re.compile(r"\[message from (.+?), via the BuzzzHub bridge")
 _CROSS = re.compile(r"<cross-session-message[^>]*>(.*?)</cross-session-message>", re.S)
@@ -94,8 +96,25 @@ def _call(t, name, inp):
         body = inp.get("message") or inp.get("text")
         return _event(t, "out", "→ " + _short(inp.get("to") or inp.get("agent"), 60) + ": "
                       + _short(inp.get("summary") or body, 160), name, _short(body, 600))
+    if name == _SENT:
+        files = _files(inp)
+        return _event(t, "tool", _short(", ".join(_name(f) for f in files), 160), name) | {
+            "files": files, "caption": _short(inp.get("caption"), 1000)}
     text = next((v for v in inp.values() if isinstance(v, str) and v), "")
     return _event(t, "tool", _short(text, 120), name.split("__")[-1])
+
+
+def _files(inp):
+    f = inp.get("files") if isinstance(inp, dict) else None
+    return [x for x in ([f] if isinstance(f, str) else f if isinstance(f, list) else []) if isinstance(x, str) and x][:MAX_SENT]
+
+
+def _place(p, cwd):
+    """Where a file the agent named is, or None. Never a network address: only asking for it would sign you in there."""
+    if not p or "\0" in p or p.replace("\\", "/").startswith("//"):
+        return None
+    f = Path(p) if Path(p).is_absolute() else Path(cwd) / p if cwd and Path(cwd).is_absolute() else None
+    return None if f is None or str(f).replace("\\", "/").startswith("//") else f
 
 
 def _user(t, content):
@@ -158,6 +177,8 @@ def claude(path, tail=TAIL):
                     if c.get("name") == "AskUserQuestion":
                         e["questions"] = [str(q.get("question") or "") for q in (c.get("input") or {}).get("questions") or []
                                           if isinstance(q, dict)]
+                    if "files" in e:
+                        e.update(id=str(c.get("id") or ""), cwd=str(d.get("cwd") or ""))
                     out.append(e)
         elif typ == "user" and not d.get("isCompactSummary"):
             results = [c for c in content if isinstance(c, dict) and c.get("type") == "tool_result"] \
@@ -243,8 +264,45 @@ def _tidy(events):
 
 def read(path, engine="claude"):
     events, cut = (codex_thread if engine == "codex" else claude)(path)
-    return {"events": [{k: v for k, v in e.items() if k != "full"} for e in events[-SHOWN:]],
+    return {"events": [{k: v for k, v in e.items() if k not in ("full", "files", "caption", "cwd", "id")} for e in events[-SHOWN:]],
             "cut": cut or len(events) > SHOWN}
+
+
+def _shown(e):
+    """The files an agent sent you, for the page: names, never paths. "v" changes when the file does."""
+    out = []
+    for p in e["files"]:
+        f = _place(p, e.get("cwd"))
+        try:
+            s = f.stat() if f and f.is_file() else None
+        except (OSError, ValueError):
+            s = None
+        out.append({"name": _name(p), "size": s.st_size, "v": int(s.st_mtime)} if s else {"name": _name(p), "gone": True})
+    return out
+
+
+def sent(path, call, n):
+    """The n-th file of one "send this to the user" call in this transcript, or None. The page gives only the call's id
+    and a number, so nothing can be asked for that the agent did not send you itself."""
+    if not re.fullmatch(r"[\w-]{6,100}", call) or not 0 <= n < MAX_SENT:
+        return None
+    found, word = None, call.encode()
+    for d in _rows(_tail(path)[0], word):
+        content = (d.get("message") or {}).get("content")
+        if d.get("isSidechain"):
+            continue
+        for c in content if isinstance(content, list) else []:
+            if not isinstance(c, dict):
+                continue
+            if d.get("type") == "assistant" and c.get("type") == "tool_use" and c.get("id") == call and c.get("name") == _SENT:
+                files = _files(c.get("input"))
+                found = _place(files[n], str(d.get("cwd") or "")) if n < len(files) else None
+            elif d.get("type") == "user" and c.get("type") == "tool_result" and c.get("tool_use_id") == call:
+                try:
+                    return found if found and c.get("is_error") is not True and found.is_file() else None
+                except (OSError, ValueError):
+                    return None
+    return None                                         # not answered yet: it was not sent
 
 
 def _chat(events):
@@ -260,6 +318,8 @@ def _chat(events):
             out.append({"k": "agent", "t": t, "text": e.get("full") or e["text"]})
         elif e.get("questions"):
             out.append({"k": "ask", "t": t, "questions": e["questions"], "answers": e.get("answers"), "refused": bool(e.get("refused"))})
+        elif e.get("files") and e["ok"]:
+            out.append({"k": "files", "t": t, "id": e["id"], "text": e["caption"], "files": _shown(e)})
         elif k == "compact":
             out.append({"k": "compact", "t": t})
         elif k != "start":

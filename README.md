@@ -91,6 +91,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 **Talk to them**
 - 💬 **A chat with every agent**, Claude Code or Codex: the whole conversation, live, with what it did in between folded into one line. On the computer and on the phone.
 - 📎 **Pictures and files**: up to 10 in a message, 20 MB each; on the computer you can also paste or drop them.
+- 🖼️ **What the agent sends you**: its pictures open right in the chat, its other files can be saved, also on the phone.
 - 🎤 **Dictation** on the phone, in browsers that can do it. You see the text before you send it.
 - 📄 **Long messages**, up to 50,000 characters.
 - ✈️ **Quick commands** (Go on, Summary, Tests, Pause, Commit), a message to a project's lead, and 🐝 **BUZZ!** for a quiet agent.

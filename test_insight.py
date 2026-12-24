@@ -126,6 +126,30 @@ class Chat(Base):
         self.assertFalse(r["cut"])
         self.assertTrue(all("full" not in e for e in timeline.read(f)["events"]))
 
+    def test_files_an_agent_sent(self):
+        pic, doc = self.dir / "a room.png", self.dir / "notes.html"
+        pic.write_bytes(b"\x89PNG")
+        doc.write_text("<b>x</b>")
+        (self.dir / "secret.txt").write_text("x")
+        no = {"type": "tool_use", "id": "toolu_read1", "name": "Read", "input": {"files": [str(self.dir / "secret.txt")]}}
+        f = write(self.dir / "c.jsonl", user(900, "show me"),
+                  dict(says(890, use("toolu_sent1", "SendUserFile", files=[str(pic), "notes.html", "gone.png", "//host/share/a.png"],
+                                     caption="Two files")), cwd=str(self.dir)), result(889, "toolu_sent1"),
+                  says(880, use("toolu_sent2", "SendUserFile", files=[str(pic)])), result(879, "toolu_sent2", "no", True),
+                  says(870, no), result(869, "toolu_read1"),
+                  says(860, use("toolu_sent3", "SendUserFile", files=[str(pic)])))
+        items = timeline.chat(f)["items"]
+        self.assertEqual([i["k"] for i in items], ["me", "files", "steps"])
+        self.assertEqual((items[1]["id"], items[1]["text"]), ("toolu_sent1", "Two files"))
+        self.assertEqual([(x["name"], bool(x.get("gone"))) for x in items[1]["files"]],
+                         [("a room.png", False), ("notes.html", False), ("gone.png", True), ("a.png", True)])
+        self.assertNotIn(self.dir.name, json.dumps(items))                     # no path reaches the page
+        self.assertNotIn("cwd", timeline.read(f)["events"][2])
+        self.assertEqual([timeline.sent(f, "toolu_sent1", n) for n in range(5)], [pic, doc, None, None, None])
+        for call in ("toolu_sent2", "toolu_sent3", "toolu_read1", "toolu_other", "", "../../x"):
+            self.assertIsNone(timeline.sent(f, call, 0), call)
+        self.assertIsNone(timeline.sent(f, "toolu_sent1", -1))
+
     def test_every_signature_is_recognised(self):
         for lang, s in server.SIGNATURE.items():
             self.assertEqual(timeline._SIGNED.sub("", s.format(who="A B") + "\nhi"), "hi", lang)

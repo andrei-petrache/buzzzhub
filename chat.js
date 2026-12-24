@@ -61,6 +61,7 @@
     if (it.k === 'agent') return `<div class="c-ai" data-t="${it.t}">${md(it.text)}${tm}</div>`;
     if (it.k === 'other') return `<details class="c-other" data-k="${it.t}" data-t="${it.t}"><summary>📨 <b>${esc(it.who)}</b> ${esc(it.text.replace(/\s+/g, ' ').slice(0, 120))}</summary><div>${md(it.text)}</div></details>`;
     if (it.k === 'steps') return stepsHtml(it, last);
+    if (it.k === 'files') return sentHtml(it);
     if (it.k === 'compact') return `<div class="c-line">${rt('Conversația a fost rezumată aici','The conversation was summarised here')}</div>`;
     if (it.k === 'ask') return `<div class="c-asked">🙋 ${it.questions.map(q => { const v = (it.answers || {})[q];
       return `<div><span>${esc(q)}</span><b>${v ? '✅ ' + esc(v) : it.refused ? '⛔ ' + rt('Refuzat','Refused') : it.answers ? '—' : '…'}</b></div>`; }).join('')}</div>`;
@@ -76,7 +77,47 @@
     return {text: text.slice(0, m.index).trim(), files: m[1].trim().split('\n').map(l => l.trim().split(/[\\/]/).slice(-2).join('/'))};
   }
   const filesHtml = refs => refs.length ? `<div class="c-files">${refs.map(r => { const url = '/api/attachment?f=' + encodeURIComponent(r), name = r.split('/')[1].slice(13);
-    return `<a href="${esc(url)}" target="_blank" rel="noopener">${PIC.test(name) ? `<img loading="lazy" src="${esc(url)}" alt="${esc(name)}">` : `📄 ${esc(name)}`}</a>`; }).join('')}</div>` : '';
+    return `<a href="${esc(url)}" ${PIC.test(name) ? `data-pic="${esc(name)}" ` : ''}target="_blank" rel="noopener">${PIC.test(name) ? `<img loading="lazy" src="${esc(url)}" alt="${esc(name)}">` : `📄 ${esc(name)}`}</a>`; }).join('')}</div>` : '';
+
+  // 🖼️ what the agent sent you: pictures in the conversation, other files to save
+  const size = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', LANG === 'ro' ? ',' : '.') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  function sentHtml(it){
+    const url = (f, n) => esc(`/api/sent?sid=${encodeURIComponent(C.id)}&id=${encodeURIComponent(it.id)}&n=${n}&v=${f.v}`);
+    const all = it.files.map((f, n) => ({f, n})), pics = all.filter(x => !x.f.gone && PIC.test(x.f.name)), rest = all.filter(x => !pics.includes(x));
+    return `<div class="c-sent" data-t="${it.t}">${pics.length ? `<div class="c-pics${pics.length === 1 ? ' one' : ''}">${pics.map(({f, n}) =>
+        `<a href="${url(f, n)}" data-pic="${esc(f.name)}" target="_blank" rel="noopener"><img loading="lazy" src="${url(f, n)}" alt="${esc(f.name)}"></a>`).join('')}</div>` : ''}
+      ${rest.map(({f, n}) => f.gone ? `<div class="c-file">📄 <span>${esc(f.name)}</span><small>${rt('nu mai e pe calculator','no longer on the computer')}</small></div>`
+        : `<a class="c-file" href="${url(f, n)}" download="${esc(f.name)}">📄 <span>${esc(f.name)}</span><small>${size(f.size)} ⬇</small></a>`).join('')}
+      ${it.text ? md(it.text) : ''}<small class="c-tm">${clock(it.t)}</small></div>`;
+  }
+  // a picture on the whole screen; Back, Escape or ✕ returns to the conversation
+  function view(links, n){
+    document.querySelectorAll('.modal-bg').forEach(x => x.remove());
+    pushLayer();
+    const m = document.createElement('div');
+    m.className = 'modal-bg c-view';
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', rt('Poză','Picture'));
+    m.innerHTML = `<header><span></span><a class="ibtn" download aria-label="${rt('Salvează','Save')}" title="${rt('Salvează','Save')}">⬇</a><button class="ibtn" data-x aria-label="${rt('Închide','Close')}">✕</button></header>
+      <div class="c-stage"><img alt=""></div>${links.length > 1 ? `<button class="c-go" data-go="-1" aria-label="${rt('Poza dinainte','Previous picture')}">‹</button><button class="c-go" data-go="1" aria-label="${rt('Poza următoare','Next picture')}">›</button>` : ''}`;
+    document.body.appendChild(m);
+    const img = m.querySelector('img'), stage = m.querySelector('.c-stage'), save = m.querySelector('a');
+    const show = k => { n = (k + links.length) % links.length; m.classList.remove('big'); img.src = save.href = links[n].url; img.alt = save.download = links[n].name;
+      m.querySelector('span').textContent = (links.length > 1 ? `${n + 1}/${links.length} · ` : '') + links[n].name; };
+    const close = () => { m.remove(); document.removeEventListener('keydown', key, true); dropLayer(); };
+    const key = e => { if (!m.isConnected) return document.removeEventListener('keydown', key, true);
+      if (e.key === 'Escape'){ e.stopImmediatePropagation(); close(); } else if (links.length > 1 && /^Arrow(Left|Right)$/.test(e.key)) show(n + (e.key === 'ArrowLeft' ? -1 : 1)); };
+    document.addEventListener('keydown', key, true);
+    m.querySelector('[data-x]').onclick = close;
+    m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(n + +b.dataset.go));
+    img.onclick = e => { const r = img.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;      // closer, around the place you touched
+      if (m.classList.toggle('big')){ stage.scrollLeft = x * stage.scrollWidth - stage.clientWidth / 2; stage.scrollTop = y * stage.scrollHeight - stage.clientHeight / 2; } };
+    stage.onclick = e => { if (e.target === stage) close(); };
+    let x0 = null;
+    stage.ontouchstart = e => { x0 = e.touches.length === 1 && !m.classList.contains('big') ? e.touches[0].clientX : null; };
+    stage.ontouchend = e => { const d = x0 === null ? 0 : e.changedTouches[0].clientX - x0; x0 = null; if (links.length > 1 && Math.abs(d) > 50) show(n + (d < 0 ? 1 : -1)); };
+    show(n);
+    m.querySelector('[data-x]').focus();
+  }
 
   async function smaller(file){                          // a phone's photo: big enough to read, without the place it was taken
     if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) return file;
@@ -297,6 +338,13 @@
     el.querySelector('.c-rw').onclick = () => reviewModal(id);
     el.querySelector('.c-info').onclick = () => { SEL = id; LASTRES = null; closeChat(); renderPanel(); };
     el.querySelector('.c-list').onscroll = jump;
+    el.querySelector('.c-list').onclick = e => {
+      const a = e.target.closest('a[data-pic]');
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      const all = [...a.parentNode.querySelectorAll('a[data-pic]')];
+      view(all.map(x => ({url: x.href, name: x.dataset.pic})), all.indexOf(a));
+    };
     el.querySelector('.c-down').onclick = () => { const l = el.querySelector('.c-list'); l.scrollTop = l.scrollHeight; };
     el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { box.value = quickCommands()[b.dataset.q][1]; DRAFT[id] = box.value; grow(box); });
     C.timer = setInterval(() => { if (!document.hidden) pull(); }, 3000);

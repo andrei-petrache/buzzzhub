@@ -2012,6 +2012,17 @@ def agent_timeline(sid):
     return dict(out, ok=True) if out else {"ok": False}
 
 
+def agent_file(sid, call, n):
+    a = _latest.get(sid)
+    if not a or a["engine"] != "claude" or not re.fullmatch(r"\d{1,2}", n):
+        return None
+    try:
+        f = _transcript(sid)
+        return timeline.sent(f, call, int(n)) if f else None
+    except OSError:
+        return None
+
+
 def agent_chat(sid, sig="", more=False):
     """The conversation of one agent. "sig" is what the page already has: nothing new, nothing sent."""
     a = _latest.get(sid)
@@ -2520,6 +2531,28 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _file(self, f, name):
+        """One file as it is: a known picture to look at, anything else only to save. The page asks for it again every
+        time it repaints, and its address changes with the file, so the browser may keep it."""
+        kind = attachments.PICTURES.get(Path(name).suffix.lower())
+        try:
+            with open(f, "rb") as src:
+                size = os.fstat(src.fileno()).st_size
+                self.send_response(200)
+                for k, v in (("Content-Type", kind or "application/octet-stream"), ("Content-Length", str(size)),
+                             ("Cache-Control", "private, max-age=86400"), ("X-Content-Type-Options", "nosniff"),
+                             ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
+                             ("Content-Disposition", ("inline" if kind else "attachment") + "; filename*=UTF-8''" + quote(name))):
+                    self.send_header(k, v)
+                self.end_headers()
+                while size > 0 and (part := src.read(min(size, 1 << 18))):
+                    self.wfile.write(part)
+                    size -= len(part)
+                if size:
+                    self.close_connection = True        # it became shorter meanwhile
+        except ConnectionError:
+            self.close_connection = True
+
     def _json(self, obj, code=200, headers=()):
         self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", code, headers)
 
@@ -2643,10 +2676,15 @@ class H(BaseHTTPRequestHandler):
             f = attachments.path(parse_qs(self.path.split("?", 1)[1]).get("f", [""])[0])
             if not f:
                 return self.send_error(404)
-            kind = attachments.PICTURES.get(f.suffix.lower())
-            return self._send(f.read_bytes(), kind or "application/octet-stream", headers=[
-                ("Content-Disposition", ("inline" if kind else "attachment") + "; filename*=UTF-8''" + quote(f.name[13:]))]
-                + ([] if self.remote else [("X-Content-Type-Options", "nosniff")]))
+            return self._file(f, f.name[13:])
+        if self.path.startswith("/api/sent?"):          # a file an agent sent you, named by its call, never by a path
+            q = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1]).items()}
+            if "--demo" in sys.argv:
+                import demo
+                f = demo.sent(q)
+            else:
+                f = agent_file(q.get("sid", ""), q.get("id", ""), q.get("n", ""))
+            return self._file(f, f.name) if f else self.send_error(404)
         if self.path.startswith("/api/chat?"):
             q = parse_qs(self.path.split("?", 1)[1])
             if "--demo" in sys.argv:

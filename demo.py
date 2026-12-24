@@ -1,4 +1,5 @@
 """Made-up data for demo mode (screenshots, presentations): python server.py --demo"""
+from pathlib import Path
 import math
 import time
 
@@ -149,10 +150,20 @@ def chat(q):
         {"k": "other", "t": now - 900, "who": "research", "text": "SCA needs a second factor above 30 EUR"},
         {"k": "me", "t": now - 600, "text": "ok, now the refunds. partial ones too"},
         {"k": "steps", "t": now - 400, "steps": [step(400, "cmd", "Look at the refund table", "sqlite3 shop.db .schema"),
-                                                 step(30, "test", "Run the refund tests", "pytest tests/test_refunds.py")]}]
+                                                 step(30, "test", "Run the refund tests", "pytest tests/test_refunds.py")]},
+        {"k": "files", "t": now - 25, "id": "demo-files", "text": "The shop today: the overview and the usage page.",
+         "files": [{"name": f.name, "size": f.stat().st_size, "v": 1} for f in SENT if f.is_file()]}]
     if q.get("sig") == ["demo"]:
         return {"ok": True, "same": True, "asks": [r for r in state()["asks"] if r["sid"] == q["sid"][0]]}
     return {"ok": True, "sig": "demo", "items": items, "cut": False, "asks": [r for r in state()["asks"] if r["sid"] == q["sid"][0]]}
+
+
+SENT = [Path(__file__).resolve().parent / "docs" / n for n in ("studio.png", "usage.png", "features.md")]
+
+
+def sent(q):
+    n = q.get("n", "")
+    return SENT[int(n)] if n in ("0", "1", "2") and SENT[int(n)].is_file() else None
 
 
 def search(q):
