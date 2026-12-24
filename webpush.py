@@ -197,6 +197,12 @@ def news(device):
 
 # ---------------------------------------------------------------- "finished"
 _was = {}
+_stopped = {}                                        # agent id -> when BuzzzHub stopped it on purpose
+
+
+def expected(sid):
+    """BuzzzHub itself stops this agent, because you asked."""
+    _stopped[sid] = time.time()
 
 
 def watch(agents, ro):
@@ -207,3 +213,6 @@ def watch(agents, ro):
         if old == "working" and now == "waiting" and not a.get("asks"):
             notify(f"done:{a['id']}", a["title"] + (" · " + a["project"] if a.get("project") and a["project"][0] != "@" else ""),
                    "A terminat. Te așteaptă." if ro else "Finished. It waits for you.", a["id"], done=True)
+        if old == "working" and now == "sleeping" and time.time() - _stopped.get(a["id"], 0) > 180:
+            notify(f"off:{a['id']}", a["title"] + (" · " + a["project"] if a.get("project") and a["project"][0] != "@" else ""),
+                   "S-a oprit în timp ce lucra." if ro else "It stopped while it was working.", a["id"])

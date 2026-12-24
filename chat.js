@@ -304,6 +304,7 @@
     pull();
   };
   window.closeChat = () => { if (!C) return; EAR?.abort(); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
+  window.chatFollow = copied => { const to = C && copied[C.id]; if (to && !agent(C.id) && agent(to)) openChat(to); };
   window.chatMd = md;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
   document.addEventListener('keydown', e => {              // before the page's own Escape, which would close the panel under it

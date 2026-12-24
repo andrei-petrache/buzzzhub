@@ -694,6 +694,7 @@ def state(days, rng=None):
         since = min(since, rng[0])                   # every session that worked in the period
     live = running_sessions()
     by_process = processes.sessions()     # safety net: running sessions missing from `claude agents`
+    copied = cfg.get("copied") or {}      # sessions that go on under another id (see start_background)
     handed = cfg.get("handed") or {}      # agents moved to another account with a summary (see _move_summary)
     agents = []
     all_sent = []
@@ -717,6 +718,8 @@ def state(days, rng=None):
             u = usage.INDEX.session(f, st, rng)
             stt, activity = status(p, subs, st.st_mtime, now_t)
             info = (live or {}).get(sid)
+            if sid in copied and not info:
+                continue                             # its copy has the whole conversation
             if not info and not wsl:
                 # by title only when no moved agent shares it: the new agent has the old one's name
                 pid = by_process.get(sid) or (p["title"] and sid not in handed and by_process.get(p["title"]))
@@ -835,7 +838,7 @@ def state(days, rng=None):
             hub["cost"] += m.get("relay_cost") or 0
     return {"now": now_t, "projects": projects, "links": link_list, "live_ok": live is not None,
             "overlaps": signals.overlaps(usage.INDEX.files, {a["id"] for a in agents}, now_t),
-            "hub_usage": hub, "global_auto_compact": _global_auto_compact(), "trash": trash_list(), "moved": moved,
+            "hub_usage": hub, "global_auto_compact": _global_auto_compact(), "trash": trash_list(), "moved": moved, "copied": copied,
             "codex": {"available": codex.available(), "rate": codex_rate, "models": codex.models()}}
 
 
@@ -911,6 +914,22 @@ def _env(a):
 def _launch_dir(a):
     c = a.get("cwd_start") or a.get("cwd")
     return c if c and Path(c).is_dir() else str(Path.home())
+
+
+def _trusted(folder, home=None):
+    """False when Claude would refuse to start in the background in this folder. A Git repository has to be trusted
+    itself: a trusted folder above it does not count. None: cannot tell."""
+    try:
+        known = json.loads((Path(home or Path.home()) / ".claude.json").read_text(encoding="utf-8")).get("projects") or {}
+        ok = {k.replace("\\", "/").rstrip("/").casefold() for k, v in known.items() if v.get("hasTrustDialogAccepted")}
+        for c in (Path(folder), *Path(folder).parents):
+            if c.as_posix().rstrip("/").casefold() in ok:
+                return True
+            if (c / ".git").is_dir():                # the .git of a worktree is a file: its repository is above
+                break
+        return False
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 MODELS = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
@@ -1029,8 +1048,9 @@ def _pending_done(sid):
     """The chosen model/effort went into a start: from now on it is what the agent runs with."""
     cfg = load_config()
     ch = (cfg.get("choice") or {}).get(sid)
-    if sid in (cfg.get("pending") or {}) or (ch and not ch.get("t")):
-        (cfg.get("pending") or {}).pop(sid, None)
+    if sid in (cfg.get("pending") or {}) or sid in (cfg.get("after_turn") or {}) or (ch and not ch.get("t")):
+        for k in ("pending", "after_turn"):
+            (cfg.get(k) or {}).pop(sid, None)
         if ch:
             ch["t"] = time.time()
         save_config(cfg)
@@ -1069,28 +1089,34 @@ def _shown_model(sid, p, cfg):
 
 def _forget_stopped_job(a):
     """A stopped background job keeps its record, and resuming its session with --bg then FORKS it into a
-    new session id. Removing the record (`claude rm`; the conversation stays) makes --resume continue it."""
+    new session id. Removing the record (`claude rm`; the conversation stays) makes --resume continue it.
+    True: the record is still there, because Claude keeps it while the session's worktree has unsaved work."""
     sid = a["id"]
+    kept = False
     if not CLAUDE or (running_sessions() or {}).get(sid):
-        return
+        return False
     try:
         r = subprocess.run([CLAUDE, "agents", "--json", "--all"], capture_output=True, timeout=15, env=_env(a),
                            creationflags=NO_WIN)
         for x in json.loads(r.stdout.decode("utf-8", "replace")):
             if x.get("sessionId") == sid and x.get("id"):
-                subprocess.run([CLAUDE, "rm", x["id"]], capture_output=True, timeout=15, env=_env(a),
-                               creationflags=NO_WIN)
+                kept = True
+                kept = subprocess.run([CLAUDE, "rm", x["id"]], capture_output=True, timeout=15, env=_env(a),
+                                      creationflags=NO_WIN).returncode != 0
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
+    return kept
 
 
 def start_background(a, text=""):
     """claude --resume <id> --bg [-n title] [--model m] [--effort e] [text]."""
-    _forget_stopped_job(a)
+    kept = _forget_stopped_job(a)
     cmd = [CLAUDE, "--resume", a["id"], "--bg"]
-    if a.get("has_title"):
+    # with its record kept, a session goes on with its own options; any flag would start a copy of it
+    plain = kept and a["id"] not in (load_config().get("pending") or {})
+    if a.get("has_title") and not plain:
         cmd += ["-n", a["title"]]                    # otherwise it renames itself after the first message
-    flags = _model_flags(a)
+    flags = [] if plain else _model_flags(a)
     cmd += flags
     if text:
         cmd.append(text)
@@ -1104,16 +1130,38 @@ def start_background(a, text=""):
         return False, "not_trusted", {"dir": _launch_dir(a)}
     if r.returncode != 0:
         return False, "not_started", {"out": short(out, 300)}
+    sid = _real_id(a["id"], out, a)
+    if sid != a["id"]:                               # Claude made a copy: it takes the place of the old one
+        cfg = load_config()
+        cfg.setdefault("copied", {})[a["id"]] = sid
+        if a.get("project") in [p["name"] for p in cfg.get("projects", [])]:
+            cfg.setdefault("assignments", {})[sid] = a["project"]
+        save_config(cfg)
     if flags:
-        _pending_done(a["id"])
+        _pending_done(sid)
     _live["t"] = 0
-    return True, ("bg_started_msg" if text else "bg_started"), {}
+    return True, ("bg_started_msg" if text else "bg_started"), ({"id": sid} if sid != a["id"] else {})
+
+
+def apply_after_turn(agents):
+    """Called every few seconds: a model or effort chosen while an agent worked goes in once it has finished."""
+    cfg = load_config()
+    if not cfg.get("after_turn"):
+        return
+    for a in agents:
+        if a["id"] in cfg["after_turn"] and a["status"] == "waiting" and a["running"] and a["mode"] == "background" \
+                and not a.get("asks") and time.time() - a["mtime"] > 45:
+            ch = (cfg.get("pending") or {}).get(a["id"]) or {}
+            cfg["after_turn"].pop(a["id"])           # one try: a failure is announced, not repeated
+            save_config(cfg)
+            set_model(a["id"], ch.get("model"), ch.get("effort"), window=False)
+            return                                   # one at a time
 
 
 def set_model(sid, model, effort, lang="en", window=True):
-    """Changes model and/or effort. Nothing outside Claude can switch a running session, so a running
+    """Changes model and/or effort. Nothing outside Claude can switch a running session, so a waiting
     one is stopped and started again in the background with the new flags (the conversation stays);
-    a closed one gets them on its next start."""
+    a closed one gets them on its next start, and one that works is never stopped: it gets them after its turn."""
     a = _latest.get(sid)
     if not a:
         return False, "not_found", {}
@@ -1130,10 +1178,15 @@ def set_model(sid, model, effort, lang="en", window=True):
     ch.update({k: v for k, v in (("model", model), ("effort", effort)) if v})
     cfg.setdefault("choice", {})[sid] = ch               # passed on every start from now on
     cfg.setdefault("pending", {})[sid] = dict(ch)        # shown as "applies at the next start" until then
-    save_config(cfg)
-    if not a["running"]:
-        return True, "model_pending", {}
     was_terminal = a["mode"] == "terminal"
+    busy = a["running"] and (a.get("status") in ("working", "stuck") or bool(a.get("asks")))
+    if busy and not was_terminal:
+        cfg.setdefault("after_turn", {})[sid] = time.time()
+    save_config(cfg)
+    if not a["running"] or busy:
+        return True, ("model_after" if busy and not was_terminal else "model_pending"), {}
+    if not (was_terminal and window) and _trusted(_launch_dir(a), a.get("home")) is False:
+        return False, "model_untrusted", {"dir": _launch_dir(a)}      # it could not start again: it is not stopped
     ok, code, params = put_to_sleep(sid)
     if not ok:
         return False, code, params
@@ -1148,7 +1201,15 @@ def set_model(sid, model, effort, lang="en", window=True):
         r = open_in_terminal(sid, "", lang)
         return (True, "model_restarted_term", r[2]) if r[0] else r
     ok, code, params = start_background(a)
-    return (True, "model_restarted", {}) if ok else (False, code, params)
+    if not ok:
+        time.sleep(2)
+        ok, code, params = start_background(a)
+    if ok:
+        return True, "model_restarted", params
+    ro = watch.settings(load_config())["lang"] == "ro"
+    webpush.notify(f"off:{sid}", a["title"], "S-a oprit și nu a putut fi repornit. Deschide-l în BuzzzHub." if ro
+                   else "It stopped and could not be started again. Open it in BuzzzHub.", sid)
+    return False, code, params
 
 
 def send(sid, text, lang="en"):
@@ -1208,6 +1269,7 @@ def put_to_sleep(sid, then_compact=False):
 
 def _put_to_sleep(sid):
     import processes
+    webpush.expected(sid)                            # stopped on purpose: no "it stopped" notice
     a = _latest.get(sid)
     if not a:
         return False, "not_found", {}
@@ -1817,7 +1879,7 @@ def _real_id(sid, out, a):
     if not real or real == sid:
         return sid
     cfg = load_config()
-    for k in ("assignments", "choice"):
+    for k in ("assignments", "choice", "pending"):
         if sid in (cfg.get(k) or {}):
             cfg[k][real] = cfg[k].pop(sid)
     save_config(cfg)
@@ -2379,7 +2441,9 @@ def start_watch():
         out["profiles"]=routing.options()
         accounts.attach(out, CLAUDE)
         asks.mark(a for p in out["projects"] for a in p["agents"])
-        webpush.watch([a for p in out["projects"] for a in p["agents"]], watch.settings(load_config())["lang"] == "ro")
+        everyone = [a for p in out["projects"] for a in p["agents"]]
+        webpush.watch(everyone, watch.settings(load_config())["lang"] == "ro")
+        threading.Thread(target=apply_after_turn, args=(everyone,), daemon=True).start()
         return out["projects"],out["profiles"]
 
     def remote_execute(a,dest,prompt=None):

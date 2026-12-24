@@ -638,6 +638,8 @@ en: {
     review_started:'Codex started the review; the result shows up here in a few minutes.',
     review_running:'Codex is already reviewing this agent.', review_no_git:'The folder is not a git repository, so Codex has nothing to compare.',
     review_claude_only:'Codex reviews Claude agents only.',
+    model_after:'Saved. It is working now, so it is not stopped: the new model/effort goes in when it finishes its turn.',
+    model_untrusted:'Nothing was stopped. The folder {dir} is not marked as trusted for Claude, so the agent could not start again. Confirm the folder once from the computer, with 🖥️ Terminal.',
     model_pending:'Saved: it gets the new model/effort the next time you wake it.', model_restarted:'Restarted in the background with the new model/effort.',
     mv_done_on:'Moved to {to}. It goes on by itself, in {term}. If the window asks whether you trust the folder, confirm there.',
     mv_done:'Moved to {to} and opened in {term}. It had finished, so it waits for your message. If the window asks whether you trust the folder, confirm there.', mv_done_closed:'Moved to {to}, but it did not start ({err}). Wake it with 🖥️ Terminal.',
@@ -842,6 +844,8 @@ ro: {
     review_started:'Codex a pornit review-ul; rezultatul apare aici în câteva minute.',
     review_running:'Codex verifică deja agentul ăsta.', review_no_git:'Folderul nu e un repository git, deci Codex n-are cu ce compara.',
     review_claude_only:'Codex face review doar agenților Claude.',
+    model_after:'Salvat. Lucrează acum, așa că nu îl opresc: primește noul model/efort când își termină treaba.',
+    model_untrusted:'Nu am oprit nimic. Folderul {dir} nu e marcat ca sigur pentru Claude, așa că agentul nu ar mai fi pornit. Confirmă folderul o dată de pe PC, cu 🖥️ Terminal.',
     model_pending:'Salvat: primește noul model/efort data viitoare când îl trezești.', model_restarted:'Repornit în fundal cu noul model/efort.',
     mv_done_on:'Mutat pe {to}. Continuă singur, în {term}. Dacă fereastra te întreabă dacă ai încredere în folder, confirmă acolo.',
     mv_done:'Mutat pe {to} și deschis în {term}. Terminase, deci îți așteaptă mesajul. Dacă fereastra te întreabă dacă ai încredere în folder, confirmă acolo.', mv_done_closed:'Mutat pe {to}, dar nu a pornit ({err}). Trezește-l cu 🖥️ Terminal.',
@@ -1737,6 +1741,8 @@ async function load(){
     const r = await fetch('/api/state?days=' + $('#days').value + rangeQuery(), {cache:'no-store'});
     if (r.status === 401) return location.reload();           // this phone was disconnected: the pairing page
     DATA = await r.json();
+    if (DATA.copied?.[SEL]) SEL = DATA.copied[SEL];       // the agent goes on under another id
+    window.chatFollow?.(DATA.copied || {});
     if (window.STARTED && DATA.started && window.STARTED !== DATA.started && !document.querySelector('.chat') && !document.querySelector('.modal-bg')) return location.reload();   // restarted: the page may be newer too
     window.STARTED = window.STARTED || DATA.started;
     if (location.hash.startsWith('#chat=')){ const id = location.hash.slice(6); history.replaceState(history.state, '', location.pathname + location.search); setTimeout(() => openChat(id), 0); }
@@ -2764,9 +2770,9 @@ function renderPanel(){
     const model = $('#mdl').value, effort = $('#eff').value;
     const change = {model: model && model !== a.model ? model : '', effort: effort !== a.effort ? effort : ''};
     if (!change.model && !change.effort) { LASTRES = {ok:false, msg:'nothing_to_change'}; return renderPanel(); }
-    if (a.running){
+    if (a.running && a.status !== 'working'){
       const v = [change.model && modelName(change.model), change.effort && 'effort ' + change.effort].filter(Boolean).join(' · ');
-      if (!confirm(t('mdl_confirm', {t: a.title, v, warn: a.status === 'working' ? t('sleep_warn') : ''}))) return;
+      if (!confirm(t('mdl_confirm', {t: a.title, v, warn: ''}))) return;
     }
     run('/api/model', {id: a.id, ...change}, false);
   };

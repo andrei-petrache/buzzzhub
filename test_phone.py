@@ -217,7 +217,7 @@ class Requests(Base):
         with mock.patch.dict(server._latest, {sid: agent}), mock.patch.object(server, "load_config", return_value={}), \
                 mock.patch.object(server, "save_config"), mock.patch.object(server, "running_sessions", return_value={}), \
                 mock.patch.object(server, "put_to_sleep", return_value=(True, "", {})), \
-                mock.patch.object(server, "start_background", return_value=(True, "", {})) as start, \
+                mock.patch.object(server, "_trusted", return_value=True), mock.patch.object(server, "start_background", return_value=(True, "", {})) as start, \
                 mock.patch.object(server, "open_in_terminal", side_effect=AssertionError("window")):
             r = self.ask("POST", "/api/model", dict(PAGE, Cookie=self.paired()), {"id": sid, "effort": "high"})
         self.assertEqual(json.loads(r.text)["msg"], "model_restarted")
