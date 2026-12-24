@@ -38,7 +38,8 @@ class Sealed(unittest.TestCase):
         self.work.mkdir()
         for p in (mock.patch.object(engines, "_home", lambda e: self.dir / e), mock.patch.object(engines, "RELAY", self.dir / "relay"),
                   mock.patch.object(server, "CONFIG", self.dir / "config.json"), mock.patch.object(server, "TRASH", self.dir / "trash"),
-                  mock.patch.object(usage.INDEX, "files", {}), mock.patch.dict(reviews.RESULTS, clear=True)):
+                  mock.patch.object(usage.INDEX, "files", {}), mock.patch.dict(reviews.RESULTS, clear=True),
+                  mock.patch.object(reviews, "DIR", self.dir / "reviews")):
             p.start()
             self.addCleanup(p.stop)
         engines._refs.update(t=0, v={})
@@ -369,7 +370,7 @@ class Reviews(Sealed):
         self.assertEqual(reviews.clean({"engine": "qwen", "account": "x"}), {"engine": "qwen", "model": ""})
 
     def test_nobody_is_chosen_and_the_choice_is_kept_only_when_asked(self):
-        a = {"id": Q, "engine": "claude", "wsl": False, "cwd": str(self.work)}
+        a = {"id": Q, "engine": "claude", "wsl": False, "title": "backend", "cwd": str(self.work)}
         with mock.patch.dict(server._latest, {Q: a}), mock.patch.object(reviews, "start", return_value=(True, "review_started", {})) as start:
             self.assertEqual(server.review_agent(Q, {})[1], "review_who")
             server.review_agent(Q, {"engine": "qwen", "remember": True})
@@ -380,28 +381,85 @@ class Reviews(Sealed):
             server.review_agent(Q, {"engine": "qwen", "remember": False})
             self.assertNotIn("reviewer", server.load_config())
 
-    def test_result_and_hidden_conversation(self):
-        made = []
-        with mock.patch.object(engines, "exe", return_value="qwen"), mock.patch.object(reviews, "changes", return_value=("uncommitted", "+x")), \
-                mock.patch.object(engines, "ask", return_value=("Line 3 is wrong", "", G)) as ask:
-            self.assertTrue(reviews.start(Q, self.work, {"engine": "qwen", "model": ""}, "Qwen Code", made=made.append)[0])
-            end = time.time() + 5
-            while reviews.RESULTS[Q]["state"] == "running" and time.time() < end:
-                time.sleep(0.01)
-        self.assertEqual((reviews.RESULTS[Q]["state"], reviews.RESULTS[Q]["text"], made), ("done", "Line 3 is wrong", [G]))
-        self.assertIn("+x", ask.call_args[0][1])
+    def reviewer(self, code):
+        """A pretend Claude: a script that gets the question on its standard input."""
+        (self.dir / "claude.py").write_text(textwrap.dedent(code), encoding="utf-8")
+        f = self.dir / ("claude.cmd" if os.name == "nt" else "claude.sh")
+        f.write_text(f'@"{sys.executable}" "{self.dir / "claude.py"}"\n' if os.name == "nt"
+                     else f'#!/bin/sh\nexec "{sys.executable}" "{self.dir / "claude.py"}"\n', encoding="utf-8")
+        f.chmod(0o755)
+        return str(f)
 
-    def test_the_phone_that_asked_is_told_when_it_is_over(self):
-        a = {"wsl": False, "cwd": str(self.work), "id": Q, "title": "backend"}
-        for device, answer, end in (("p1", ("Line 3", "", None), "ready: Qwen Code"), (None, (None, "boom", None), "failed: Qwen Code")):
-            told = threading.Event()
-            with mock.patch.dict(server._latest, {Q: a}), mock.patch.object(engines, "exe", return_value="qwen"), \
-                    mock.patch.object(reviews, "changes", return_value=("uncommitted", "+x")), mock.patch.object(engines, "ask", return_value=answer), \
-                    mock.patch.object(server.webpush, "notify", side_effect=lambda *x, **k: told.set()) as notify:
-                self.assertTrue(server.review_agent(Q, {"engine": "qwen"}, "en", device)[0])
-                self.assertTrue(told.wait(5))
-            self.assertIn(end, notify.call_args[0][2])
-            self.assertEqual(notify.call_args[1], {"done": not device, "only": device})     # others only if they want the ends
+    def begin(self, code, **more):
+        with mock.patch.object(reviews, "changes", return_value=("uncommitted", "+x ș")):
+            return reviews.start(Q, self.work, {"engine": "claude", "model": ""}, "Claude", self.reviewer(code), **more)
+
+    def over(self, want="done"):
+        end = time.time() + 30
+        while (reviews.shown(Q) or {}).get("state") != want and time.time() < end:
+            time.sleep(0.05)
+        return reviews.shown(Q)
+
+    def test_a_restart_does_not_stop_the_review(self):
+        """The helper goes on without BuzzzHub; the new BuzzzHub finds the result and tells the phone that asked."""
+        go = self.dir / "go"
+        code = f"""
+            import pathlib, sys, time
+            text = sys.stdin.buffer.read().decode("utf-8")
+            while not pathlib.Path({str(go)!r}).exists():
+                time.sleep(0.05)
+            sys.stdout.buffer.write(("Line 3 " + text[-4:]).encode("utf-8"))
+        """
+        with mock.patch.object(server.webpush, "notify") as notify:
+            self.assertEqual(self.begin(code, title="backend", device="p1")[1], "review_started")
+            self.assertEqual(self.begin(code)[1], "review_running")
+            reviews.forget(Q)                           # one that runs stays
+            self.assertEqual(reviews.shown(Q)["state"], "running")
+            reviews.RESULTS.clear()                     # BuzzzHub is closed ...
+            time.sleep(1.2)
+            reviews.load()                              # ... and starts again
+            self.assertEqual(reviews.shown(Q)["state"], "running")
+            go.touch()
+            r = self.over()
+            self.assertEqual((r["state"], r["text"]), ("done", "Line 3 +x ș"))
+            self.assertNotIn("device", r)
+            notify.assert_called_once_with(f"review:{Q}", "backend", "The review is ready: Claude", Q, done=False, only="p1")
+            reviews.sent(Q)
+            reviews.RESULTS.clear()
+            reviews.load()                              # told once, and still there
+            self.assertTrue(reviews.shown(Q)["sent"])
+            notify.assert_called_once()
+        reviews.forget(Q)
+        self.assertEqual((reviews.shown(Q), list(reviews.DIR.glob("*"))), (None, []))
+
+    def test_a_reviewer_that_fails(self):
+        with mock.patch.object(server.webpush, "notify") as notify:
+            self.begin("import sys; sys.exit('not signed in')", title="backend")
+            self.assertEqual(self.over("failed")["text"], "not signed in")
+            self.assertEqual(notify.call_args[1], {"done": True, "only": None})     # others only if they want the ends
+
+    def test_codex_says_why_not(self):
+        r = mock.Mock(returncode=1, stdout=b"OpenAI Codex\n----\nmodel: x\nERROR: The model is not supported.\ncodex\n", stderr=b"")
+        with mock.patch.object(reviews.subprocess, "run", return_value=r):
+            self.assertEqual(reviews._codex("uncommitted", "", self.work, self.dir / "none.md"), (None, "The model is not supported."))
+
+    def test_one_that_was_cut_off_ends_too(self):
+        reviews._write(Q, {"state": "running", "t": 1, "what": "uncommitted", "by": "Codex", "run": "1", "lang": "en"})
+        old = reviews._file(C)
+        old.write_text("{}", encoding="utf-8")
+        os.utime(old, (1, 1))
+        with mock.patch.object(reviews, "QUIET", 1), mock.patch.object(server.webpush, "notify"):
+            reviews.load()
+            self.assertIn("interrupted", self.over("failed")["text"])
+        self.assertFalse(old.exists())
+
+    def test_other_programs_and_their_hidden_conversation(self):
+        with mock.patch.object(engines, "ask", return_value=("Line 3", "", G)) as ask:
+            got = reviews.work({"engine": "qwen", "model": "", "cwd": str(self.work), "prompt": "+x"})
+        self.assertEqual((got, ask.call_args[0]), (("Line 3", "", G), ("qwen", "+x", str(self.work), "")))
+        with mock.patch.object(server.webpush, "notify"):
+            server._review_over(Q, {"state": "done", "by": "Qwen Code", "new": G})
+        self.assertIn(G, server.load_config()["engine_hidden"])
 
 
 if __name__ == "__main__":

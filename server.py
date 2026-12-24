@@ -824,7 +824,7 @@ def state(days, rng=None):
     agents += codex_list + engine_agents(cfg, since, now_t, rng)
     for a in agents:
         a.setdefault("engine", "claude")
-        a["review"] = reviews.RESULTS.get(a["id"])
+        a["review"] = reviews.shown(a["id"])
     agents, moved = _hide_moved(agents, cfg)
     agents.sort(key=lambda a: a["age"])
     # the alerts look at one day, the page at more: whoever asks for less must not make the older agents unknown
@@ -1798,18 +1798,25 @@ def review_agent(sid, d, lang="en", device=None):
             by += f" ({who['account']})"
     if who["model"]:
         by += " · " + who["model"]
-    def ended(ok):
-        text = ({True: "Verificarea e gata: ", False: "Verificarea nu a reușit: "} if lang == "ro"
-                else {True: "The review is ready: ", False: "The review failed: "})[ok] + by
-        webpush.notify(f"review:{sid}", a["title"], text, sid, done=not device, only=device)
-
     if d.get("engine") and d.get("remember") is not None:
         if d["remember"] is True:
             cfg["reviewer"] = who
         elif reviews.clean(cfg.get("reviewer")) == who:      # another one, for once, leaves the kept one alone
             cfg.pop("reviewer", None)
         save_config(cfg)
-    return reviews.start(sid, cwd, who, by, CLAUDE, _env({"id": "", "home": home}), _lang(lang), _hide_conversation, ended)
+    return reviews.start(sid, cwd, who, by, CLAUDE, _env({"id": "", "home": home}), _lang(lang), title=a["title"], device=device)
+
+
+def _review_over(sid, r):
+    if r.get("new"):                                    # the conversation it left in its own program
+        _hide_conversation(r["new"])
+    ok, device = r["state"] == "done", r.get("device")
+    text = ({True: "Verificarea e gata: ", False: "Verificarea nu a reușit: "} if r.get("lang") == "ro"
+            else {True: "The review is ready: ", False: "The review failed: "})[ok] + r["by"]
+    webpush.notify(f"review:{sid}", r.get("title") or "BuzzzHub", text, sid, done=not device, only=device)
+
+
+reviews.on_end = _review_over
 
 
 def review_to_agent(sid, lang="en"):
@@ -1823,7 +1830,7 @@ def review_to_agent(sid, lang="en"):
                   "și spune pe scurt cu care nu ești de acord și de ce:"}[_lang(lang)].format(by=rv["by"])
     ok, code, params = send(sid, head + "\n\n" + rv["text"], lang)
     if ok:
-        rv["sent"] = time.time()
+        reviews.sent(sid)
     return ok, code, params
 
 
@@ -2754,6 +2761,7 @@ def set_alerts(d):
 
 
 def start_watch():
+    reviews.load()
     def remote_read():
         out=state(1)
         out["profiles"]=routing.options()
@@ -3216,8 +3224,7 @@ class H(BaseHTTPRequestHandler):
             if op == "review_send":
                 return self._result(review_to_agent(sid, str(d.get("lang", "en"))))
             if op == "review_close":
-                if (reviews.RESULTS.get(sid) or {}).get("state") != "running":
-                    reviews.RESULTS.pop(sid, None)
+                reviews.forget(sid)
                 return self._result((True, "", {}))
             return self.send_error(400)
         if self.path == "/api/psettings":
