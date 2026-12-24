@@ -4,6 +4,8 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **✋ Approvals for the other programs.** When OpenCode, Gemini CLI, Qwen Code or GitHub Copilot wants to run a command in the background, you now get the request in BuzzzHub and on your phone, as with Claude: allow, always allow, or say no with a message. Until now such commands were simply refused. In **Programs and models** you can choose for each program: ask me (the default), allow commands without asking, or refuse them.
+- Gemini CLI can delete a conversation by itself when it is opened again; BuzzzHub now puts it back.
 - **🧩 Other programs and models.** Besides Claude Code and Codex, BuzzzHub now shows and runs OpenCode, Gemini CLI, Qwen Code and GitHub Copilot CLI: status, chat, timeline, tokens and search, and you can write to them, start them, change their model, move work to or from them and schedule them. Through OpenCode that covers almost any model, also local ones. They are found by themselves when installed; keys and sign-ins stay in each program. Gemini CLI no longer works with personal Google accounts (Google's change of 18 June 2026), only with a paid API key or a company plan.
 - **🔍 Choose who reviews.** The review is no longer tied to Codex: pick the program, the Claude account and the model, for any agent, and keep the choice if you like. There is no default.
 - **Pictures and files an agent sends you** (Claude Code's `SendUserFile`) now show in its chat, also on the phone: pictures as thumbnails that open on the whole screen, other files as downloads. Your own pictures open the same way. Only files the agent really sent can be opened, and no path leaves your computer.

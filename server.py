@@ -1616,7 +1616,8 @@ def engine_send(a, text):
     cwd = _engine_cwd(a)
     if not cwd:                                      # these programs find a conversation only from its own folder
         return False, "no_folder", {"dir": a.get("cwd") or "?"}
-    ok, code, params = engines.resume(engines.refs()[a["id"]], text, cwd, _codex_choice(a["id"]).get("model"))
+    ok, code, params = engines.resume(engines.refs()[a["id"]], text, cwd, _codex_choice(a["id"]).get("model"),
+                                       engine_commands(a["engine"]))
     if ok:
         _pending_done(a["id"])
         log_message(a, text, a["engine"])
@@ -1635,6 +1636,22 @@ def _engine_window(a, command, lang):
 def _bash_window():
     import terminal
     return terminal.pick(load_config().get("terminal", "auto")) not in ("wt", "cmd")
+
+
+def engine_commands(engine, cfg=None):
+    """What a program may do with commands in the background: ask (in BuzzzHub), allow or deny."""
+    c = ((load_config() if cfg is None else cfg).get("engine_commands") or {}).get(engine)
+    return c if c in ("allow", "deny") else "ask"
+
+
+def set_engine_commands(d):
+    engine, c = d.get("engine"), d.get("commands")
+    if engine not in engines.ENGINES or c not in ("ask", "allow", "deny"):
+        return False
+    cfg = load_config()
+    cfg.setdefault("engine_commands", {})[engine] = c
+    save_config(cfg)
+    return True
 
 
 def engine_open(a, text, lang):
@@ -1708,7 +1725,7 @@ def engine_new(d, name, folder, text, project, lang, window=True):
     folder = str(Path(folder).resolve())
     a = {"id": "-", "title": name, "project": project, "cwd": folder, "cwd_start": folder, "engine": engine}
     if text and (d.get("background") or not _bash_window()):
-        sid, code, params = engines.begin(engine, text, folder, model, d.get("look") is True)
+        sid, code, params = engines.begin(engine, text, folder, model, d.get("look") is True, engine_commands(engine))
         if not sid:
             return False, code, params
         _engine_name(sid, name, project, model)
@@ -2944,7 +2961,7 @@ class H(BaseHTTPRequestHandler):
             if "--demo" in sys.argv:
                 import demo
                 return self._json(demo.engines())
-            return self._json({"ok": True, "engines": engines.listing(True)})
+            return self._json({"ok": True, "engines": [dict(x, commands=engine_commands(x["id"])) for x in engines.listing(True)]})
         if self.path.startswith("/api/review?"):
             q = parse_qs(self.path.split("?", 1)[1])
             if "--demo" in sys.argv:
@@ -3122,6 +3139,10 @@ class H(BaseHTTPRequestHandler):
                 return self._json(board.update(d))
             if op == "alerts":
                 return self._json({"ok": set_alerts(d)})
+            if op == "engine_commands":             # what runs without a question: only from this computer's page
+                if self.remote or self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                return self._json({"ok": set_engine_commands(d)})
             if op == "ask_windows":                 # changes Claude's own settings: only from this computer's page
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)

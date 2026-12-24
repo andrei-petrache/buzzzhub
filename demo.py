@@ -326,4 +326,4 @@ def engines():
     return {"ok": True, "engines": [
         {"id": k, "name": e["name"], "found": k in have, "sessions": have[k][2] if k in have else 0,
          "install": e["install"], "url": e["url"], "version": have[k][0] if k in have else None,
-         "models": have[k][1] if k in have else []} for k, e in real.ENGINES.items()]}
+         "models": have[k][1] if k in have else [], "commands": "ask"} for k, e in real.ENGINES.items()]}

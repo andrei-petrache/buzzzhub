@@ -442,8 +442,15 @@ def _list_gemini():
     except (OSError, ValueError, AttributeError):
         known = {}
     folder = {slug: p for p, slug in known.items() if isinstance(slug, str)}
-    return _files("gemini", root.glob("tmp/*/chats/session-*.json*"), _gemini_id,
-                  lambda f: _real_case(folder.get(f.parent.parent.name)))
+    best = {}                                            # it can leave an almost empty second file with the same id
+    for f in root.glob("tmp/*/chats/session-*.json*"):
+        try:
+            sid, size = _gemini_id(f), f.stat().st_size
+        except OSError:
+            continue
+        if sid and size > best.get(sid, (-1,))[0]:
+            best[sid] = (size, f)
+    return _files("gemini", [f for _, f in best.values()], _gemini_id, lambda f: _real_case(folder.get(f.parent.parent.name)))
 
 
 _case = {}
@@ -701,9 +708,9 @@ def listing(full=False):
     return out
 
 
-def _guarded(cwd):
-    """OpenCode allows every command by itself. In the background nobody sees them, so commands are refused there unless
-    the user has written permissions of their own."""
+def _guarded(cwd, rule="deny"):
+    """OpenCode allows every command by itself. In the background nobody sees them, so there they are refused, or asked
+    for in BuzzzHub (rule), unless the user has written permissions of their own."""
     conf = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode"
     for d in (conf, Path(cwd)):
         for f in ("opencode.json", "opencode.jsonc"):
@@ -712,7 +719,7 @@ def _guarded(cwd):
                     return {}
             except OSError:
                 continue
-    return {"OPENCODE_PERMISSION": '{"bash":"deny","external_directory":"deny"}'}
+    return {"OPENCODE_PERMISSION": json.dumps({"bash": rule, "external_directory": rule})}
 
 
 def command(engine, native=None, new=None, model=None, look=False, cwd="."):
@@ -731,6 +738,25 @@ def command(engine, native=None, new=None, model=None, look=False, cwd="."):
         return args + ([f"--resume={native}"] if native else [f"--session-id={new}"]) + m, {}
     mode = "plan" if look else "auto_edit" if engine == "gemini" else "auto-edit"
     return ["-o", "stream-json", "--approval-mode", mode] + m + (["--resume", native] if native else ["--session-id", new]), {}
+
+
+def acp(engine, text, cwd, native=None, model=None, commands="ask", src=None):
+    """(arguments, extra environment, job) of a run whose permission requests come to BuzzzHub: see acp_run.py."""
+    import sys
+    model = model_ok(model)
+    args = {"opencode": ["acp"], "copilot": ["--acp", "--no-auto-update", "--allow-tool=write"]}.get(engine, ["--acp"])
+    if model and engine != "opencode":
+        args = args + ["--model", model]
+    py = Path(sys.executable)
+    if py.name.lower() == "pythonw.exe":                 # the desktop app: this one needs a standard input and output
+        py = py.with_name("python.exe")
+    job = {"args": [exe(engine)] + args, "cwd": str(cwd), "text": text, "native": native, "commands": commands,
+           "space": str(_SPACE) if engine == "opencode" else None,
+           "model": model if engine == "opencode" else None, "mode": {"gemini": "autoEdit", "qwen": "default"}.get(engine),
+           "inside": engine == "qwen",                   # its own auto-edit writes anywhere on the disk
+           "keep": str(src) if engine == "gemini" and src and str(src).endswith(".jsonl") else None}
+    return [str(py), "-I", str(Path(__file__).resolve().parent / "acp_run.py")], \
+        _guarded(cwd, "ask") if engine == "opencode" else {}, job
 
 
 def window(engine, native=None, new=None, model=None, text=""):
@@ -810,14 +836,20 @@ def _why(out, code):
     return codex.short(best, 220) or f"exit {code}"
 
 
-def start(engine, text, cwd, native=None, new=None, model=None, look=False, tag=None):
+def start(engine, text, cwd, native=None, new=None, model=None, look=False, tag=None, commands="deny", src=None):
     """Starts the program without a window and gives it the text. Returns (Popen, file with what it writes)."""
-    args, more = command(engine, native, new, model, look, cwd)
+    # Gemini's own --resume can leave an empty file behind that costs the conversation later: see Keep in acp_run.py
+    if not look and (commands != "deny" or engine == "gemini" and native):
+        full, more, job = acp(engine, text, cwd, native, model, commands, src)
+        text = json.dumps(job)
+    else:
+        args, more = command(engine, native, new, model, look, cwd)
+        full = [exe(engine)] + args
     RELAY.mkdir(exist_ok=True)
     env = dict(os.environ, **more, PWD=str(cwd))         # OpenCode works in the folder PWD names, not in its real one
     log = RELAY / f"{engine}-{tag or (native or new or uuid.uuid4().hex)[-12:]}.log"
     with open(log, "wb") as fh:
-        pr = subprocess.Popen([exe(engine)] + args, cwd=cwd, stdin=subprocess.PIPE, stdout=fh, stderr=subprocess.STDOUT,
+        pr = subprocess.Popen(full, cwd=cwd, stdin=subprocess.PIPE, stdout=fh, stderr=subprocess.STDOUT,
                               env=env, creationflags=NO_WIN, start_new_session=os.name != "nt")
 
     def feed():
@@ -855,12 +887,14 @@ def _failed(engine, code, out, sid, text, cwd):
     return "eng_failed", {"name": name(engine), "err": _why(out, code), "file": codex.save_unsent(sid, text)}
 
 
-def resume(r, text, cwd, model=None):
+def resume(r, text, cwd, model=None, commands="deny"):
     """A message to a conversation nobody has open. Returns (ok, code, params)."""
     sid, native = r["sid"], native_id(r)
     if not native:
         return False, "not_found", {}
-    pr, log = start(r["engine"], text, cwd, native=native, model=model)
+    if r["engine"] == "opencode" and commands != "deny":     # over its protocol it would go back to its default model
+        model = model or parse(r).get("model")
+    pr, log = start(r["engine"], text, cwd, native=native, model=model, commands=commands, src=r["src"])
     before, end = r["sig"], time.time() + 8              # a start that is going to fail fails within seconds
     while time.time() < end and pr.poll() is None:
         time.sleep(0.3)
@@ -873,19 +907,21 @@ def resume(r, text, cwd, model=None):
 
 
 def _first_id(log):
-    m = re.search(r'"sessionID":\s*"(ses_[A-Za-z0-9]+)"', _log(log))
-    return m[1] if m else None
+    m = re.search(r'"sessionID":\s*"([\w-]+)"', _log(log))
+    return m[1] if m and (_NATIVE.fullmatch(m[1]) or _ID.fullmatch(m[1])) else None
 
 
-def begin(engine, text, cwd, model=None, look=False):
+def begin(engine, text, cwd, model=None, look=False, commands="deny"):
     """A new conversation in the background. Returns (session id or None, code, params)."""
-    new = None if engine == "opencode" else str(uuid.uuid4())
-    pr, log = start(engine, text, cwd, new=new, model=model, look=look)
+    if look:
+        commands = "deny"
+    new = None if engine == "opencode" or commands != "deny" else str(uuid.uuid4())      # else the program chooses it
+    pr, log = start(engine, text, cwd, new=new, model=model, look=look, commands=commands)
     end, sid = time.time() + 40, None
     while time.time() < end:
         native = new or _first_id(log)
         if native:
-            sid = new or sid_of(native)
+            sid = sid_of(native) if engine == "opencode" else native
             if sid in refs(True):
                 break
         if pr.poll() is not None:

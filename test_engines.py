@@ -3,7 +3,10 @@ import json
 import os
 import sqlite3
 import subprocess
+import sys
 import tempfile
+import textwrap
+import threading
 import time
 import unittest
 import uuid
@@ -11,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
+import acp_run
+import asks
 import engines
 import reviews
 import schedules
@@ -119,6 +124,12 @@ class Reading(Sealed):
         self.assertEqual(rows[engines.sid_of(OC)]["title"], "Honey")
         self.assertEqual(server.engine_agents(cfg, NOW + 60, NOW), [])
 
+    def test_an_empty_second_file_does_not_hide_the_conversation(self):
+        self.fill()
+        self.lines("gemini/tmp/w/chats/session-2.jsonl", [{"sessionId": G, "kind": "main"}])
+        r = engines.refs(True)[G]
+        self.assertEqual((r["src"].name, engines.parse(r)["first"]), ("session-1.jsonl", "count the bees"))
+
     def test_nothing_installed(self):
         self.assertEqual(engines.refs(True), {})
 
@@ -189,6 +200,143 @@ class Commands(Sealed):
             self.assertFalse(new.call_args[0][0]["look"])
         with mock.patch.object(engines, "exe", return_value=None):
             self.assertFalse(schedules.run(s, None, new)["ok"])
+
+
+PRETEND = """
+    import json, sys
+    out = lambda d: print(json.dumps(dict(d, jsonrpc="2.0")), flush=True)
+    def ask(kind, **call):
+        out({"id": 90, "method": "session/request_permission", "params": {"toolCall": dict(call, kind=kind, title="mkdir x"), "options": [
+            {"optionId": "A", "kind": "allow_always"}, {"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_once"}]}})
+        return json.loads(sys.stdin.readline())["result"]["outcome"].get("optionId")
+    for line in sys.stdin:
+        d = json.loads(line)
+        m, p = d["method"], d["params"]
+        if m == "session/load" and len(sys.argv) > 2:
+            import os
+            os.remove(sys.argv[2])
+        if m == "session/set_mode" and p["modeId"] == "no":
+            out({"id": d["id"], "error": {"code": 1, "message": "no", "data": {"details": "untrusted"}}})
+            continue
+        if m == "session/prompt":
+            t = p["prompt"][0]["text"]
+            got = ask("edit", locations=[{"path": t[5:]}]) if t.startswith("edit ") else ask("execute", rawInput={"command": "mkdir x"})
+            open(sys.argv[1], "a", encoding="utf-8").write(t + "=" + str(got) + "\\n")
+        if m == "session/set_config_option":
+            out({"id": d["id"], "error": {"code": 1, "message": "model not found"}})
+            continue
+        out({"id": d["id"], "result": {"sessionId": "%s"} if m == "session/new" else {}})
+""" % Q
+
+
+class Approvals(Sealed):
+    """acp_run.py with a pretend program that speaks the protocol."""
+    def run_job(self, text="go", answers=(), more=(), **job):
+        prog, seen = self.dir / "prog.py", self.dir / "seen.txt"
+        prog.write_text(textwrap.dedent(PRETEND), encoding="utf-8")
+        seen.unlink(missing_ok=True)
+        self.asked, answers = [], list(answers)
+
+        def ask(sid, tool, inp, always):
+            self.asked.append((sid, tool, inp, always))
+            return answers.pop(0)
+        a = None
+        with mock.patch.object(acp_run, "ask", ask), mock.patch("builtins.print"):
+            a = acp_run.Agent(dict({"args": [sys.executable, str(prog), str(seen), *more], "cwd": str(self.work), "text": text, "native": None,
+                                    "commands": "ask", "space": None, "model": None, "mode": None, "inside": False, "keep": None}, **job))
+            try:
+                a.run()
+            finally:
+                a.close()
+                a.pr.stdout.close()
+        return seen.read_text(encoding="utf-8").split("\n")[:-1] if seen.exists() else []
+
+    def test_your_answer_reaches_the_program(self):
+        self.assertEqual(self.run_job(answers=[("allow", "")]), ["go=a"])
+        self.assertEqual(self.asked, [(Q, "Bash", {"command": "mkdir x"}, True)])
+        self.assertEqual(self.run_job(answers=[("always", "")]), ["go=A"])
+        self.assertEqual(self.run_job(answers=[("deny", "")]), ["go=r"])
+
+    def test_a_no_with_a_message_goes_on_with_it(self):
+        self.assertEqual(self.run_job(answers=[("deny", "use ls ș"), ("allow", "")]), ["go=r", "use ls ș=a"])
+
+    def test_allow_and_refuse_do_not_ask(self):
+        self.assertEqual(self.run_job(commands="allow"), ["go=a"])
+        self.assertEqual(self.run_job(commands="deny"), ["go=r"])
+        self.assertEqual(self.run_job(commands="allow", mode="no", answers=[("deny", "")]), ["go=r"])   # an untrusted folder still asks
+        self.assertEqual(len(self.asked), 1)
+
+    def test_only_files_in_the_folder_are_changed_without_a_question(self):
+        ok, out = f"edit {self.work / 'a.py'}", f"edit {self.work / '..' / 'a.py'}"
+        self.assertEqual(self.run_job(ok, inside=True), [ok + "=a"])
+        self.assertEqual(self.run_job(out, inside=True, commands="allow", answers=[("deny", "")]), [out + "=r"])
+        self.assertFalse(acp_run.inside({"kind": "edit"}, self.work))
+        self.assertFalse(acp_run.inside({"kind": "execute", "locations": [{"path": "a"}]}, self.work))
+
+    def test_a_deleted_conversation_is_put_back(self):
+        f = self.dir / "chat.jsonl"
+        f.write_bytes(b'{"id": 1}\n{"id": 2}\n')
+        self.run_job(answers=[("allow", "")], native=G, keep=str(f), more=[str(f)])
+        self.assertEqual(f.read_bytes(), b'{"id": 1}\n{"id": 2}\n')
+        k = acp_run.Keep(f)
+        f.write_bytes(b'{"id": 3}\n')
+        self.assertTrue(k.check())
+        self.assertEqual(f.read_bytes(), b'{"id": 1}\n{"id": 2}\n{"id": 3}\n')
+        self.assertFalse(k.check())
+
+    def test_a_wrong_model_is_told(self):
+        with self.assertRaisesRegex(acp_run.Failed, "model not found"):
+            self.run_job(model="x/y")
+
+    def test_the_request_in_buzzzhub(self):
+        """Over HTTP, with BuzzzHub closed at first; the agent's id is the one BuzzzHub knows."""
+        from http.server import ThreadingHTTPServer
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        (self.dir / "cache").mkdir()
+        got = []
+        with mock.patch.object(acp_run, "HERE", self.dir), mock.patch.object(asks, "KEY", self.dir / "cache" / "ask.key"), \
+                mock.patch.object(asks, "on_new", None), mock.patch.object(server, "running_sessions", return_value={}), \
+                mock.patch.object(acp_run.time, "sleep", lambda s, wait=threading.Event().wait: wait(0.02)):
+            t = threading.Thread(target=lambda: got.append(acp_run.ask(C, "Bash", {"command": "ls"}, True, 20)))
+            t.start()
+            asks.key()
+            (self.dir / "cache" / "port.txt").write_text(str(srv.server_port), encoding="utf-8")
+            end = time.time() + 10
+            while not asks.snapshot() and time.time() < end:
+                threading.Event().wait(0.02)
+            r = asks.snapshot()[0]
+            self.assertEqual((r["sid"], r["kind"], r["input"], r["can_always"]), (C, "approval", {"command": "ls"}, True))
+            self.assertTrue(asks.answer({"id": r["id"], "choice": "always"})["ok"])
+            t.join(10)
+        self.assertEqual(got, [("always", "")])
+        a = acp_run.Agent.__new__(acp_run.Agent)
+        a.job, a.sid = {"space": str(engines._SPACE)}, OC
+        self.assertEqual(a.known(), engines.sid_of(OC))
+
+    def test_no_answer_is_a_no(self):
+        with mock.patch.object(acp_run, "HERE", self.dir), mock.patch.object(acp_run.time, "sleep"):
+            self.assertEqual(acp_run.ask(C, "Bash", {}, False, 0.05), ("deny", ""))
+
+    def test_the_setting(self):
+        self.assertEqual(server.engine_commands("qwen"), "ask")
+        self.assertFalse(server.set_engine_commands({"engine": "claude", "commands": "allow"}))
+        self.assertFalse(server.set_engine_commands({"engine": "qwen", "commands": "all"}))
+        self.assertTrue(server.set_engine_commands({"engine": "qwen", "commands": "allow"}))
+        self.assertEqual((server.engine_commands("qwen"), server.engine_commands("gemini")), ("allow", "ask"))
+        import phone
+        self.assertNotIn("engine_commands", phone.OPS)
+
+    def test_command_lines(self):
+        with mock.patch.object(engines, "exe", return_value="prog"), mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.dir)}):
+            for e in engines.ENGINES:
+                args, env, job = engines.acp(e, "secret text", self.work, model="x/y")
+                self.assertNotIn("secret", " ".join(args + job["args"]))
+                self.assertNotRegex(" ".join(job["args"]), r"yolo|allow-all")
+                self.assertEqual(job["model"], "x/y" if e == "opencode" else None)
+            self.assertEqual(json.loads(engines.acp("opencode", "t", self.work)[1]["OPENCODE_PERMISSION"])["bash"], "ask")
 
 
 class Reviews(Sealed):

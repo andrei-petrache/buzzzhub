@@ -2436,13 +2436,22 @@ async function programsModal(){
     gemini: rt('Din 18 iunie 2026 Google nu îl mai lasă pe conturile personale; merge cu o cheie API plătită sau cu un plan de firmă.','Since 18 June 2026 Google no longer serves it to personal accounts; it works with a paid API key or a company plan.'),
     qwen: rt('Modelele Qwen, sau orice serviciu compatibil OpenAI.','The Qwen models, or any OpenAI-compatible service.'),
     copilot: rt('Folosește abonamentul GitHub Copilot, cu modelele din el.','Uses your GitHub Copilot plan and the models in it.')};
-  const row = (name, ok, more, x) => `<div class="trow"><span style="white-space:normal"><b>${esc(name)}</b> ${ok ? '✅' : ''} <small>${more}</small>${x ? `<br><small>${note[x.id] || ''}</small>${ok ? '' : `<br><code>${esc(x.install)}</code>`}` : ''}</span></div>`;
+  const rights = x => DATA.remote || !x.commands ? '' : `<br><label>${rt('Comenzi în fundal','Commands in the background')} <select data-cmd="${x.id}">${[
+    ['ask', rt('mă întreabă în BuzzzHub','ask me in BuzzzHub')], ['allow', rt('permise, fără întrebare','allowed, without asking')], ['deny', rt('refuzate','refused')]]
+    .map(([k, n]) => `<option value="${k}" ${x.commands === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const row = (name, ok, more, x) => `<div class="trow"><span style="white-space:normal"><b>${esc(name)}</b> ${ok ? '✅' : ''} <small>${more}</small>${x ? `<br><small>${note[x.id] || ''}</small>${ok ? rights(x) : `<br><code>${esc(x.install)}</code>`}` : ''}</span></div>`;
   const no = rt('neinstalat','not installed');
   const el = m.querySelector('#prog-list');
   if (el) el.innerHTML = row('Codex', (DATA.codex || {}).available, (DATA.codex || {}).available ? '' : no)
     + list.map(x => row(x.name, x.found, x.found ? [x.version, x.sessions ? x.sessions + ' ' + rt('conversații','conversations') : ''].filter(Boolean).map(esc).join(' · ') : no, x)).join('')
-    + `<p class="note">${rt('În fundal, programele astea pot schimba fișiere doar în folderul lor, iar comenzile le sunt refuzate, dacă nu ai pus tu alte reguli în ele. Într-o fereastră te întreabă ca de obicei.',
-      'In the background these programs may change files in their own folder only, and commands are refused, unless you set other rules in them. In a window they ask you as usual.')}</p>`;
+    + `<p class="note">${rt('În fundal, programele astea pot schimba fișiere în folderul lor. Când vor să ruleze o comandă, cererea apare în BuzzzHub și pe telefon; dacă nu răspunzi în 25 de minute, e refuzată. Regulile puse de tine în program rămân valabile. Într-o fereastră te întreabă acolo, ca de obicei.',
+      'In the background these programs may change files in their own folder. When they want to run a command, the request shows up in BuzzzHub and on your phone; with no answer in 25 minutes it is refused. Rules you set in the program itself still apply. In a window they ask you there, as usual.')}</p>`;
+  if (el) el.querySelectorAll('[data-cmd]').forEach(s => { const x = list.find(p => p.id === s.dataset.cmd); s.onchange = async () => {
+    if (s.value === 'allow' && !confirm(rt(`${x.name} va putea rula orice comandă în fundal, fără să te întrebe: poate șterge fișiere sau trimite date. Permiți?`,
+        `${x.name} will be able to run any command in the background without asking you: it can delete files or send data. Allow it?`))){ s.value = x.commands; return; }
+    const res = await manage({op:'engine_commands', engine:x.id, commands:s.value});
+    if (res && res.ok) x.commands = s.value; else s.value = x.commands;
+  }; });
 }
 /* who reviews: a program, for Claude an account, and a model. Nobody is chosen for you. */
 function reviewerForm(a){

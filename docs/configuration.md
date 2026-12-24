@@ -58,6 +58,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `terminal.py` | opens an agent in a terminal window (Git Bash / Windows Terminal / cmd / Terminal on macOS) |
 | `codex.py` | reads the Codex threads and runs the `codex` commands (messages, archive) |
 | `engines.py` | the same for OpenCode, Gemini CLI, Qwen Code and GitHub Copilot |
+| `acp_run.py` | runs one background message to one of these programs over the Agent Client Protocol and brings its permission requests to BuzzzHub |
 | `reviews.py` | a review of an agent's changes by the program and model you choose |
 | `buzz_mcp.py` | the bridge: an MCP server agents use to write to each other and to start sessions through BuzzzHub |
 | `bridge_start.py` | the rules for sessions started by agents: the switch, the account, the limits, the journal |
