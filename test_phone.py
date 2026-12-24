@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import tempfile
 import threading
 import time
@@ -8,6 +9,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+from urllib.parse import quote
+import attachments
 import phone
 import server
 
@@ -147,6 +150,46 @@ class Requests(Base):
             self.ask("POST", "/api/manage", h, {"op": "agent_new", "background": False})
         self.assertIs(new.call_args.kwargs["window"], False)
         self.assertIs(new.call_args.args[0]["background"], True)
+
+    def test_phone_attaches_files(self):
+        sid, data = "a" * 36, b"\x89PNG\r\n" + bytes(range(256)) * 400          # more than an ordinary request may hold
+        h = dict(PAGE, Cookie=self.paired(), **{"Content-Type": "application/octet-stream"})
+        url = f"/api/upload?sid={sid}&name=" + quote("..\\..\\Poza mea <1>.png")
+
+        def up(url, headers, body=data):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            self.addCleanup(c.close)
+            c.request("POST", url, body, headers)
+            r = c.getresponse()
+            return r.status, r.read()
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(attachments, "DIR", Path(td)), \
+                mock.patch.dict(server._latest, {sid: {"id": sid}}):
+            self.assertEqual(up(url, {k: v for k, v in h.items() if k != "Cookie"}, b"x")[0], 401)
+            self.assertEqual(up(url, dict(h, Origin="https://evil.org"), b"x")[0], 403)
+            self.assertEqual(up(url, dict(h, **{"Content-Type": "text/plain"}), b"x")[0], 403)
+            self.assertEqual(up(url, {"Origin": "https://evil.org", "Content-Type": "application/octet-stream"}, b"x")[0], 403)
+            self.assertFalse(json.loads(up("/api/upload?sid=other&name=a", h)[1])["ok"])
+            self.assertEqual(list(Path(td).rglob("*")), [])
+            ref = json.loads(up(url, h)[1])["ref"]
+            self.assertRegex(ref, r"^a{36}/[0-9a-f]{12}-Poza_mea_1_.png$")
+            self.assertEqual((Path(td) / ref).read_bytes(), data)
+            r = self.ask("GET", "/api/attachment?f=" + quote(ref), dict(VIA, Cookie=h["Cookie"]))
+            self.assertEqual((r.status, r.getheader("Content-Type")), (200, "image/png"))
+            self.assertEqual(self.ask("GET", "/api/attachment?f=" + quote(ref), VIA).status, 401)
+            for bad in ("../../config.json", f"{sid}/../../x", sid + "/0123456789ab-none.png", ""):
+                self.assertEqual(self.ask("GET", "/api/attachment?f=" + quote(bad), dict(VIA, Cookie=h["Cookie"])).status, 404, bad)
+            js = dict(PAGE, Cookie=h["Cookie"])
+            with mock.patch.object(server, "send", return_value=(True, "relayed", {})) as send:
+                self.ask("POST", "/api/send", js, {"id": sid, "text": "look", "files": [ref]})
+                self.assertEqual(send.call_args.args[1], f"look\n\n{attachments.NOTE['en']}\n- {attachments.path(ref)}")
+                send.reset_mock()
+                for files in (["b/" + ref.split("/")[1]], ["C:/Windows/win.ini"], "x", [5], [ref] * 11):
+                    self.assertFalse(json.loads(self.ask("POST", "/api/send", js, {"id": sid, "files": files}).text)["ok"], files)
+                send.assert_not_called()
+            old = Path(td) / ref
+            os.utime(old, (1, 1))
+            up(url, h)
+            self.assertFalse(old.exists())
 
     def test_model_change_gives_no_window_back(self):
         sid = "a" * 36

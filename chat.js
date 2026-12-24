@@ -57,7 +57,7 @@
 
   function itemHtml(it, last){
     const tm = `<small class="c-tm">${clock(it.t)}</small>`;
-    if (it.k === 'me') return `<div class="c-me">${esc(it.text)}${tm}</div>`;
+    if (it.k === 'me') { const m = split(it.text); return `<div class="c-me">${filesHtml(m.files)}${esc(m.text)}${tm}</div>`; }
     if (it.k === 'agent') return `<div class="c-ai">${md(it.text)}${tm}</div>`;
     if (it.k === 'other') return `<details class="c-other" data-k="${it.t}"><summary>📨 <b>${esc(it.who)}</b> ${esc(it.text.replace(/\s+/g, ' ').slice(0, 120))}</summary><div>${md(it.text)}</div></details>`;
     if (it.k === 'steps') return stepsHtml(it, last);
@@ -67,6 +67,64 @@
     return '';
   }
 
+  // the files of a message: only their names are shown, the agent gets the paths
+  const FILES = {};                                      // chosen, not sent yet, per agent: [{name, ref, url, err}]
+  const PIC = /\.(png|jpe?g|gif|webp)$/i;
+  function split(text){
+    const m = String(text).match(/(?:^|\n)\[[^\]\n]+\]\n((?:- [^\n]*[\\/]attachments[\\/][^\n]+\n?)+)\s*$/);
+    if (!m) return {text, files:[]};
+    return {text: text.slice(0, m.index).trim(), files: m[1].trim().split('\n').map(l => l.trim().split(/[\\/]/).slice(-2).join('/'))};
+  }
+  const filesHtml = refs => refs.length ? `<div class="c-files">${refs.map(r => { const url = '/api/attachment?f=' + encodeURIComponent(r), name = r.split('/')[1].slice(13);
+    return `<a href="${esc(url)}" target="_blank" rel="noopener">${PIC.test(name) ? `<img loading="lazy" src="${esc(url)}" alt="${esc(name)}">` : `📄 ${esc(name)}`}</a>`; }).join('')}</div>` : '';
+
+  async function smaller(file){                          // a phone's photo: big enough to read, without the place it was taken
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) return file;
+    let url;
+    try{
+      const img = new Image();
+      img.src = url = URL.createObjectURL(file);
+      await img.decode();
+      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      if (file.type === 'image/png' && k === 1 && file.size < 3e6) return file;
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+      return b ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', {type:'image/jpeg'}) : file;
+    }catch{ return file; }
+    finally{ if (url) URL.revokeObjectURL(url); }
+  }
+  async function attach(list){
+    const id = C.id, mine = FILES[id] = FILES[id] || [];
+    for (const raw of [...list]){
+      if (mine.length >= 10){ toast({ok:false, info:rt('Cel mult 10 fișiere la un mesaj.','10 files per message at most.')}); break; }
+      const f = {name: raw.name || 'file'};
+      mine.push(f); paintFiles();
+      (async () => {
+        try{
+          const file = await smaller(raw);
+          if (file.size > 20 * 1024 * 1024) f.err = rt('peste 20 MB','over 20 MB');
+          else if (!file.size) f.err = rt('fișier gol','empty file');
+          else {
+            if (/^image\//.test(file.type)) f.url = URL.createObjectURL(file);
+            const r = await fetch(`/api/upload?sid=${encodeURIComponent(id)}&name=${encodeURIComponent(file.name || 'file')}`,
+              {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file});
+            const d = r.ok ? await r.json() : {};
+            if (d.ok) f.ref = d.ref; else f.err = r.status === 404 ? rt('repornește BuzzzHub','restart BuzzzHub') : d.msg ? resultText(d) : rt('nu s-a încărcat','not uploaded');
+          }
+        }catch{ f.err = rt('nu s-a încărcat','not uploaded'); }
+        if (C?.id === id) paintFiles();
+      })();
+    }
+  }
+  function paintFiles(){
+    const mine = FILES[C.id] || [], tray = C.el.querySelector('.c-tray');
+    tray.innerHTML = mine.map((f, n) => `<div class="${f.err ? 'bad' : ''}">${f.url ? `<img src="${f.url}" alt="">` : '📄'}<span>${esc(f.name)}${f.err ? `<em>${esc(f.err)}</em>` : ''}</span>${f.ref || f.err ? '' : '<i class="c-spin"></i>'}
+      <button data-n="${n}" aria-label="${rt('Scoate','Remove')} ${esc(f.name)}">✕</button></div>`).join('');
+    tray.querySelectorAll('button').forEach(b => b.onclick = () => { mine.splice(+b.dataset.n, 1); paintFiles(); });
+  }
+
   const norm = s => String(s).replace(/\s+/g, ' ').trim();
   function paintList(){
     const list = C.el.querySelector('.c-list'), open = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.k));
@@ -74,12 +132,12 @@
     const fromEnd = list.scrollHeight - list.scrollTop;
     // a message of yours stays "sending" or "sent" until the agent has really read it
     const seen = C.items.filter(i => i.k === 'me');
-    C.sent = C.sent.filter(s => { const k = seen.findIndex(i => i.t > s.t - 5 && !i.used && norm(i.text) === norm(s.text)); if (k >= 0) seen[k].used = true; return k < 0; });
+    C.sent = C.sent.filter(s => { const k = seen.findIndex(i => i.t > s.t - 5 && !i.used && norm(split(i.text).text) === norm(s.text) && split(i.text).files.join() === s.files.join()); if (k >= 0) seen[k].used = true; return k < 0; });
     let d = '';
     list.innerHTML = (C.cut && !C.more ? `<button class="sleep c-more">${rt('Arată mesajele mai vechi','Show older messages')}</button>` : C.cut ? `<div class="c-line">${rt('Mesajele și mai vechi rămân în fișierul conversației','Even older messages stay in the conversation file')}</div>` : '')
       + C.items.map((it, n) => { const now = day(it.t), sep = now !== d ? `<div class="c-line">${now}</div>` : ''; d = now; return sep + itemHtml(it, n === C.items.length - 1); }).join('')
       + (C.items.length || !C.loaded ? '' : `<div class="c-line">${rt('Nicio conversație încă. Scrie primul mesaj.','No conversation yet. Write the first message.')}</div>`)
-      + C.sent.map(s => `<div class="c-me c-wait ${s.err ? 'c-err' : ''}">${esc(s.text)}<small class="c-tm">${s.err ? '⚠️ ' + esc(s.err) : s.ok ? '✓ ' + rt('trimis; îl citește la pasul următor','sent; it reads it at the next step') : rt('se trimite…','sending…')}</small></div>`).join('');
+      + C.sent.map(s => `<div class="c-me c-wait ${s.err ? 'c-err' : ''}">${filesHtml(s.files)}${esc(s.text)}<small class="c-tm">${s.err ? '⚠️ ' + esc(s.err) : s.ok ? '✓ ' + rt('trimis; îl citește la pasul următor','sent; it reads it at the next step') : rt('se trimite…','sending…')}</small></div>`).join('');
     list.querySelectorAll('details').forEach(x => { if (open.has(x.dataset.k)) x.open = true; });
     const more = list.querySelector('.c-more');
     if (more) more.onclick = () => { C.more = true; C.sig = ''; more.disabled = true; more.textContent = '…'; pull(); };
@@ -148,17 +206,20 @@
 
   async function send(){
     const me = C, box = me.el.querySelector('.c-box textarea'), text = box.value.trim(), a = agent(me.id);
-    if (!text || !a || a.wsl) return;
+    const mine = FILES[me.id] || [], ready = mine.filter(f => f.ref);
+    if (!text && !ready.length || !a || a.wsl) return;
+    if (mine.some(f => !f.ref && !f.err)) return toast({ok:false, info:rt('Fișierele se încarcă încă. Așteaptă o clipă.','The files are still uploading. Wait a moment.')});
     if (text.length > 8000) return toast({ok:false, info:rt('Mesajul e prea lung (maximum 8000 de caractere).','The message is too long (8000 characters at most).')});
     const who = agentAccount(a);
     if (who.warn && !confirm(who.text + '\n' + rt('Continui cu această sesiune?','Continue with this session?'))) return;
-    const s = {text, t: Date.now() / 1000};
+    const s = {text, files: ready.map(f => f.ref), t: Date.now() / 1000};
+    FILES[me.id] = []; paintFiles();
     me.sent = me.sent.filter(x => !x.err); me.sent.push(s); box.value = ''; DRAFT[me.id] = ''; grow(box);
     paintList();
     const l = me.el.querySelector('.c-list'); l.scrollTop = l.scrollHeight;
-    const r = await post('/api/send', {id: me.id, text});
+    const r = await post('/api/send', {id: me.id, text, ...(s.files.length ? {files: s.files} : {})});
     if (r.ok) s.ok = true;
-    else { s.err = resultText(r) || rt('Nu s-a trimis','Not sent'); if (!DRAFT[me.id]){ DRAFT[me.id] = text; if (C === me && !box.value){ box.value = text; grow(box); } } }
+    else { FILES[me.id] = ready.concat(FILES[me.id]); if (C === me) paintFiles(); s.err = resultText(r) || rt('Nu s-a trimis','Not sent'); if (!DRAFT[me.id]){ DRAFT[me.id] = text; if (C === me && !box.value){ box.value = text; grow(box); } } }
     if (C === me){ paintList(); pull(); } else if (!r.ok) toast(r);
   }
   const grow = box => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 160) + 'px'; };
@@ -186,13 +247,20 @@
       <div class="c-list"><div class="c-line">${rt('Se încarcă…','Loading…')}</div></div>
       <footer class="c-foot"><button class="c-down" hidden aria-label="${rt('La ultimul mesaj','To the last message')}">↓</button><div class="c-asks"></div><div class="c-now"></div>
         <div class="c-quick">${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
-        <div class="c-box"><textarea rows="1"></textarea><button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
+        <div class="c-tray"></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea><button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
     document.body.appendChild(el);
     document.body.classList.add('chatting');
     const box = el.querySelector('.c-box textarea');
     C = {id, el, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:false, askKey:null};
     box.value = DRAFT[id] || '';
-    paintHead(); paintAsks(); grow(box); fit();
+    paintHead(); paintAsks(); paintFiles(); grow(box); fit();
+    const pick = el.querySelector('input[type=file]'), clip = el.querySelector('.c-clip');
+    clip.disabled = !!a.wsl;
+    clip.onclick = () => pick.click();
+    pick.onchange = () => { attach(pick.files); pick.value = ''; };
+    box.onpaste = e => { if (e.clipboardData?.files.length && !a.wsl){ e.preventDefault(); attach(e.clipboardData.files); } };
+    el.ondragover = e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+    el.ondrop = e => { if (e.dataTransfer?.files.length && !a.wsl){ e.preventDefault(); attach(e.dataTransfer.files); } };
     box.oninput = () => { DRAFT[id] = box.value; grow(box); };
     box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || !e.shiftKey && matchMedia('(pointer:fine)').matches)){ e.preventDefault(); send(); } };
     el.querySelector('.c-send').onclick = send;

@@ -5,6 +5,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 ## Unreleased
 
 - **A chat with every agent.** On the phone, tapping an agent opens its conversation, like a chat app: your messages, its whole answers, and what it did in between, folded into one line you can open. It updates by itself every few seconds. Write to the agent, wake one that sleeps, and answer its permission requests and questions right there. On the computer: "Open the chat" in the agent's panel. Works for Claude Code and Codex. Read from the agent's own transcript; only the messages you send use tokens.
+- **Pictures and files in the chat.** 📎 adds up to 10 to a message (20 MB each), also from the phone; on the computer you can paste or drop them too. Big photos are made smaller first, which also removes the place they were taken. They stay on your computer, in `cache/attachments`, for 30 days, and the agent gets their paths. An agent that asks before reading outside its folder will ask you here too.
 - The timeline now also shows the messages you wrote while the agent was working.
 
 ## 0.6.0 (2026-12-23): Check the work, see what happened, approve from anywhere

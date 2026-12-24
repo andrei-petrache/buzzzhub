@@ -26,7 +26,7 @@ import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 PORT = int(os.environ.get("BUZZZHUB_PORT") or os.environ.get("AGENTI_PORT") or "4777")
 
@@ -52,6 +52,7 @@ import bridge_start  # noqa: E402
 import watch  # noqa: E402
 import schedules  # noqa: E402
 import phone  # noqa: E402
+import attachments  # noqa: E402
 import asks  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
@@ -2485,6 +2486,14 @@ class H(BaseHTTPRequestHandler):
                 import demo
                 return self._json(demo.review(q))
             return self._json(agent_review(q))
+        if self.path.startswith("/api/attachment?"):
+            f = attachments.path(parse_qs(self.path.split("?", 1)[1]).get("f", [""])[0])
+            if not f:
+                return self.send_error(404)
+            kind = attachments.PICTURES.get(f.suffix.lower())
+            return self._send(f.read_bytes(), kind or "application/octet-stream", headers=[
+                ("Content-Disposition", ("inline" if kind else "attachment") + "; filename*=UTF-8''" + quote(f.name[13:]))]
+                + ([] if self.remote else [("X-Content-Type-Options", "nosniff")]))
         if self.path.startswith("/api/chat?"):
             q = parse_qs(self.path.split("?", 1)[1])
             if "--demo" in sys.argv:
@@ -2501,11 +2510,39 @@ class H(BaseHTTPRequestHandler):
             return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         self.send_error(404)
 
+    def _upload(self, n):
+        """One attached file, as it is. Who asks is checked before a byte of it is read."""
+        if self._foreign():
+            return
+        if self.remote and not phone.device(self.headers):
+            return self._json({"ok": False}, 401)
+        own = phone.same_page(self.headers) if self.remote else self.headers.get("Origin") in (
+            None, f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
+        if not own or self.headers.get_content_type() != "application/octet-stream":
+            return self.send_error(403)
+        if n > attachments.MAX_FILE:
+            self.close_connection = True
+            return self.send_error(413)
+        data = self.rfile.read(n)
+        q = parse_qs(self.path.split("?", 1)[1])
+        sid = q.get("sid", [""])[0]
+        if "--demo" in sys.argv:
+            return self._result((False, "demo", {}))
+        if sid not in _latest or len(data) != n:
+            return self._result((False, "not_found", {}))
+        try:
+            ref = attachments.save(sid, q.get("name", [""])[0], data)
+        except OSError:
+            ref = None
+        return self._json({"ok": bool(ref), "ref": ref})
+
     def do_POST(self):
         try:
             n = max(0, int(self.headers.get("Content-Length") or 0))
         except ValueError:
             return self.send_error(400)
+        if self.path.startswith("/api/upload?"):
+            return self._upload(n)
         # read before any refusal: Windows drops the answer when a body is left unread
         body = self.rfile.read(n) if n <= phone.MAX_BODY else None
         if self._foreign():
@@ -2672,7 +2709,8 @@ class H(BaseHTTPRequestHandler):
         if "--demo" in sys.argv and self.path in ("/api/send", "/api/open", "/api/sleep", "/api/compact"):
             return self._result((False, "demo", {}))
         if self.path == "/api/send":
-            return self._result(send(sid, str(d.get("text", ""))[:8000], lang))
+            text = attachments.add(sid, str(d.get("text", ""))[:8000], d.get("files"), lang)
+            return self._result((False, "not_found", {}) if text is None else send(sid, text, lang))
         if self.path == "/api/open":
             return self._result(open_in_terminal(sid, str(d.get("text", ""))[:8000], lang))
         if self.path == "/api/model":

@@ -38,3 +38,9 @@ body.chatting{overflow:hidden}
 .c-ask textarea,.c-ask input:not([type=radio]):not([type=checkbox]){width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .c-ask button{min-height:42px}.c-asks:not(:empty)~.c-quick{display:none}
 @media(max-width:720px){.chat{width:100%;border:0}.c-pill .pill{font-size:11px}}
+.chat .c-clip{width:44px;height:44px;flex:none;font-size:20px;padding:0}
+.c-tray{display:flex;gap:8px;overflow-x:auto}.c-tray:not(:empty){padding-bottom:8px}
+.c-tray>div{flex:none;display:flex;align-items:center;gap:8px;max-width:230px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:5px 4px 5px 8px;font-size:13px}.c-tray .bad{border-color:#d9534f}
+.c-tray img{width:36px;height:36px;object-fit:cover;border-radius:7px}.c-tray span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-tray em{display:block;font-style:normal;color:#d9534f}
+.c-tray button{border:0;background:none;color:var(--muted);min-width:36px;min-height:36px;cursor:pointer;font-size:14px}
+.c-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:5px}.c-files img{display:block;max-width:min(220px,100%);max-height:220px;border-radius:12px}
