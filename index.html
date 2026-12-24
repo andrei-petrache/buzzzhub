@@ -182,6 +182,27 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 .account{border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
 .quota-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;margin:0 0 18px}
 .quota-grid .account{background:var(--card);margin:0;padding:14px}
+.mesum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:4px 0 14px}
+.mesum b{display:block;font-size:19px;overflow-wrap:anywhere}
+.mesum small{color:var(--muted);font-size:12px}
+.megrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:12px;align-items:start}
+.mecard{margin:0}
+.mehead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.plan{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.memail{font-weight:600;margin-top:4px}
+.facts{margin:8px 0;font-size:12.5px;font-variant-numeric:tabular-nums}
+.facts div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-top:1px solid var(--line)}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0;text-align:right}
+#me-list button{border:1px solid var(--line);border-radius:9px;padding:6px 10px;margin:3px 4px 3px 0;background:var(--card);color:var(--ink);cursor:pointer}
+.subform label{display:block;font-weight:700;color:var(--muted)}
+.subform label.radio{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:13px}
+.subform :is(input,select){font:inherit;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+#me-list .note{font-size:12px;color:var(--muted)}
+.subform{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.subform label:not(.radio){margin:0;font-size:12px}
+.subform :is(input:not([type=checkbox]),select){width:100%;box-sizing:border-box}
+.subform .wide{grid-column:1/-1}
 .limits{margin:9px 0;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums}
 .limits .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap}
 .limits .qtrack{height:7px;overflow:hidden;border-radius:8px;background:var(--line);margin:3px 0}
@@ -1824,7 +1845,7 @@ let ALERT_SEEN = null;
 function alertText(a){
   const name=(a.critical?rt('CRITIC · ','CRITICAL · '):'')+a.name+' · ';
     if(a.scope==='project')return name+fmtTok(a.value)+rt(' tokeni/min cumulat pe proiect',' tokens/min across the project');
-  if(a.kind==='quota')return name+rt('limita de ','limit ')+({primary:rt('5 ore','5 hours'),secondary:rt('7 zile','7 days')}[a.slot]||rt('cheltuieli','spend'))+' · '+a.value+'% '+rt('consumat','used');
+  if(a.kind==='quota')return name+rt('limita de ','limit ')+({primary:rt('5 ore','5 hours'),secondary:rt('7 zile','7 days'),monthly:rt('30 de zile','30 days')}[a.slot]||rt('cheltuieli','spend'))+' · '+a.value+'% '+rt('consumat','used');
   if(a.kind==='loop')return name+rt('aceeași eroare de ','the same error ')+a.value+rt(' ori',' times')+' · '+a.tool;
   return name+a.value.toLocaleString(LANG==='ro'?'ro-RO':'en-GB')+rt(' tokeni noi / 60 s',' new tokens / 60 s');
 }
@@ -1843,6 +1864,7 @@ function monitor(){
   if (DATA.alerts && DATA.alerts.lang !== LANG && ['ro','en'].includes(LANG)){ DATA.alerts.lang = LANG; post('/api/manage',{op:'alerts',lang:LANG}); }
   if ($('#new-account')) showNewAccount();
   if ($('#accounts')) updateAccounts();
+  updateMe();
   updateBridge();
   const rows = recentAgents(), hot = rows.filter(x => x.burn >= limit() || looping(x));
   $('#router').textContent = (hot.length ? '⚠ '+hot.length+' · ' : '⚡ ') + rt('Orchestrator','Router');
@@ -1875,21 +1897,25 @@ function monitor(){
     SEL=a.id; LASTRES=null; renderPanel();
   });
 }
-function quotaBars(p){
+function quotaBars(p, full){
   if(!p)return '';
   const date=t=>new Date(t*1000).toLocaleString(LANG==='ro'?'ro-RO':'en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
-  const bars=[['primary',rt('5 ore','5 hours')],['secondary',rt('7 zile','7 days')]].map(([key,title])=>{
-    const w=p.windows?.[key];
+  const W=p.windows||{}, slots=W.monthly&&!W.primary&&!W.secondary?[]:[['primary',rt('5 ore','5 hours')],['secondary',rt('7 zile','7 days')]];
+  if(W.monthly&&(full||!slots.length))slots.push(['monthly',rt('30 de zile','30 days')]);
+  const all=full?{...W,...Object.fromEntries((p.models||[]).map((m,i)=>['m'+i,{...m,observed:0}]))}:W;
+  if(full)(p.models||[]).forEach((m,i)=>slots.push(['m'+i,rt('7 zile · ','7 days · ')+esc(m.name)]));
+  const bars=slots.map(([key,title])=>{
+    const w=all[key];
     if(!w)return `<div class="qhead"><b>${title}</b><span data-value="—">${rt('Fără raport','No report')}</span></div><div class="qtrack noreport"></div>`;
     const used=Number(w.used), color=used>=90?'#de534b':used>=70?'#d9922d':'#27a482';
     const label=+used.toFixed(1)+'% '+rt('consumat','used')+' · '+ +(100-used).toFixed(1)+'% '+rt('rămas','left');
-    return `<div class="qhead" title="${label} · ${date(w.observed)}"><b>${title}</b><span data-value="${+used.toFixed(1)}% ${rt('folosit','used')}${w.stale?' *':''}">${label}</span></div>
+    return `<div class="qhead" title="${label}${w.observed?' · '+date(w.observed):''}"><b>${title}</b><span data-value="${+used.toFixed(1)}% ${rt('folosit','used')}${w.stale?' *':''}">${label}</span></div>
       <div class="qtrack" role="meter" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><i style="width:${used}%;background:${color}"></i></div>
-      <small>${w.reset?rt('Resetare','Reset')+' '+date(w.reset):rt('Nefolosit acum','Not in use now')} · ${rt('raport','reported')} ${date(w.observed)}${w.stale?rt(' · vechi',' · stale'):''}</small>`;
+      <small>${w.reset?rt('Resetare','Reset')+' '+date(w.reset)+(full?' · '+untilText(w.reset):''):rt('Nefolosit acum','Not in use now')}${w.observed?' · '+rt('raport','reported')+' '+date(w.observed):''}${w.stale?rt(' · vechi',' · stale'):''}</small>`;
   }).join('');
   const setup=p.quotaSetup;
   const note=setup==='error'?rt('Setările nu pot fi citite.','Cannot read settings.'):
-    setup==='enabled'&&!p.windows?.primary&&!p.windows?.secondary?rt('Se citesc limitele…','Reading the limits…'):'';
+    setup==='enabled'&&!W.primary&&!W.secondary&&!W.monthly?rt('Se citesc limitele…','Reading the limits…'):'';
   return '<div class="limits">'+bars+(note?'<small>'+note+'</small>':'')+'</div>';
 }
 function candidates(profiles,folder,task){
@@ -1996,6 +2022,87 @@ async function saveBridge(){
   status.textContent=!r.ok?rt('Nu s-a salvat. Repornește BuzzzHub și încearcă din nou.','Not saved. Restart BuzzzHub and try again.'):
     want.on?rt('Pornit: agenții pot porni sesiuni pe ','On: agents can start sessions on ')+want.account:rt('Oprit','Off');
   updateBridge();
+}
+/* ---------- 👤 my accounts: who is signed in, the plan, the limits, the price and the next payment ---------- */
+let SUB_EDIT = '';
+const isoDay = s => new Date(s + 'T12:00:00').toLocaleDateString(LANG==='ro'?'ro-RO':'en-GB',{day:'numeric',month:'long',year:'numeric'});
+const money = (n, cur) => { try { return new Intl.NumberFormat(LANG==='ro'?'ro-RO':'en-GB',{style:'currency',currency:cur}).format(n); } catch(e){ return n+' '+cur; } };
+const inDays = n => n < 0 ? rt('trecut','past') : n === 0 ? rt('azi','today') : n === 1 ? rt('mâine','tomorrow') : rt('peste '+n+(n%100>19||n%100===0?' de':'')+' zile','in '+n+' days');
+function untilText(t){
+  const m = Math.max(0, Math.round((t*1000 - Date.now()) / 60000)), d = Math.floor(m/1440), h = Math.floor(m%1440/60);
+  return rt('peste ','in ') + (d ? d + rt(d === 1 ? ' zi ' : ' zile ', d === 1 ? ' day ' : ' days ') + h + ' h' : h ? h + ' h ' + m%60 + ' min' : m + ' min');
+}
+const planName = c => !c?.plan ? '' : c.plan.charAt(0).toUpperCase() + c.plan.slice(1) + (c.size ? ' ' + c.size : '');
+function subFacts(s){
+  const rows = [];
+  if (s?.next) rows.push([s.ends ? rt('Expiră','Ends') : rt('Următoarea plată','Next payment'), isoDay(s.next) + ' · ' + inDays(s.days) + (s.guess ? ' · ' + rt('estimat','estimated') : ''),
+    s.guess ? rt('Socotit din ziua în care a început abonamentul, dacă îl plătești lunar. Scrie data exactă cu ✏️.','Worked out from the day the plan began, if you pay monthly. Write the exact date with ✏️.') : '']);
+  else rows.push([rt('Următoarea plată','Next payment'), rt('necompletată','not filled in')]);
+  rows.push([rt('Cost','Price'), s?.price == null ? rt('necompletat','not filled in') : money(s.price, s.currency) + (s.every === 'year' ? rt(' pe an',' a year') : rt(' pe lună',' a month'))]);
+  return rows;
+}
+function subForm(key, s, other){
+  const own = s && !s.guess ? s : {...s, renews: ''};
+  return `<div class="subform" data-form="${esc(key)}">
+    ${other ? `<label>${rt('Adresă de e-mail','Email address')}<input data-f="email" maxlength="80" value="${esc(own.email||'')}"></label><label>${rt('Plan','Plan')}<input data-f="plan" maxlength="80" value="${esc(own.plan||'')}"></label>` : ''}
+    <label>${rt('Cost','Price')}<input data-f="price" type="number" min="0" step="0.01" inputmode="decimal" value="${own.price ?? ''}"></label>
+    <label>${rt('Monedă','Currency')}<input data-f="currency" maxlength="3" list="currencies" value="${esc(own.currency || (LANG==='ro'?'RON':'USD'))}"></label>
+    <label>${rt('Se plătește','Paid every')}<select data-f="every"><option value="month">${rt('lunar','month')}</option><option value="year" ${own.every==='year'?'selected':''}>${rt('anual','year')}</option></select></label>
+    <label>${rt('Data unei plăți sau a expirării','Date of a payment, or of the end')}<input data-f="renews" type="date" value="${esc(own.renews||'')}"></label>
+    <label class="radio wide"><input data-f="ends" type="checkbox" ${own.ends?'checked':''}>${rt('L-am anulat: la data asta expiră','Cancelled: it ends on that date')}</label>
+    <div class="wide"><button data-sub="save">${rt('Salvează','Save')}</button> <button data-sub="cancel">${rt('Renunță','Cancel')}</button> <span class="note" data-sub-res role="status"></span></div></div>`;
+}
+const factList = rows => '<dl class="facts">' + rows.map(([k, v, tip]) => `<div${tip?` title="${esc(tip)}"`:''}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('') + '</dl>';
+const subButton = (key, s) => DATA.remote ? '' : `<button data-sub="edit" data-key="${esc(key)}">✏️ ${s?.price != null || s?.renews ? rt('Modifică abonamentul','Edit plan details') : rt('Completează costul și data','Add price and date')}</button>`;
+function accountCard(p){
+  const c = p.account || {}, s = p.sub || {}, all = DATA.projects.flatMap(x => x.agents).filter(a => a.engine === p.engine && a.profile === p.name);
+  const rows = subFacts(s);
+  if (c.since) rows.push([rt('Abonat din','Subscribed since'), new Date(c.since).toLocaleDateString(LANG==='ro'?'ro-RO':'en-GB',{day:'numeric',month:'long',year:'numeric'})]);
+  if (c.extra != null) rows.push([rt('Consum plătit peste limită','Paid usage beyond the limit'), c.extra ? rt('pornit','on') : rt('oprit','off')]);
+  if (p.credits) rows.push([rt('Credite','Credits'), p.credits]);
+  if (p.free_resets) rows.push([rt('Resetări gratuite ale limitei','Free limit resets'), p.free_resets.n + (p.free_resets.until ? rt(' · până la ',' · until ') + new Date(p.free_resets.until*1000).toLocaleDateString(LANG==='ro'?'ro-RO':'en-GB',{day:'numeric',month:'long'}) : '')]);
+  rows.push([rt('Agenți în listă','Agents in the list'), all.length + ' · ' + fmtTok(all.reduce((n, a) => n + (a.usage?.day?.tok || 0), 0)) + rt(' tokeni în 24 h',' tokens in 24 h')]);
+  return `<div class="account mecard"><div class="mehead"><b>${p.engine === 'codex' ? 'ChatGPT / Codex' : 'Claude'}</b>${c.plan ? `<span class="plan">${esc(planName(c))}</span>` : ''}</div>
+    <div class="memail">${esc(c.email || loginLabel(p))}</div><div class="note">${esc(p.name)}${p.paused ? ' · ' + rt('rutare în pauză','routing paused') : ''}</div>
+    ${quotaBars(p, true)}${factList(rows)}
+    ${SUB_EDIT === p.name ? subForm(p.name, s) : subButton(p.name, s)}</div>`;
+}
+function programCard(x){
+  const key = '@' + x.id, s = (DATA.subs || {})[key] || {};
+  const n = DATA.projects.flatMap(q => q.agents).filter(a => a.engine === x.id);
+  return `<div class="account mecard"><div class="mehead"><b>${esc(x.name)}</b>${s.plan ? `<span class="plan">${esc(s.plan)}</span>` : ''}</div>
+    <div class="memail">${esc(s.email || rt('Contul din program','Its own sign-in'))}</div>
+    <div class="note">${rt('Programul nu spune contul și limitele. Le poți scrie tu.','The program does not tell its account and limits. You can write them.') + (DATA.remote ? rt(' Se completează de pe calculator.',' Filled in on the computer.') : '')}</div>
+    ${factList([...subFacts(s), [rt('Agenți în listă','Agents in the list'), String(n.length)]])}
+    ${SUB_EDIT === key ? subForm(key, s, true) : subButton(key, s)}</div>`;
+}
+function updateMe(force){
+  const box = $('#me-list');
+  if (!box || (SUB_EDIT && !force && box._html)) return;                 // a form being filled in is left alone
+  const ps = DATA.profiles || [], others = foundPrograms(), subs = [...ps.map(p => ({...p.sub, who: p.name})), ...others.map(x => ({...(DATA.subs || {})['@' + x.id], who: x.name}))];
+  const sums = {}, priced = subs.filter(s => s.price != null).length;
+  for (const s of subs) if (s.price != null && !(s.ends && s.days < 0)) sums[s.currency] = (sums[s.currency] || 0) + s.price / (s.every === 'year' ? 12 : 1);
+  const next = subs.filter(s => s.next && s.days >= 0).sort((a, b) => a.days - b.days)[0], name = ps.map(p => p.account?.name).find(Boolean);
+  const html = `<div class="mesum"><div><small>${rt('Profil','Profile')}</small><b>${esc(name || rt('Conturile mele','My accounts'))}</b></div>
+      <div><small>${rt('Conturi și programe','Accounts and programs')}</small><b>${ps.length + others.length}</b></div>
+      <div><small>${rt('Cost pe lună','Price a month')}</small><b>${Object.entries(sums).map(([c, n]) => esc(money(n, c))).join(' + ') || '—'}</b>${priced < subs.length ? `<small>${rt(`${priced} din ${subs.length} completate`,`${priced} of ${subs.length} filled in`)}</small>` : ''}</div>
+      <div><small>${rt('Următoarea dată','Next date')}</small><b>${next ? esc(inDays(next.days)) : '—'}</b>${next ? `<small>${esc(next.who)}${next.guess ? ' · ' + rt('estimat','estimated') : ''}</small>` : ''}</div></div>
+    <div class="megrid">${ps.map(accountCard).join('')}${others.map(programCard).join('')}</div>${ps.length + others.length ? '' : `<p class="note">${rt('Niciun cont încă.','No account yet.')}</p>`}`;
+  if (box._html === html) return;
+  box._html = html; box.innerHTML = html;
+  box.querySelectorAll('[data-sub=edit]').forEach(b => b.onclick = () => { SUB_EDIT = b.dataset.key; updateMe(true); box.querySelector('.subform input')?.focus(); });
+  const form = box.querySelector('.subform');
+  if (!form) return;
+  form.querySelector('[data-sub=cancel]').onclick = () => { SUB_EDIT = ''; updateMe(true); };
+  form.querySelector('[data-sub=save]').onclick = async e => {
+    const f = k => form.querySelector(`[data-f=${k}]`), b = e.currentTarget, price = f('price');
+    b.disabled = true;
+    const r = price.validity.badInput ? {ok:false} : await post('/api/manage', {op:'subscription', key: form.dataset.form, price: price.value === '' ? null : price.valueAsNumber, currency: f('currency').value,
+      every: f('every').value, renews: f('renews').value, ends: f('ends').checked, email: f('email')?.value, plan: f('plan')?.value});
+    b.disabled = false;
+    if (!r.ok) { form.querySelector('[data-sub-res]').textContent = r.error || rt('Nu s-a salvat. Verifică suma, moneda (3 litere) și data.','Not saved. Check the price, the currency (3 letters) and the date.'); return; }
+    SUB_EDIT = ''; await load(); updateMe(true);
+  };
 }
 $('#router').onclick=()=>{
   if (!DATA) return;
@@ -2909,7 +3016,9 @@ function renderPanel(){
     const {to, way} = moveChoice(a);
     if (SENDING || !to) return;
     const warn = a.status === 'working' && !a.desktop && (a.engine !== 'codex' && !isOther(a) || a.mode === 'background') ? t('mv_warn') : '';
-    if (confirm(t('mv_confirm', {t: a.title, to: to.label || to.name, w: t(way === 'full' ? 'mv_full' : 'mv_sum'), warn})))
+    const k = way === 'full' && a.usage && a.usage.context >= 5000 ? Math.round(a.usage.context / 1000) : 0;
+    const cost = k ? '\n\n' + rt(`Contul nou reîncarcă o dată cam ${k}k tokeni din conversație. Un rezumat consumă mult mai puțin.`, `The new account loads about ${k}k tokens of the conversation once. A summary uses much less.`) : '';
+    if (confirm(t('mv_confirm', {t: a.title, to: to.label || to.name, w: t(way === 'full' ? 'mv_full' : 'mv_sum'), warn}) + cost))
       run('/api/move', {id: a.id, to: to.name, way, text: box.value.trim()}, true);
   };
   P.querySelectorAll('.psec[data-k]').forEach(b => b.onclick = () => {

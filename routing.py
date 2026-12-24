@@ -254,8 +254,8 @@ def windows_of(rate, now):
         if not (0 <= used <= 100 and now < reset < now+370*86400 and 0 < observed <= now):
             continue
         minutes = w.get("window_minutes")
-        slot = {300:"primary",10080:"secondary"}.get(minutes,key) if type(minutes) is int else key
-        if slot != "spend" and minutes and minutes not in (300,10080):
+        slot = {300:"primary",10080:"secondary",43200:"monthly"}.get(minutes,key) if type(minutes) is int else key
+        if slot != "spend" and minutes and minutes not in (300,10080,43200):
             continue
         windows[slot] = dict(used=used, reset=reset, observed=observed, stale=now-observed>900)
     return windows
@@ -329,7 +329,10 @@ def inspect_profile(p, now):
     reset = next((w["reset"] for w in windows.values() if 100-w["used"] == left), None)
     occupied = any(proc.poll() is None and (folder == p["folder"] or name == p["name"])
                    for name, (folder, proc) in workers.copy().items())
+    told = reported.get(str(home)) or {}
+    own = [m for m in told.get("models") or [] if not m.get("reset") or m["reset"] > now]
     return dict(name=p["name"], engine=p["engine"], folder=str(p["folder"]), tasks=p["tasks"],
+                models=own, credits=told.get("credits"), free_resets=told.get("free_resets"),
                 occupied=occupied, windows=windows, quotaSetup=None if cx else quota_setup(home),
                 paused=bool(p.get("paused")), managed=home.parent == MANAGED.resolve(),
                 reserve=p.get("reserve",10), reset=reset, left=left, agents=agents, elsewhere=elsewhere,

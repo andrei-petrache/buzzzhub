@@ -189,13 +189,17 @@ function startStudio(){
         L('Limitele nu au putut fi actualizate','Could not refresh limits')});
     }finally{refreshing=false;paint();}
   }
-  function capacity(full=false){
+  function accounts(){                 // the cards are filled in by updateMe(), so that a form being written is not redrawn
+    return `<div id="me-list"></div><div class="s-actions" style="margin:16px 0 8px;flex-wrap:wrap">${button('refreshLimits',i('refresh',15)+L('Citește limitele acum','Read the limits now'),'s-button')}
+      ${DATA.remote?'':button('me-add',i('plus',15)+L('Adaugă cont Claude sau ChatGPT','Add a Claude or ChatGPT account'),'s-button')}${button('me-programs',i('stack',15)+L('Alte programe și modele','Other programs and models'),'s-button')}</div>
+      <div class="s-foot">${L('Limitele vin de la programul oficial al fiecărui cont, la circa 5 minute, fără tokeni. Costul și data plății le scrii tu și rămân pe calculatorul acesta.','The limits come from the official program of each account, about every 5 minutes, with no tokens. You write the price and the payment date, and they stay on this computer.')}</div>`;
+  }
+  function capacity(){
     const label=refreshing?L('Se actualizează…','Refreshing…'):L('Actualizează limitele','Refresh limits');
     const refresh=`<button class="s-link s-refresh" data-act="refreshLimits" aria-label="${label}" title="${label}" ${refreshing?'disabled':''}>${i('refresh',15)}</button>`;
-    return `<section class="s-card">${head(L('Limite conturi','Account limits')+refresh,full?'router':'page:route',full?L('Gestionează','Manage'):L('Toate','View all'))}
+    return `<section class="s-card">${head(L('Limite conturi','Account limits')+refresh,'page:route',L('Toate','View all'))}
       ${(DATA.profiles||[]).map((p,k)=>`<div class="s-account"><div class="s-line">${brand(p)}<span class="s-copy"><b>${e(p.name)}</b><small>${e(loginLabel(p))}</small></span>${button('router',i('route',16),'s-link',L('Configurare','Configure'))}</div>
-      ${['primary','secondary'].map((key,j)=>{const w=p.windows?.[key],label=j?L('7 zile','7 days'):L('5 ore','5 hours');return `<div class="s-gauge"><span>${label}</span><div class="${w?'':'s-missing'}"><i style="width:${w?w.used:0}%;background:${w?.used>=90?'var(--s-red)':w?.used>=70?'var(--s-gold)':'var(--s-cyan)'}"></i></div><b>${w?Math.round(w.used)+'%'+(w.stale?'*':''):'—'}</b></div>${full&&w?.reset?`<div class="s-reset">${L('Resetare','Reset')} ${new Date(w.reset*1000).toLocaleString(LANG==='ro'?'ro-RO':'en-GB')} · ${L('raport','report')} ${w.observed?time(w.observed):'—'}</div>`:''}`;}).join('')}
-      ${full?`<div class="s-foot">${e(p.folder)} · ${p.paused?L('Pauză','Paused'):p.busy?L('Ocupat','Busy'):L('Rezervă','Reserve')+' '+p.reserve+'%'}</div>`:''}</div>`).join('')||empty(L('Niciun profil disponibil','No profiles available'))}
+      ${(p.windows?.monthly&&!p.windows.primary&&!p.windows.secondary?['monthly']:['primary','secondary']).map(key=>{const w=p.windows?.[key],label={primary:L('5 ore','5 hours'),secondary:L('7 zile','7 days'),monthly:L('30 zile','30 days')}[key];return `<div class="s-gauge"><span>${label}</span><div class="${w?'':'s-missing'}"><i style="width:${w?w.used:0}%;background:${w?.used>=90?'var(--s-red)':w?.used>=70?'var(--s-gold)':'var(--s-cyan)'}"></i></div><b>${w?Math.round(w.used)+'%'+(w.stale?'*':''):'—'}</b></div>`;}).join('')}</div>`).join('')||empty(L('Niciun profil disponibil','No profiles available'))}
       <div class="s-foot">${L('Consum · * raport vechi · — fără date','Used · * stale report · — unavailable')}</div></section>`;
   }
   function modelLine(a){
@@ -294,7 +298,7 @@ function startStudio(){
     const busy=list.filter(a=>a.status==='working');
     if(page==='home')return title+stats+`<div class="s-stack"><div>${queue(hits,5)}${done(list)}${PROJ?repo():''}<section class="s-card">${head(L('Lucrează acum','Working now'),'page:agents',L('Toți agenții','All agents'))}${busy.length?rows(busy.slice(0,8)):empty(L('Niciun agent nu lucrează acum.','No agent is working now.'))}</section></div><div>${chart(list)}${capacity()}</div></div>`;
     if(page==='board')return title+board(items);
-    if(page==='route')return title+capacity(true);
+    if(page==='route')return heading(names.route,L('Planuri, limite, costuri și plăți','Plans, limits, prices and payments'))+accounts();
     if(page==='inbox')return title+queue(hits)+`<section class="s-card">${head(L('Istoric global','Global history'),'router',L('Setări alerte','Alert settings'))}${(DATA.alerts?.history||[]).map(a=>`<div class="s-event">${time(a.at)} · ${e(alertText(a))}</div>`).join('')||empty(L('Nicio alertă recentă.','No recent alerts.'))}</section>`;
     if(page==='chart')return title+stats+efficiency()+chart(list)+`<section class="s-card">${head(L('Tokeni noi pe agent · 24 h','Fresh tokens per agent · 24h'))}${rows(list.sort((a,b)=>(b.usage?.day?.fresh??-1)-(a.usage?.day?.fresh??-1)),true)}</section>`;
     return title+`<section class="s-card"><div class="s-chips">${Object.entries({all:L('Toți','All'),...states()}).map(([k,v])=>button('filter:'+k,v+' '+(k==='all'?list.length:c[k]),filter===k?'chosen':'')).join('')}</div>${rows(list.filter(a=>filter==='all'||a.status===filter))}</section>`;
@@ -426,6 +430,8 @@ function startStudio(){
     if(key==='back')return history.state?.depth>0?history.back():act('page:home');
     if(DATA.remote&&(['local','trash','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
     if(key==='router')return DATA.remote?act('page:route'):$('#router').click();
+    if(key==='me-add'){$('#router').click();return editProfile(null);}
+    if(key==='me-programs')return programsModal();
     if(key==='phone')return phoneSettings();
     if(key==='ask-windows')return askWindows();
     if(key==='local')return $('#local-ai').click();
@@ -489,6 +495,7 @@ function startStudio(){
   function paint(){
     if(PROJ&&!projects().includes(PROJ))PROJ=null;
     field('#s-body',content());
+    if(page==='route')updateMe();
   }
   $('#s-body').innerHTML='<div class="s-empty">BuzzzHub · '+L('Se încarcă…','Loading…')+'</div>';
   return {paint(){stale=false;paint();},fromChat(project,text){editor({project:project||'',body:text.slice(0,20000)});},

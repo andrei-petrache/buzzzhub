@@ -311,7 +311,30 @@ def state():
     asks = [{"id": a["ask"], "sid": a["id"], "kind": "approval", "tool": "Bash", "t": time.time() - a["age"],
              "input": {"command": COMMAND, "description": "Get PR #42 and run its tests"}, "questions": [],
              "can_always": True} for a in agents if a.get("ask")]
-    return {"now": time.time(), "asks": asks, "projects": projects,
+    now, day = time.time(), 86400
+    since = time.strftime("%Y-%m-%dT10:00:00Z", time.gmtime(now - 200 * day))
+
+    def account(name, engine, plan, five, week, **more):
+        w = {"primary": dict(used=five, reset=now + 8000, observed=now - 60, stale=False),
+             "secondary": dict(used=week, reset=now + 3.2 * day, observed=now - 60, stale=False)}
+        return dict({"name": name, "engine": engine, "folder": "C:/work/online-shop", "tasks": ["code", "review"], "occupied": False,
+                     "windows": w, "quotaSetup": None, "paused": False, "managed": False, "reserve": 10, "reset": None,
+                     "left": 100 - max(five, week), "agents": [], "busy": False, "default": name != "Work", "models": [],
+                     "account": {"kind": "signed", "email": name.lower() + "@example.com", "plan": plan, "owner": name}}, **more)
+    profiles = [
+        account("Personal", "claude", "max", 42, 61, models=[{"name": "Fable", "used": 18.0, "reset": now + 3.2 * day}]),
+        account("Work", "claude", "pro", 8, 23),
+        account("Studio", "codex", "plus", 34, 12, free_resets={"n": 1, "until": now + 9 * day})]
+    profiles[0]["account"].update(size="5x", since=since, extra=True, name="Alex")
+    notes = {"subscriptions": {"Work": {"price": 20, "currency": "USD", "every": "month", "renews": "2026-01-14"},
+                               "Studio": {"price": 200, "currency": "USD", "every": "year", "renews": "2026-06-03"},
+                               "@copilot": {"price": 10, "currency": "USD", "every": "month", "renews": "2026-01-28", "plan": "Pro", "email": "alex@example.com"}}}
+    import subscriptions
+    for p in profiles:
+        p["sub"] = subscriptions.view(notes, p["name"], p["account"])
+    for a in agents:
+        a["profile"] = {"claude": "Personal", "codex": "Studio"}.get(a["engine"])
+    return {"now": time.time(), "profiles": profiles, "subs": {"@copilot": subscriptions.view(notes, "@copilot")}, "asks": asks, "projects": projects,
             "overlaps": [{"file": "C:/work/online-shop/tests/test_refunds.py", "t": time.time() - 40, "agents": [
                 {"sid": _id(10), "t": time.time() - 40}, {"sid": _id(2), "t": time.time() - 1500}]}], "links": link_list, "live_ok": True, "codex": codex, "trash": [],
             "engines": [{k: x[k] for k in ("id", "name", "found", "sessions")} for x in engines()["engines"]], "reviewer": None,

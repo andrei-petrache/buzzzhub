@@ -44,6 +44,14 @@ codex login
 
 Păstrează fișierul privat. Nu pune chei sau tokeni în el. Folosește un director distinct pentru fiecare cont. Dacă schimbi contul în același director, datele profilului anterior pot rămâne vizibile până la următorul raport sau până la resetare. Verifică dacă setările clientului sau ale proiectului suprascriu autentificarea. Exemplele de roluri sunt preferințe configurabile. Rolul filtrează profilurile, iar instrucțiunile efective le scrii în cerere.
 
+## Conturile mele
+
+Pagina **Conturi AI** din meniu arată câte un card pentru fiecare cont: adresa, planul, limitele cu timpul rămas până la resetare, costul și următoarea plată.
+
+Programele nu spun prețul și data plății. Scrie-le o dată cu **✏️**; data avansează singură, lunar sau anual. Dacă ai anulat abonamentul, bifează și data devine data expirării. La Claude, până scrii tu data, Hub o estimează din ziua în care a început abonamentul, ca și cum ai plăti lunar. Datele rămân în `config.json` și se modifică numai de pe calculator. Dacă în profil se conectează alt cont, datele vechi nu se mai afișează.
+
+Limitele se citesc la circa cinci minute din programul oficial, fără tokeni, și pentru ChatGPT. Pentru OpenCode, Gemini CLI, Qwen Code și GitHub Copilot completezi tu adresa și planul.
+
 ## Cota disponibilă
 
 Pagina principală și Orchestratorul afișează pentru fiecare profil două bare de consum, pentru 5 ore și 7 zile. Data raportului și ora resetării sunt locale. Ultima măsurătoare se păstrează până la resetarea ferestrei respective. Un raport mai vechi de 15 minute este marcat ca vechi. Când ultima măsurătoare a atins rezerva stabilită, profilul rămâne exclus până la resetare sau până la un raport nou care arată că s-a eliberat cotă.
@@ -52,7 +60,7 @@ Pentru Claude, Hub pornește la cinci minute comanda oficială `/usage` a client
 
 Dacă ai comanda statusLine `claude_quota.py` în settings.json, raportul ei se folosește în plus. În aceeași fereastră rămâne numărul mai mare: un terminal inactiv poate redesena un procent vechi. „Nefolosit acum” înseamnă că fereastra nu a început.
 
-Codex folosește ultima raportare din jurnalele locale.
+Codex: Hub întreabă la cinci minute clientul oficial, fără tokeni, și folosește și raportările din jurnalele locale.
 
 Pentru o valoare Claude introdusă manual adaugă în obiectul profilului remaining (procent rămas) și valid_until (momentul expirării în secunde Unix). Această valoare este folosită doar dacă nu există o măsurătoare validă.
 

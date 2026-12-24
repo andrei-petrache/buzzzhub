@@ -4,6 +4,9 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **👤 AI accounts** is now a profile of everything you use, one card per account: email, plan (with its size, such as Max 5x), the 5-hour and weekly limits with the time left until each reset, a model's own weekly limit, when you subscribed, and how much its agents used. Write the price and a payment date once and it shows the next payment and what you pay a month in total. For Claude the next payment is estimated until you write it. The data comes from the official programs, with no tokens. OpenCode, Gemini CLI, Qwen Code and GitHub Copilot have a card too, filled in by you.
+- **ChatGPT limits are read every few minutes**, as for Claude, not only after a Codex session. Plans with one 30-day limit now show it.
+- **🔀 Move** says in the question how many tokens the new account will load.
 - **🔀 Move an agent from the phone** to another account or program (ⓘ in its chat → 🔀 Move), as on the computer. It goes on in the background, with no window. If the other account does not trust the folder yet, nothing is stopped or moved, and you are told why.
 
 ## 0.8.0 (2026-12-25): Any program, any model

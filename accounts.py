@@ -24,6 +24,9 @@ _asked = {}
 _LINE = re.compile(r"^Current (session|week \(all models\)): (\d+(?:\.\d+)?)% used(?:.*?resets (.+?))?\s*(?:\([^()]*\))?$", re.M)
 
 
+_MODEL = re.compile(r"^Current week \((?!all models\))([^()\n]{1,40})\): (\d+(?:\.\d+)?)% used(?:.*?resets (.+?))?\s*(?:\([^()]*\))?$", re.M)
+
+
 def reset_time(text, now):
     """'Dec 17, 5:40pm' or '5:40pm' (local time, no year) -> seconds."""
     m = re.fullmatch(r"(?:([A-Z][a-z]{2}) (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d\d))?(am|pm)", (text or "").strip())
@@ -53,6 +56,9 @@ def limits(text, now):
         if at or float(used) == 0:
             out["primary" if kind == "session" else "secondary"] = {
                 "used_percent": float(used), "resets_at": at, "observed": now}
+    own = [{"name": name, "used": float(used), "reset": reset_time(reset, now)} for name, used, reset in _MODEL.findall(text)]
+    if own and len(out) > 1:
+        out["models"] = own                     # a week of its own for one model
     return out
 
 
@@ -89,12 +95,33 @@ def read_limits(p, claude):
     return limits(str(json.loads(r.stdout).get("result") or ""), time.time())
 
 
+def read_codex(p, claude):
+    """The same from the Codex client: a question about the account, not a request to a model."""
+    exe, env = routing.client(p, claude)
+    r = codex_status(exe, env, p["home"], limits_only=True)
+    rate = r["rateLimits"]
+    got = {"observed": time.time()}
+    for key in ("primary", "secondary"):
+        w = rate.get(key)
+        if w:
+            got[key] = dict(used_percent=w["usedPercent"], resets_at=w.get("resetsAt"),
+                            window_minutes=w.get("windowDurationMins"), observed=got["observed"])
+    credits = rate.get("credits") or {}
+    if credits.get("hasCredits"):
+        got["credits"] = "∞" if credits.get("unlimited") else str(credits.get("balance") or "")[:20]
+    free = r.get("rateLimitResetCredits") or {}
+    if free.get("availableCount"):
+        ends = [c.get("expiresAt") for c in free.get("credits") or [] if type(c.get("expiresAt")) in (int, float)]
+        got["free_resets"] = {"n": free["availableCount"], "until": min(ends, default=None)}
+    return got
+
+
 def poll(claude, force=None):
-    """Reads the limits of each Claude account in the background, every few minutes."""
+    """Reads the limits of each account in the background, every few minutes."""
     def refresh(p, key):
         try:
-            got = read_limits(p, claude)
-            if len(got) > 1:
+            got = (read_limits if p["engine"] == "claude" else read_codex)(p, claude)
+            if routing.windows_of(got, time.time()):
                 keep(key, got)
         except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             pass
@@ -104,7 +131,7 @@ def poll(claude, force=None):
         return
     for p in rows:
         key = str(p["home"])
-        if p["engine"] != "claude" or lookup(p, claude).get("kind") != "signed":
+        if lookup(p, claude).get("kind") != "signed":
             continue
         with _lock:
             if p["name"] != force and time.monotonic() - _asked.get(key, -LIMITS_TTL) < LIMITS_TTL:
@@ -123,17 +150,7 @@ def refresh_limits(claude):
         return {"ok": False, "busy": True}
     def update(p):
         try:
-            if p["engine"] == "claude":
-                got = read_limits(p, claude)
-            else:
-                exe, env = routing.client(p, claude)
-                rate = codex_status(exe, env, p["home"], limits_only=True)["rateLimits"]
-                got = {"observed": time.time()}
-                for key in ("primary", "secondary"):
-                    w = rate.get(key)
-                    if w:
-                        got[key] = dict(used_percent=w["usedPercent"], resets_at=w.get("resetsAt"),
-                                        window_minutes=w.get("windowDurationMins"))
+            got = (read_limits if p["engine"] == "claude" else read_codex)(p, claude)
             if routing.windows_of(got, time.time()):
                 keep(str(p["home"]), got)
                 return True
@@ -177,7 +194,27 @@ def codex_status(exe, env, home, limits_only=False):
                 proc.kill()
 
 
+def plan_of(meta):
+    """What the Claude client wrote down about the signed-in account, without its ids."""
+    out = {}
+    size = re.search(r"_max_(\d+x)$", str(meta.get("organizationRateLimitTier") or ""))
+    if size:
+        out["size"] = size[1]
+    for k, name in (("subscriptionCreatedAt", "since"), ("displayName", "name")):
+        if isinstance(meta.get(k), str) and meta[k]:
+            out[name] = meta[k][:80]
+    if type(meta.get("hasExtraUsageEnabled")) is bool:
+        out["extra"] = meta["hasExtraUsageEnabled"]
+    return out
+
+
+def same(a, b):
+    """Is it still the account the user saw? The details beside it may change."""
+    return isinstance(b, dict) and all(a.get(k) == b.get(k) for k in ("kind", "email", "plan", "owner"))
+
+
 def read(p, claude):
+    more = {}
     exe, env = routing.client(p, claude)
     home = p["home"]
     if p["engine"] == "codex":
@@ -199,12 +236,13 @@ def read(p, claude):
                 meta = json.loads(config.read_text(encoding="utf-8-sig")).get("oauthAccount") or {}
                 if meta.get("emailAddress") == mail and meta.get("organizationUuid") == a.get("orgId"):
                     owner = meta.get("accountUuid")
+                    more = plan_of(meta)
             except (OSError, ValueError, AttributeError):
                 pass
     if kind != "signed":
         return {"kind":kind}
     return {"kind":kind, "email":mail if isinstance(mail,str) and "@" in mail else None,
-            "plan":plan if isinstance(plan,str) else None, "owner":tag(owner)}
+            "plan":plan if isinstance(plan,str) else None, "owner":tag(owner), **more}
 
 
 def lookup(p, claude, force=False):

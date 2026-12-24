@@ -131,7 +131,7 @@ class Requests(Base):
         for p in ("/api/open", "/api/bridge", "/api/project", "/api/psettings"):
             self.assertEqual(json.loads(self.ask("POST", p, h, {"id": "0" * 36}).text)["msg"], "phone_no", p)
         for op in ("phone_code", "phone_set", "phone_remove", "profile_login", "profile_launch", "mcp_toggle",
-                   "bridge_start", "alerts", "agent_delete", "trash_purge", "proj_delete", "proj_edit", "proj_merge", "engine_commands", "", None, [], {}):
+                   "bridge_start", "alerts", "agent_delete", "trash_purge", "proj_delete", "proj_edit", "proj_merge", "engine_commands", "subscription", "", None, [], {}):
             self.assertEqual(json.loads(self.ask("POST", "/api/manage", h, {"op": op}).text)["msg"], "phone_no", op)
 
     def test_a_move_from_the_phone_opens_no_window(self):

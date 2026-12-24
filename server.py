@@ -62,6 +62,7 @@ import gitinfo  # noqa: E402
 import review  # noqa: E402
 import reviews  # noqa: E402
 import signals  # noqa: E402
+import subscriptions  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
 OLD_CONFIG = HERE / "proiecte.json"    # pre-1.0 Romanian config, migrated once
@@ -1644,6 +1645,33 @@ def engine_commands(engine, cfg=None):
     return c if c in ("allow", "deny") else "ask"
 
 
+def attach_subscriptions(out):
+    cfg = load_config()
+    for row in out.get("profiles") or []:
+        row["sub"] = subscriptions.view(cfg, row["name"], row.get("account"))
+    out["subs"] = {k: subscriptions.view(cfg, k) for k in cfg.get("subscriptions") or {} if k.startswith("@")}
+
+
+def set_subscription(d):
+    """What the user wrote about an account's price and payment day. Kept in config.json, on this computer only."""
+    key = str(d.get("key") or "")
+    other, owner = key.startswith("@"), None
+    if other:
+        if key[1:] not in engines.ENGINES:
+            return False
+    else:
+        try:
+            p = next(p for p in routing.profiles() if p["name"] == key)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+            return False
+        owner = accounts.lookup(p, CLAUDE).get("owner")
+    cfg = load_config()
+    if not subscriptions.save(cfg, key, d, owner, other):
+        return False
+    save_config(cfg)
+    return True
+
+
 def set_engine_commands(d):
     engine, c = d.get("engine"), d.get("commands")
     if engine not in engines.ENGINES or c not in ("ask", "allow", "deny"):
@@ -2983,6 +3011,7 @@ class H(BaseHTTPRequestHandler):
             out["mcp"] = mcp_manager.snapshot()
             out["profiles"] = routing.options()
             accounts.attach(out, CLAUDE)
+            attach_subscriptions(out)
             out["bridge_start"] = bridge_start.snapshot(load_config())
             out["schedules"] = schedules.snapshot(load_config())
             out["asks"] = asks.snapshot()
@@ -3183,6 +3212,10 @@ class H(BaseHTTPRequestHandler):
                 if self.remote or self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)
                 return self._json({"ok": set_engine_commands(d)})
+            if op == "subscription":
+                if self.remote or self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                return self._json({"ok": set_subscription(d)})
             if op == "ask_windows":                 # changes Claude's own settings: only from this computer's page
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)
@@ -3211,7 +3244,7 @@ class H(BaseHTTPRequestHandler):
                     try:
                         p = next(p for p in routing.profiles() if p["name"] == d.get("profile"))
                         actual = accounts.read(p, CLAUDE)
-                        if actual["kind"] not in ("signed", "api") or actual != d.get("expected"):
+                        if actual["kind"] not in ("signed", "api") or not accounts.same(actual, d.get("expected")):
                             accounts.lookup(p, CLAUDE, force=True)
                             return self._json({"ok": False, "changed": True})
                     except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration, subprocess.SubprocessError):
