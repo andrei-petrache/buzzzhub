@@ -1380,7 +1380,7 @@ async function reviewModal(id, at){         // what the agent changed, line by l
   const mem = REVIEW[id] = REVIEW[id] || {notes: [], text: ''};
   const ask = q => fetch('/api/review?' + new URLSearchParams({sid: id, ...q}), {cache:'no-store'}).then(r => r.json()).catch(() => ({ok:false}));
   const files = n => n + ' ' + (LANG === 'ro' ? (n === 1 ? 'fișier' : n % 100 > 19 || n && !(n % 100) ? 'de fișiere' : 'fișiere') : n === 1 ? 'file' : 'files');
-  const m = modal('🔍 ' + rt('Verifică munca','Check the work') + ' · ' + esc(a.title), `<div id="rw"><p class="note">${rt('Se citește…','Reading…')}</p></div>
+  const m = modal('🔍 ' + rt('Verifică munca','Check the work') + ' · ' + esc(a.title), `<div id="rw-ai"></div><div id="rw"><p class="note">${rt('Se citește…','Reading…')}</p></div>
     <div id="rw-notes"></div><textarea id="rw-text" rows="2" placeholder="${rt('Observații generale (opțional)','General notes (optional)')}">${esc(mem.text)}</textarea>
     <p class="note">${rt('Apasă pe o linie ca să scrii o observație despre ea. Toate pleacă într-un singur mesaj, care consumă tokeni ca orice mesaj.','Click a line to write a note about it. All of them go in one message, which uses tokens like any message.')}</p>`,
     async () => {
@@ -1408,6 +1408,24 @@ async function reviewModal(id, at){         // what the agent changed, line by l
     list.querySelectorAll('[data-del]').forEach(x => x.onclick = () => { mem.notes.splice(x.dataset.del, 1); drawNotes(); });
   };
   drawNotes();
+  const ai = m.querySelector('#rw-ai');
+  let seen = null, busy = false;
+  const drawAi = () => {
+    if (!m.isConnected) return clearInterval(timer);
+    const now = DATA.projects.flatMap(p => p.agents).find(x => x.id === id), html = now ? aiReview(now) : '';
+    if (busy || html === seen) return;
+    ai.innerHTML = seen = html;
+    if (now) bindReview(ai, now, async d => {
+      busy = true;
+      ai.querySelectorAll('button').forEach(b => b.disabled = true);
+      const r = await manage(d);
+      toast(r);
+      await load();
+      busy = false; seen = null; drawAi();
+    });
+  };
+  const timer = setInterval(drawAi, 1000);
+  drawAi();
   const data = await ask({});
   if (!m.isConnected) return;
   if (!data.ok || !data.repos.length){
@@ -2453,6 +2471,25 @@ async function programsModal(){
     if (res && res.ok) x.commands = s.value; else s.value = x.commands;
   }; });
 }
+/* another program's review of an agent: in its panel and, for the phone, in "Check the work" */
+function aiReview(a){
+  if (a.wsl) return '';
+  const r = a.review, by = esc((r && r.by) || ''), w = DATA.reviewer;
+  if (!r) return `<div style="margin:8px 0"><button class="sleep" data-rv="go" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${w ? t('rv_with', {by: esc(engName(w.engine) + (w.account ? ` (${w.account})` : '') + (w.model ? ' · ' + modelName(w.model) : ''))}) : t('rv_btn')}</button>${w ? ` <button class="psec" data-rv="other" title="${esc(t('rv_change'))}" aria-label="${esc(t('rv_change'))}">⚙️</button>` : ''}</div>`;
+  if (r.state === 'running') return `<div class="act cmp">${t('rv_running', {by})}</div>`;
+  if (r.state === 'failed') return `<div class="act cmp">${t('rv_failed', {by, err: esc(r.text || '')})} <button class="sleep" data-rv="close">${t('rv_close')}</button></div>`;
+  return `<h4>${t('rv_done_h', {by, what: t('rv_' + r.what)})}</h4><div class="bubble rvtext">${esc(r.text)}</div>
+    <div style="display:flex;gap:8px;margin:8px 0;align-items:center">${r.sent ? `<span class="usage-mini">${t('rv_sent')}</span>` : `<button class="term" data-rv="send" ${SENDING ? 'disabled' : ''}>${t('rv_send')}</button>`}
+    <button class="sleep" data-rv="close">${t('rv_close')}</button></div>`;
+}
+function bindReview(root, a, send){
+  root.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => {
+    const k = b.dataset.rv;
+    if (SENDING) return;
+    if (k === 'other' || k === 'go' && !DATA.reviewer) return reviewerForm(a);
+    send({op: {go:'review', send:'review_send', close:'review_close'}[k], id: a.id, lang: LANG});
+  });
+}
 /* who reviews: a program, for Claude an account, and a model. Nobody is chosen for you. */
 function reviewerForm(a){
   const was = DATA.reviewer || {}, accs = (DATA.profiles || []).filter(p => p.engine === 'claude' && !p.paused && !p.default);
@@ -2727,13 +2764,7 @@ function renderPanel(){
           ${open ? `<div class="sublist">${subRows(si.list)}${si.n > si.list.length ? `<small class="more">${rt('Se văd cei mai recenți','Showing the most recent')} ${si.list.length}.</small>` : ''}</div>` : ''}`
           : `<div class="usage-mini" style="margin:0 0 10px">🐝 ${rt('Fără sub-agenți','No sub-agents')}</div>`}`; })()}
       ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
-      ${!a.wsl && (a.review || !DATA.remote) ? (() => { const r = a.review, by = esc((r && r.by) || ''), w = DATA.reviewer;
-        if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${w ? t('rv_with', {by: esc(engName(w.engine) + (w.account ? ` (${w.account})` : '') + (w.model ? ' · ' + modelName(w.model) : ''))}) : t('rv_btn')}</button>${w ? ` <button class="psec" id="rv-other" title="${esc(t('rv_change'))}" aria-label="${esc(t('rv_change'))}">⚙️</button>` : ''}</div>`;
-        if (r.state === 'running') return `<div class="act cmp">${t('rv_running', {by})}</div>`;
-        if (r.state === 'failed') return `<div class="act cmp">${t('rv_failed', {by, err: esc(r.text || '')})} ${DATA.remote ? '' : `<button class="sleep" id="rv-x">${t('rv_close')}</button>`}</div>`;
-        return `<h4>${t('rv_done_h', {by, what: t('rv_' + r.what)})}</h4><div class="bubble rvtext">${esc(r.text)}</div>
-          <div style="display:flex;gap:8px;margin:8px 0;align-items:center">${r.sent ? `<span class="usage-mini">${t('rv_sent')}</span>` : DATA.remote ? '' : `<button class="term" id="rv-send" ${SENDING ? 'disabled' : ''}>${t('rv_send')}</button>`}
-          ${DATA.remote ? '' : `<button class="sleep" id="rv-x">${t('rv_close')}</button>`}</div>`; })() : ''}
+      ${aiReview(a)}
       ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}${window.openChat ? `<button class="send" id="chat-open" style="display:block;width:100%;margin:10px 0 2px">💬 ${rt('Deschide chatul','Open the chat')}</button>` : ''}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button> <button class="psec" id="rw-open" style="margin:8px 0 0">🔍 ${rt('Verifică munca: ce a schimbat','Check the work: what it changed')}</button>
       ${(() => { const ci = compactInfo(a); if (!ci) return '';
         if (ci.k === 'running') return `<div class="act cmp">${t('cmp_running')}</div>`;
@@ -2829,10 +2860,7 @@ function renderPanel(){
     run('/api/open', {id:a.id, text}, !!text);
   };
   $('#term').onclick = open;
-  if ($('#rv')) $('#rv').onclick = () => { if (!SENDING) DATA.reviewer ? run('/api/manage', {op: 'review', id: a.id, lang: LANG}, false) : reviewerForm(a); };
-  if ($('#rv-other')) $('#rv-other').onclick = () => reviewerForm(a);
-  if ($('#rv-send')) $('#rv-send').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_send', id: a.id}, false); };
-  if ($('#rv-x')) $('#rv-x').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_close', id: a.id}, false); };
+  bindReview($('#panel') || document, a, d => run('/api/manage', d, false));
   if ($('#term2')) $('#term2').onclick = open;
   if ($('#ask-win')) $('#ask-win').onclick = askWindows;
   document.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => askModal(b.dataset.ask));

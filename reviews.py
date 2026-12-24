@@ -89,8 +89,9 @@ def _claude(claude, prompt, model, cwd, env):
     return (text, "") if r.returncode == 0 and text else (None, (r.stderr or r.stdout).decode("utf-8", "replace").strip())
 
 
-def start(sid, cwd, who, by, claude=None, env=None, lang="en", made=lambda new: None):
-    """who: from clean(). by: its name for the page. made(id): a conversation the reviewer left in its own program."""
+def start(sid, cwd, who, by, claude=None, env=None, lang="en", made=lambda new: None, ended=lambda ok: None):
+    """who: from clean(). by: its name for the page. made(id): a conversation the reviewer left in its own program.
+    ended(ok): when it is over."""
     if (RESULTS.get(sid) or {}).get("state") == "running":
         return False, "review_running", {}
     engine = who["engine"]
@@ -125,6 +126,7 @@ def start(sid, cwd, who, by, claude=None, env=None, lang="en", made=lambda new: 
             mine.update(state="done", text=text[:12000], t=time.time())
         else:
             mine.update(state="failed", text=codex.short(why, 400), t=time.time())
+        ended(bool(text))
 
     threading.Thread(target=run, daemon=True).start()
     return True, "review_started", {"name": by}

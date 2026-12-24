@@ -391,6 +391,18 @@ class Reviews(Sealed):
         self.assertEqual((reviews.RESULTS[Q]["state"], reviews.RESULTS[Q]["text"], made), ("done", "Line 3 is wrong", [G]))
         self.assertIn("+x", ask.call_args[0][1])
 
+    def test_the_phone_that_asked_is_told_when_it_is_over(self):
+        a = {"wsl": False, "cwd": str(self.work), "id": Q, "title": "backend"}
+        for device, answer, end in (("p1", ("Line 3", "", None), "ready: Qwen Code"), (None, (None, "boom", None), "failed: Qwen Code")):
+            told = threading.Event()
+            with mock.patch.dict(server._latest, {Q: a}), mock.patch.object(engines, "exe", return_value="qwen"), \
+                    mock.patch.object(reviews, "changes", return_value=("uncommitted", "+x")), mock.patch.object(engines, "ask", return_value=answer), \
+                    mock.patch.object(server.webpush, "notify", side_effect=lambda *x, **k: told.set()) as notify:
+                self.assertTrue(server.review_agent(Q, {"engine": "qwen"}, "en", device)[0])
+                self.assertTrue(told.wait(5))
+            self.assertIn(end, notify.call_args[0][2])
+            self.assertEqual(notify.call_args[1], {"done": not device, "only": device})     # others only if they want the ends
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,7 +30,7 @@ PROXIED = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarde
            "Tailscale-Funnel-Request")
 PATHS = {"/api/assign", "/api/send", "/api/sleep", "/api/compact", "/api/model"}
 OPS = {"ask_answer", "board", "refresh_limits", "agent_new", "agent_edit", "sched_save", "sched_delete", "sched_run",
-       "push_key", "push_on", "push_off", "push_test", "restart", "proj_create"}
+       "push_key", "push_on", "push_off", "push_test", "restart", "proj_create", "review", "review_send", "review_close"}
 _lock = threading.Lock()
 _code = {"hash": "", "until": 0, "tries": 0}
 

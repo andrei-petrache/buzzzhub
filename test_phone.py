@@ -131,8 +131,17 @@ class Requests(Base):
         for p in ("/api/open", "/api/bridge", "/api/project", "/api/move", "/api/psettings"):
             self.assertEqual(json.loads(self.ask("POST", p, h, {"id": "0" * 36}).text)["msg"], "phone_no", p)
         for op in ("phone_code", "phone_set", "phone_remove", "profile_login", "profile_launch", "mcp_toggle",
-                   "bridge_start", "alerts", "agent_delete", "trash_purge", "proj_delete", "proj_edit", "proj_merge", "review", "", None, [], {}):
+                   "bridge_start", "alerts", "agent_delete", "trash_purge", "proj_delete", "proj_edit", "proj_merge", "engine_commands", "", None, [], {}):
             self.assertEqual(json.loads(self.ask("POST", "/api/manage", h, {"op": op}).text)["msg"], "phone_no", op)
+
+    def test_reviews_from_the_phone(self):
+        h, sid = dict(PAGE, Cookie=self.paired()), "a" * 36
+        with mock.patch.object(server, "review_agent", return_value=(True, "review_started", {})) as go, \
+                mock.patch.object(server, "review_to_agent", return_value=(True, "relayed", {})) as send:
+            for op in ("review", "review_send", "review_close"):
+                self.assertTrue(json.loads(self.ask("POST", "/api/manage", h, {"op": op, "id": sid}).text)["ok"], op)
+            self.assertEqual(go.call_args[0][3], phone.snapshot()["devices"][0]["id"])
+            send.assert_called_once()
 
     def test_another_site_cannot_use_the_phone(self):
         h = dict(PAGE, Cookie=self.paired())

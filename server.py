@@ -1768,8 +1768,9 @@ def _hide_conversation(sid):
 
 
 # ---------------------------------------------------------------- 🔍 a review by whoever the user picks
-def review_agent(sid, d, lang="en"):
-    """d: {engine, account, model, remember}. Without an engine: the reviewer the user kept, if any."""
+def review_agent(sid, d, lang="en", device=None):
+    """d: {engine, account, model, remember}. Without an engine: the reviewer the user kept, if any.
+    device: the phone that asked for it, which is told when the review is over."""
     a = _latest.get(sid)
     if not a:
         return False, "not_found", {}
@@ -1797,13 +1798,18 @@ def review_agent(sid, d, lang="en"):
             by += f" ({who['account']})"
     if who["model"]:
         by += " · " + who["model"]
+    def ended(ok):
+        text = ({True: "Verificarea e gata: ", False: "Verificarea nu a reușit: "} if lang == "ro"
+                else {True: "The review is ready: ", False: "The review failed: "})[ok] + by
+        webpush.notify(f"review:{sid}", a["title"], text, sid, done=not device, only=device)
+
     if d.get("engine") and d.get("remember") is not None:
         if d["remember"] is True:
             cfg["reviewer"] = who
         elif reviews.clean(cfg.get("reviewer")) == who:      # another one, for once, leaves the kept one alone
             cfg.pop("reviewer", None)
         save_config(cfg)
-    return reviews.start(sid, cwd, who, by, CLAUDE, _env({"id": "", "home": home}), _lang(lang), _hide_conversation)
+    return reviews.start(sid, cwd, who, by, CLAUDE, _env({"id": "", "home": home}), _lang(lang), _hide_conversation, ended)
 
 
 def review_to_agent(sid, lang="en"):
@@ -3205,7 +3211,8 @@ class H(BaseHTTPRequestHandler):
             if op == "moved_show":
                 return self._result(show_moved(sid))
             if op == "review":
-                return self._result(review_agent(sid, d, str(d.get("lang", "en"))))
+                return self._result(review_agent(sid, d, str(d.get("lang", "en")),
+                                                 (phone.device(self.headers) or {}).get("id") if self.remote else None))
             if op == "review_send":
                 return self._result(review_to_agent(sid, str(d.get("lang", "en"))))
             if op == "review_close":
