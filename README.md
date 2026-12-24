@@ -99,12 +99,13 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 **From your phone**
 - 🔔 **Notifications**, even with BuzzzHub closed on the phone: an agent needs you, stopped in the middle of its work or, if you want, finished. The push itself is empty; your phone asks your own computer what happened.
 - ✋ **Allow, refuse or answer** right in the chat.
+- 🔍 **Ask for a review** of what an agent changed, read it and send it to the agent.
 - ➕ **Start agents and make projects**, with a name, emoji, colour and description.
 - 🔄 **Restart BuzzzHub** after an update. It checks first that the new code starts.
 - 🔒 Only through your own Tailscale network. [How to set it up](docs/phone.md).
 
 **Steer them**
-- ✋ **Approvals and questions**, also those of sub-agents: allow once, allow always, say no with a message, or write your own answer.
+- ✋ **Approvals and questions**, also those of sub-agents and of the other programs in the background: allow once, allow always, say no with a message, or write your own answer.
 - ➕ **New agents** with a name, folder, project, model, effort and first request, in a terminal or in the background.
 - 🖥️ **Terminal**: open any agent in a window with one click, or bring its window to the front.
 - 🧠 **Model and effort**, changed from the panel and remembered for later starts. A working agent is never stopped for it: the change waits until it finishes its turn.
