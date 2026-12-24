@@ -76,6 +76,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🐝 **The Hive**, a living 3D view: projects are islands, agents are bees that do what the real agent does, sub-agents circle around them, messages fly as comets. It has an automatic tour, and simple rooms for computers without WebGL2.
 - 🏎️ **A speedometer** for every agent: new tokens per minute, averaged over the last 5 minutes, red from your alert limit.
 - 👶 **Sub-agents**: how many each agent has, what each one does now and how fast it uses tokens.
+- 💬 **A chat with every agent**: its whole conversation, live, with what it did and its questions, on your phone too.
 - 🕒 **Timeline**: what an agent really did, step by step: messages, changed files, tests, Git, errors.
 - 🔍 **Check the work**: the lines an agent changed and its last test run; click a line to send it a note.
 - 🏁 **Finished**: who ended their turn and what they said, marked until you open it.

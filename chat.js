@@ -1,0 +1,217 @@
+// 💬 The conversation of one agent: what you said, what it said and did, live, and the answers it waits for.
+// Read from the agent's own transcript; looking at it uses no tokens.
+(() => {
+  let C = null;                                          // the open chat: {id, sig, items, asks, sent, more, el, timer}
+  const agent = id => (DATA?.projects || []).flatMap(p => p.agents).find(a => a.id === id);
+  const ICON = {read:'📖', edit:'✏️', test:'🧪', git:'🌿', cmd:'💻', sub:'🐝', out:'📨', tool:'🔧', ask:'✋'};
+  const day = t => new Date(t * 1000).toLocaleDateString(LANG === 'ro' ? 'ro-RO' : 'en-GB', {weekday:'long', day:'numeric', month:'long'});
+  const clock = t => hhmm(t * 1000);
+
+  // A small part of Markdown. Everything is escaped first, so a message can never become a page.
+  function md(src){
+    const codes = [], keepCode = html => `\u0001${codes.push(html) - 1}\u0002`;
+    const s = esc(String(src).replace(/[\u0001\u0002]/g, ''))
+      .replace(/^[ \t]*```[^\n]*\n([\s\S]*?)(?:^[ \t]*```[ \t]*$|$(?![\s\S]))/gm, (_, c) => '\n' + keepCode(`<pre>${c.replace(/\n$/, '')}</pre>`) + '\n')
+      .replace(/`([^`\n]+)`/g, (_, c) => keepCode(`<code>${c}</code>`));
+    const inline = x => x
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => keepCode(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`))
+      .replace(/https?:\/\/[^\s<\u0001]+[^\s<\u0001.,;:!?)*]/g, url => keepCode(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`))
+      .replace(/\*\*([^\n]+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^\s*][^*\n]*)\*(?=$|[\s).,;:!?])/g, '$1<i>$2</i>');
+    const out = [], lines = s.split('\n');
+    let para = [];
+    const flush = () => { if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; };
+    for (let i = 0; i < lines.length; i++){
+      const l = lines[i], h = l.match(/^#{1,6}\s+(.*)/), li = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)/);
+      if (!l.trim()) flush();
+      else if (/^\u0001\d+\u0002$/.test(l.trim()) && codes[+l.trim().slice(1, -1)].startsWith('<pre>')){ flush(); out.push(l.trim()); }
+      else if (h){ flush(); out.push(`<h5>${inline(h[1])}</h5>`); }
+      else if (/^\s*([-*_])\1{2,}\s*$/.test(l)){ flush(); out.push('<hr>'); }
+      else if (li){ flush(); out.push(`<div class="li" style="margin-left:${Math.min(li[1].length, 8) * 7}px"><span>${/\d/.test(li[2]) ? li[2] : '•'}</span><div>${inline(li[3])}</div></div>`); }
+      else if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || '')){
+        flush();
+        const cells = r => r.trim().slice(1, -1).split('|').map(c => inline(c.trim()));
+        const head = cells(l), rows = [];
+        for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) rows.push(cells(lines[i]));
+        i--;
+        out.push(`<div class="tbl"><table><tr>${head.map(c => `<th>${c}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`);
+      }
+      else para.push(l.replace(/^&gt;\s?/, ''));
+    }
+    flush();
+    let html = out.join('');
+    for (let n = 0; n < 3 && html.includes('\u0001'); n++) html = html.replace(/\u0001(\d+)\u0002/g, (_, k) => codes[k]);
+    return html;
+  }
+
+  function stepsHtml(it, last){
+    const n = it.steps.reduce((s, x) => s + (x.n || 1), 0), bad = it.steps.filter(x => x.ok === false && !x.refused).length, end = it.steps[it.steps.length - 1];
+    const of = k => it.steps.filter(x => x.kind === k).reduce((s, x) => s + (x.n || 1), 0);
+    const parts = Object.keys(ICON).filter(of).map(k => `${ICON[k]} ${of(k)}`).join('  ');
+    const live = last && agent(C.id)?.status === 'working';
+    return `<details class="c-steps" data-k="${it.t}"><summary><span class="c-ic">${live ? '<i class="c-spin"></i>' : bad ? '⚠️' : '✓'}</span>
+      <span class="c-what">${live ? `${ICON[end.kind] || '🔧'} ${esc(end.text)}` : `${n} ${n === 1 ? rt('pas','step') : LANG === 'ro' && (n % 100 > 19 || n % 100 === 0) ? 'de pași' : rt('pași','steps')}`}</span><small>${parts}</small></summary>
+      ${it.steps.map(x => `<div class="c-step ${x.ok === false ? 'bad' : ''}"><span>${ICON[x.kind] || '🔧'}</span><div><b>${esc(x.text)}</b>${x.n > 1 ? ` <small>×${x.n}</small>` : ''}
+        ${x.detail && x.detail !== x.text ? `<code>${esc(x.detail)}</code>` : ''}${x.refused ? `<em>${rt('Ai refuzat','You said no')}</em>` : x.error ? `<em>${esc(x.error)}</em>` : ''}</div>
+        <small>${clock(x.t)}</small></div>`).join('')}</details>`;
+  }
+
+  function itemHtml(it, last){
+    const tm = `<small class="c-tm">${clock(it.t)}</small>`;
+    if (it.k === 'me') return `<div class="c-me">${esc(it.text)}${tm}</div>`;
+    if (it.k === 'agent') return `<div class="c-ai">${md(it.text)}${tm}</div>`;
+    if (it.k === 'other') return `<details class="c-other" data-k="${it.t}"><summary>📨 <b>${esc(it.who)}</b> ${esc(it.text.replace(/\s+/g, ' ').slice(0, 120))}</summary><div>${md(it.text)}</div></details>`;
+    if (it.k === 'steps') return stepsHtml(it, last);
+    if (it.k === 'compact') return `<div class="c-line">${rt('Conversația a fost rezumată aici','The conversation was summarised here')}</div>`;
+    if (it.k === 'ask') return `<div class="c-asked">🙋 ${it.questions.map(q => { const v = (it.answers || {})[q];
+      return `<div><span>${esc(q)}</span><b>${v ? '✅ ' + esc(v) : it.refused ? '⛔ ' + rt('Refuzat','Refused') : it.answers ? '—' : '…'}</b></div>`; }).join('')}</div>`;
+    return '';
+  }
+
+  const norm = s => String(s).replace(/\s+/g, ' ').trim();
+  function paintList(){
+    const list = C.el.querySelector('.c-list'), open = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.k));
+    const end = list.scrollHeight - list.scrollTop - list.clientHeight < 90, first = !C.painted;
+    const fromEnd = list.scrollHeight - list.scrollTop;
+    // a message of yours stays "sending" or "sent" until the agent has really read it
+    const seen = C.items.filter(i => i.k === 'me');
+    C.sent = C.sent.filter(s => { const k = seen.findIndex(i => i.t > s.t - 5 && !i.used && norm(i.text) === norm(s.text)); if (k >= 0) seen[k].used = true; return k < 0; });
+    let d = '';
+    list.innerHTML = (C.cut && !C.more ? `<button class="sleep c-more">${rt('Arată mesajele mai vechi','Show older messages')}</button>` : C.cut ? `<div class="c-line">${rt('Mesajele și mai vechi rămân în fișierul conversației','Even older messages stay in the conversation file')}</div>` : '')
+      + C.items.map((it, n) => { const now = day(it.t), sep = now !== d ? `<div class="c-line">${now}</div>` : ''; d = now; return sep + itemHtml(it, n === C.items.length - 1); }).join('')
+      + (C.items.length || !C.loaded ? '' : `<div class="c-line">${rt('Nicio conversație încă. Scrie primul mesaj.','No conversation yet. Write the first message.')}</div>`)
+      + C.sent.map(s => `<div class="c-me c-wait ${s.err ? 'c-err' : ''}">${esc(s.text)}<small class="c-tm">${s.err ? '⚠️ ' + esc(s.err) : s.ok ? '✓ ' + rt('trimis; îl citește la pasul următor','sent; it reads it at the next step') : rt('se trimite…','sending…')}</small></div>`).join('');
+    list.querySelectorAll('details').forEach(x => { if (open.has(x.dataset.k)) x.open = true; });
+    const more = list.querySelector('.c-more');
+    if (more) more.onclick = () => { C.more = true; C.sig = ''; more.disabled = true; more.textContent = '…'; pull(); };
+    if (first || end) list.scrollTop = list.scrollHeight;
+    else if (C.grew){ list.scrollTop = list.scrollHeight - fromEnd; C.grew = false; }
+    C.painted = C.loaded;
+    jump();
+  }
+  function jump(){
+    const l = C.el.querySelector('.c-list');
+    C.el.querySelector('.c-down').hidden = l.scrollHeight - l.scrollTop - l.clientHeight < 250;
+  }
+
+  function paintHead(){
+    const a = agent(C.id);
+    if (!a) return;
+    C.el.querySelector('.c-name').innerHTML = `<b>${esc(a.title)}</b><small>${esc(projName(a.project))}</small>`;
+    C.el.querySelector('.c-pill').innerHTML = pill(a);
+    const busy = a.status === 'working' && !C.asks.length;
+    C.el.querySelector('.c-now').innerHTML = busy ? `<i class="c-spin"></i> ${esc(activity(a))}` : a.asks && !C.asks.length
+      ? '✋ ' + rt('Te așteaptă în fereastra lui de pe calculator.','It waits for you in its own window on the computer.') : '';
+    const box = C.el.querySelector('.c-box textarea');
+    box.disabled = !!a.wsl;
+    box.placeholder = a.wsl ? rt('Agenților din WSL nu le poți scrie de aici.','You cannot write to WSL agents from here.') : a.running ? rt('Scrie-i agentului…','Write to the agent…') : rt('Doarme. Scrie-i și îl trezești.','Asleep. Write to it to wake it up.');
+  }
+
+  function paintAsks(){                                   // only when they change: what you were typing must stay
+    const key = C.asks.map(r => r.id).join(), box = C.el.querySelector('.c-asks');
+    if (C.askKey === key) return;
+    C.askKey = key;
+    box.innerHTML = '';
+    C.asks.forEach(r => {
+      const el = document.createElement('div');
+      el.className = 'c-ask';
+      el.innerHTML = `<h4>${askTitle(r)}</h4>` + askBody(r);
+      box.appendChild(el);
+      askBind(el, r, res => { if (!C) return; if (res.ok) C.asks = C.asks.filter(x => x.id !== r.id); C.askKey = null; paintAsks(); paintHead(); pull(); });
+    });
+    const l = C.el.querySelector('.c-list');
+    if (key) l.scrollTop = l.scrollHeight;
+  }
+
+  async function pull(){
+    const me = C;
+    if (!me || me.busy) return;
+    me.busy = true;
+    try{
+      const more = me.more, r = await fetch(`/api/chat?sid=${encodeURIComponent(me.id)}&sig=${encodeURIComponent(me.sig)}${more ? '&more=1' : ''}`, {cache:'no-store'});
+      if (r.status === 401) return location.reload();     // this phone was disconnected: the pairing page
+      const d = r.ok ? await r.json() : {ok:false, old:r.status === 404};
+      if (C !== me) return;
+      me.el.classList.remove('c-off');
+      if (!d.ok){
+        if (!me.loaded || d.old) me.el.querySelector('.c-list').innerHTML = `<div class="c-line">${d.old ? rt('Repornește BuzzzHub pe calculator: chatul are nevoie de versiunea nouă.','Restart BuzzzHub on the computer: the chat needs the new version.') : rt('Nu găsesc conversația acestui agent.','I cannot find the conversation of this agent.')}</div>`;
+        return;
+      }
+      me.asks = d.asks || [];
+      const first = !me.loaded;
+      if (!d.same && more === me.more){ me.grew = more && !me.hadMore; me.hadMore = more; me.sig = d.sig; me.items = d.items; me.cut = d.cut; me.loaded = true; }
+      const st = agent(me.id)?.status;
+      if (!d.same || first || st !== me.st){ me.st = st; paintList(); }
+      paintHead(); paintAsks();
+    }catch(e){ if (C === me) me.el.classList.add('c-off'); }
+    finally{ me.busy = false; if (C === me && me.more && !me.hadMore) setTimeout(pull, 0); }
+  }
+
+  async function send(){
+    const me = C, box = me.el.querySelector('.c-box textarea'), text = box.value.trim(), a = agent(me.id);
+    if (!text || !a || a.wsl) return;
+    if (text.length > 8000) return toast({ok:false, info:rt('Mesajul e prea lung (maximum 8000 de caractere).','The message is too long (8000 characters at most).')});
+    const who = agentAccount(a);
+    if (who.warn && !confirm(who.text + '\n' + rt('Continui cu această sesiune?','Continue with this session?'))) return;
+    const s = {text, t: Date.now() / 1000};
+    me.sent = me.sent.filter(x => !x.err); me.sent.push(s); box.value = ''; DRAFT[me.id] = ''; grow(box);
+    paintList();
+    const l = me.el.querySelector('.c-list'); l.scrollTop = l.scrollHeight;
+    const r = await post('/api/send', {id: me.id, text});
+    if (r.ok) s.ok = true;
+    else { s.err = resultText(r) || rt('Nu s-a trimis','Not sent'); if (!DRAFT[me.id]){ DRAFT[me.id] = text; if (C === me && !box.value){ box.value = text; grow(box); } } }
+    if (C === me){ paintList(); pull(); } else if (!r.ok) toast(r);
+  }
+  const grow = box => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 160) + 'px'; };
+
+  function fit(){                                         // above the phone's keyboard
+    const v = window.visualViewport;
+    if (!C || !v || !matchMedia('(max-width:720px)').matches) return C && (C.el.style.cssText = '');
+    const l = C.el.querySelector('.c-list'), end = l.scrollHeight - l.scrollTop - l.clientHeight < 90;
+    C.el.style.height = v.height + 'px'; C.el.style.top = v.offsetTop + 'px';
+    if (end) l.scrollTop = l.scrollHeight;
+  }
+
+  window.openChat = id => {
+    const a = agent(id);
+    if (!a) return;
+    if (C) closeChat();
+    pushLayer();
+    const el = document.createElement('section');
+    el.className = 'chat';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', rt('Chat cu agentul','Chat with the agent'));
+    el.innerHTML = `<header class="c-head"><button class="ibtn c-back" aria-label="${rt('Înapoi','Back')}">←</button><div class="c-name"></div><span class="c-pill"></span>
+        <button class="ibtn c-rw" title="${rt('Verifică munca','Check the work')}" aria-label="${rt('Verifică munca','Check the work')}">🔍</button>
+        <button class="ibtn c-info" title="${rt('Detaliile agentului','Agent details')}" aria-label="${rt('Detaliile agentului','Agent details')}">ⓘ</button></header>
+      <div class="c-offline">${rt('Fără legătură cu calculatorul. Încerc din nou…','No connection to the computer. Trying again…')}</div>
+      <div class="c-list"><div class="c-line">${rt('Se încarcă…','Loading…')}</div></div>
+      <footer class="c-foot"><button class="c-down" hidden aria-label="${rt('La ultimul mesaj','To the last message')}">↓</button><div class="c-asks"></div><div class="c-now"></div>
+        <div class="c-quick">${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
+        <div class="c-box"><textarea rows="1"></textarea><button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
+    document.body.appendChild(el);
+    document.body.classList.add('chatting');
+    const box = el.querySelector('.c-box textarea');
+    C = {id, el, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:false, askKey:null};
+    box.value = DRAFT[id] || '';
+    paintHead(); paintAsks(); grow(box); fit();
+    box.oninput = () => { DRAFT[id] = box.value; grow(box); };
+    box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || !e.shiftKey && matchMedia('(pointer:fine)').matches)){ e.preventDefault(); send(); } };
+    el.querySelector('.c-send').onclick = send;
+    el.querySelector('.c-back').onclick = () => { closeChat(); render(); dropLayer(); };
+    el.querySelector('.c-rw').onclick = () => reviewModal(id);
+    el.querySelector('.c-info').onclick = () => { SEL = id; LASTRES = null; closeChat(); renderPanel(); };
+    el.querySelector('.c-list').onscroll = jump;
+    el.querySelector('.c-down').onclick = () => { const l = el.querySelector('.c-list'); l.scrollTop = l.scrollHeight; };
+    el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { box.value = quickCommands()[b.dataset.q][1]; DRAFT[id] = box.value; grow(box); });
+    C.timer = setInterval(() => { if (!document.hidden) pull(); }, 3000);
+    if (matchMedia('(pointer:fine)').matches) box.focus();
+    pull();
+  };
+  window.closeChat = () => { if (!C) return; clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
+  window.chatMd = md;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
+  document.addEventListener('keydown', e => {              // before the page's own Escape, which would close the panel under it
+    if (e.key === 'Escape' && C && !document.querySelector('.modal-bg')){ e.stopImmediatePropagation(); closeChat(); render(); dropLayer(); }
+  }, true);
+  window.visualViewport?.addEventListener('resize', fit);
+  window.visualViewport?.addEventListener('scroll', fit);
+})();

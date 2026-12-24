@@ -1898,6 +1898,22 @@ def agent_timeline(sid):
     return dict(out, ok=True) if out else {"ok": False}
 
 
+def agent_chat(sid, sig="", more=False):
+    """The conversation of one agent. "sig" is what the page already has: nothing new, nothing sent."""
+    a = _latest.get(sid)
+    if not a:
+        return {"ok": False}
+    out = {"ok": True, "asks": [r for r in asks.snapshot() if r["sid"] == sid]}
+    try:
+        f = next((x for x in codex.all_files() if x.stem.endswith(sid)), None) if a["engine"] == "codex" else _transcript(sid)
+        if not f:
+            return {"ok": False}
+        now = f"{f.stat().st_size}-{int(more)}"
+        return dict(out, same=True) if now == sig else dict(out, sig=now, **timeline.chat(f, a["engine"], more))
+    except OSError:
+        return {"ok": False}
+
+
 def _edits():
     """{agent: {file: time}}: the files each agent, or its sub-agents, changed in the last day."""
     out = {}
@@ -2432,7 +2448,8 @@ class H(BaseHTTPRequestHandler):
             return
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
-        if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css"):
+        if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css",
+                                           "/chat.js", "/chat.css"):
             name = self.path.split("?")[0][1:]
             return self._send((HERE / name).read_bytes(),
                               ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
@@ -2468,6 +2485,12 @@ class H(BaseHTTPRequestHandler):
                 import demo
                 return self._json(demo.review(q))
             return self._json(agent_review(q))
+        if self.path.startswith("/api/chat?"):
+            q = parse_qs(self.path.split("?", 1)[1])
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.chat(q))
+            return self._json(agent_chat(q.get("sid", [""])[0], q.get("sig", [""])[0], q.get("more") == ["1"]))
         if self.path.startswith(("/api/timeline?", "/api/git?")):
             q = parse_qs(self.path.split("?", 1)[1])
             if "--demo" in sys.argv:

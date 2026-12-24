@@ -2,6 +2,11 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
+## Unreleased
+
+- **A chat with every agent.** On the phone, tapping an agent opens its conversation, like a chat app: your messages, its whole answers, and what it did in between, folded into one line you can open. It updates by itself every few seconds. Write to the agent, wake one that sleeps, and answer its permission requests and questions right there. On the computer: "Open the chat" in the agent's panel. Works for Claude Code and Codex. Read from the agent's own transcript; only the messages you send use tokens.
+- The timeline now also shows the messages you wrote while the agent was working.
+
 ## 0.6.0 (2026-12-23): Check the work, see what happened, approve from anywhere
 
 - **Check the work.** An agent's panel opens what it changed: the files, the changed lines, its last answer and its last test run, with a warning if files were changed after that run. Click a line to write a note; all the notes go to the agent in one message. Works for uncommitted files, whole branches, single commits, worktrees and WSL. Only read, no tokens until you send.

@@ -1,0 +1,40 @@
+.chat{position:fixed;top:0;right:0;height:100vh;height:100dvh;width:min(760px,100%);z-index:40;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);border-left:1px solid var(--line);box-shadow:-10px 0 40px rgba(0,0,0,.3)}
+body.chatting{overflow:hidden}
+.c-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line);position:static}
+.c-head .ibtn{min-width:40px;min-height:40px;font-size:18px;color:var(--ink)}
+.c-name{flex:1;min-width:0;line-height:1.25}.c-name b,.c-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-name small{color:var(--muted);font-size:12px}
+.c-offline{display:none;padding:7px 14px;font-size:13px;text-align:center;background:var(--stuck);color:#2b2113}.c-off .c-offline{display:block}
+.c-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px;display:flex;flex-direction:column;gap:10px}
+.c-list>*{flex:none}
+.c-line{text-align:center;color:var(--muted);font-size:12px;padding:4px 0}.c-more{align-self:center}
+.c-me{align-self:flex-end;max-width:85%;background:color-mix(in srgb,var(--orange) 24%,var(--card));border-radius:18px 18px 5px 18px;padding:9px 13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.c-wait{opacity:.75}.c-err{opacity:1;outline:1.5px solid #d9534f}
+.c-tm{display:block;font-size:11px;color:var(--muted);margin-top:3px}.c-me .c-tm{text-align:right}
+.c-ai{align-self:stretch;overflow-wrap:anywhere;padding:2px 2px}
+.c-ai p,.c-other p{margin:0 0 9px}.c-ai h5,.c-other h5{margin:12px 0 6px;font-size:16px}.c-ai hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.chat .li{display:flex;gap:8px;margin:0 0 5px}.chat .li>div{min-width:0}.chat .li+p{margin-top:9px}
+.chat code{font:12.5px/1.45 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+.chat .c-ai pre,.chat .c-other pre{font:12.5px/1.5 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto;margin:0 0 9px}
+.chat a{color:var(--wait)}.tbl{overflow-x:auto;margin:0 0 9px}.tbl table{border-collapse:collapse;font-size:13.5px}.tbl th,.tbl td{border:1px solid var(--line);padding:5px 9px;text-align:left}
+.c-steps,.c-other,.c-asked{background:var(--card);border:1px solid var(--line);border-radius:12px;font-size:13.5px;min-width:0}
+.c-steps summary,.c-other summary{cursor:pointer;list-style:none;padding:9px 12px;min-height:40px;box-sizing:border-box}
+.c-steps summary{display:flex;align-items:center;gap:8px}.c-steps summary::-webkit-details-marker,.c-other summary::-webkit-details-marker{display:none}
+.c-what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-steps summary small{color:var(--muted);white-space:pre;flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis}
+.c-other summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-other[open] summary{border-bottom:1px solid var(--line)}.c-other>div{padding:10px 12px 2px;overflow-wrap:anywhere}
+.c-step{display:flex;gap:8px;padding:7px 12px;border-top:1px solid var(--line)}.c-step>div{flex:1;min-width:0;overflow-wrap:anywhere}.c-step b{font-weight:600}.c-step>small{color:var(--muted)}
+.c-step code{display:block;margin-top:4px;max-height:120px;overflow:auto;white-space:pre-wrap}.c-step em{display:block;margin-top:4px;font-style:normal;color:#d9534f}
+.c-asked{padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap}.c-asked>div{flex:1 1 80%;min-width:0;overflow-wrap:anywhere}.c-asked b{display:block;margin-top:3px}
+.c-spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--work);border-radius:50%;animation:c-spin .9s linear infinite;vertical-align:-1px;flex:none}
+@keyframes c-spin{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.c-spin{animation:none}}
+.c-foot{position:relative;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+.c-now{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-now:not(:empty){padding:2px 2px 8px}
+.c-quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:8px}.c-quick button{flex:none;min-height:34px}
+.c-box{display:flex;gap:8px;align-items:flex-end}
+.c-box textarea{flex:1;min-width:0;resize:none;font-family:inherit;line-height:1.4;font-size:16px;padding:10px 13px;border-radius:20px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);max-height:160px;box-sizing:border-box}
+.chat .c-send{width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;flex:none}
+.c-down{position:absolute;right:16px;bottom:calc(100% + 12px);width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.c-asks{max-height:52vh;overflow-y:auto}.c-ask{border:1.5px solid var(--stuck);border-radius:14px;padding:12px;margin-bottom:10px}
+.c-ask h4{margin:0 0 6px;font-size:15px;color:var(--ink)}.c-ask .note{margin:0 0 4px;font-size:13px;color:var(--muted)}.c-ask p{margin:4px 0}
+.c-ask textarea,.c-ask input:not([type=radio]):not([type=checkbox]){width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.c-ask button{min-height:42px}.c-asks:not(:empty)~.c-quick{display:none}
+@media(max-width:720px){.chat{width:100%;border:0}.c-pill .pill{font-size:11px}}

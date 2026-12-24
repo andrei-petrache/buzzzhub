@@ -429,6 +429,8 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 </style>
 <link rel="stylesheet" href="studio.css">
 <script src="studio.js"></script>
+<link rel="stylesheet" href="chat.css">
+<script src="chat.js"></script>
 <link rel="stylesheet" href="hive.css">
 <script src="hive-gl.js"></script>
 <script src="hive.js"></script>
@@ -1445,37 +1447,43 @@ async function reviewModal(id, at){         // what the agent changed, line by l
   };
   show();
 }
-function askModal(id){
-  const r = (DATA.asks || []).find(x => x.id === id);
-  if (!r) return toast({ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
+function askBody(r){                       // what it wants, whole, and the buttons: the same in a window and in the chat
   const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === r.sid);
   const who = (a ? esc(a.title) + ' · ' + esc(a.project) : rt('Agent','Agent')) + (r.sub ? '<br>' + esc(subName(a, r)) : '');
   const pre = 'white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;font-size:13px;margin:6px 0 0';
-  const body = r.kind === 'approval'
+  return (r.kind === 'approval'
     ? `<p class="note">${who}</p><p><b>${rt('Vrea să folosească','Wants to use')} ${esc(r.tool)}</b></p>
        ${Object.entries(r.input || {}).map(([k, v]) => `<div class="note" style="margin-top:8px">${esc(k)}</div><pre class="bubble" style="${pre}">${esc(typeof v === 'string' ? v : JSON.stringify(v))}</pre>`).join('')}`
     : `<p class="note">${who}</p>` + r.questions.map((q, n) => `<fieldset style="border:0;padding:0;margin:14px 0 0"><legend><b>${esc(q.question)}</b></legend>
-       ${q.options.map(o => `<label class="radio" style="display:block;margin:8px 0"><input type="${q.multi ? 'checkbox' : 'radio'}" name="q${n}" value="${esc(o.label)}"> <b>${esc(o.label)}</b>${o.description ? ` <span class="note">· ${esc(o.description)}</span>` : ''}</label>`).join('')}
-       <input data-other="${n}" placeholder="${rt('Alt răspuns (opțional)','Another answer (optional)')}" style="width:100%;margin-top:4px"></fieldset>`).join('');
-  const m = modal((r.kind === 'approval' ? '✋ ' + rt('Cere permisiunea','Asks for permission') : '🙋 ' + rt('Te întreabă','Asks you')), body + `
-    <label style="margin-top:14px">${rt('Mesaj pentru agent, dacă refuzi (opțional)','Message for the agent if you say no (optional)')}</label><textarea id="ask-msg" rows="2"></textarea>
+       ${q.options.map(o => `<label class="radio" style="display:block;margin:8px 0"><input type="${q.multi ? 'checkbox' : 'radio'}" name="q${n}-${esc(r.id)}" value="${esc(o.label)}"> <b>${esc(o.label)}</b>${o.description ? ` <span class="note">· ${esc(o.description)}</span>` : ''}</label>`).join('')}
+       <input data-other="${n}" placeholder="${rt('Alt răspuns (opțional)','Another answer (optional)')}" style="width:100%;margin-top:4px"></fieldset>`).join('')) + `
+    <label style="margin-top:14px">${rt('Mesaj pentru agent, dacă refuzi (opțional)','Message for the agent if you say no (optional)')}</label><textarea class="ask-msg" rows="2"></textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
       ${r.kind === 'approval' ? `<button class="term" data-c="allow">✅ ${rt('Permite','Allow')}</button>${r.can_always ? `<button class="sleep" data-c="always" title="${esc(rt('Nu mai întreabă data viitoare pentru același fel de acțiune, în acest folder.','It will not ask again for the same kind of action in this folder.'))}">${rt('Permite mereu','Always allow')}</button>` : ''}`
         : `<button class="term" data-c="allow">${rt('Trimite răspunsul','Send the answer')}</button>`}
-      <button class="sleep" data-c="deny">⛔ ${rt('Refuză','Say no')}</button></div>`);
+      <button class="sleep" data-c="deny">⛔ ${rt('Refuză','Say no')}</button></div><div class="ares"></div>`;
+}
+const askTitle = r => r.kind === 'approval' ? '✋ ' + rt('Cere permisiunea','Asks for permission') : '🙋 ' + rt('Te întreabă','Asks you');
+function askModal(id){
+  const r = (DATA.asks || []).find(x => x.id === id);
+  if (!r) return toast({ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
+  const m = modal(askTitle(r), askBody(r));
   document.activeElement?.blur();                       // no keyboard popping up on a phone
+  askBind(m, r, () => m.remove());
+}
+function askBind(m, r, done){
   m.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
     const answers = {};
     r.questions.forEach((q, n) => {
-      const picked = [...m.querySelectorAll(`[name=q${n}]:checked`)].map(x => x.value), other = m.querySelector(`[data-other="${n}"]`).value.trim();
+      const picked = [...m.querySelectorAll(`[name="q${n}-${r.id}"]:checked`)].map(x => x.value), other = m.querySelector(`[data-other="${n}"]`).value.trim();
       if (other) picked.push(other);
       answers[q.question] = q.multi ? picked : (other || picked[0] || '');
     });
     if (b.dataset.c === 'allow' && r.kind === 'question' && Object.values(answers).some(v => !v.length))
-      return m.querySelector('.mres').innerHTML = `<div class="res err">⚠️ ${rt('Alege un răspuns la fiecare întrebare.','Pick an answer for each question.')}</div>`;
+      return m.querySelector('.ares').innerHTML = `<div class="res err">⚠️ ${rt('Alege un răspuns la fiecare întrebare.','Pick an answer for each question.')}</div>`;
     m.querySelectorAll('[data-c]').forEach(x => x.disabled = true);
-    const res = await manage({op:'ask_answer', id:r.id, choice:b.dataset.c, message:m.querySelector('#ask-msg').value, answers});
-    m.remove();
+    const res = await manage({op:'ask_answer', id:r.id, choice:b.dataset.c, message:m.querySelector('.ask-msg').value, answers});
+    done(res);
     toast(res.ok ? {ok:true, info:b.dataset.c === 'deny' ? rt('Am refuzat. Agentul a aflat.','Said no. The agent knows.') : rt('Trimis. Agentul continuă.','Sent. The agent goes on.')}
       : {ok:false, info:rt('Agentul nu mai așteaptă: a primit deja un răspuns.','The agent no longer waits: it already has an answer.')});
     load();
@@ -2591,7 +2599,7 @@ function renderPanel(){
         return `<h4>${t('rv_done_h', {what: t('rv_' + r.what)})}</h4><div class="bubble rvtext">${esc(r.text)}</div>
           <div style="display:flex;gap:8px;margin:8px 0;align-items:center">${r.sent ? `<span class="usage-mini">${t('rv_sent')}</span>` : `<button class="term" id="rv-send" ${SENDING ? 'disabled' : ''}>${t('rv_send')}</button>`}
           <button class="sleep" id="rv-x">${t('rv_close')}</button></div>`; })() : ''}
-      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button> <button class="psec" id="rw-open" style="margin:8px 0 0">🔍 ${rt('Verifică munca: ce a schimbat','Check the work: what it changed')}</button>
+      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}${window.openChat ? `<button class="send" id="chat-open" style="display:block;width:100%;margin:10px 0 2px">💬 ${rt('Deschide chatul','Open the chat')}</button>` : ''}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button> <button class="psec" id="rw-open" style="margin:8px 0 0">🔍 ${rt('Verifică munca: ce a schimbat','Check the work: what it changed')}</button>
       ${(() => { const ci = compactInfo(a); if (!ci) return '';
         if (ci.k === 'running') return `<div class="act cmp">${t('cmp_running')}</div>`;
         if (ci.k === 'done') return `<div class="act cmp">✅ ${t('cmp_done', {pre: Math.round((ci.c.pre || 0) / 1000), post: Math.round(a.usage.context / 1000)})}</div>`;
@@ -2663,6 +2671,7 @@ function renderPanel(){
   const box = $('#msg');
   if (hadFocus){ box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
   box.oninput = () => DRAFT[a.id] = box.value;
+  if ($('#chat-open')) $('#chat-open').onclick = () => openChat(a.id);
   P.querySelector('#tl-open').onclick = () => timelineModal(a.id);
   P.querySelector('#rw-open').onclick = () => reviewModal(a.id);
   P.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => {     // fills the box: you still press Send
@@ -2763,12 +2772,13 @@ function toast(r){
 // While something is open, one extra "guard" entry sits on top of the history; Back removes it.
 let SKIP_POP = false;
 function keep(state, replace){ try { history[replace ? 'replaceState' : 'pushState'](state, ''); } catch { /* a file:// page */ } }
-const layersOpen = () => !!document.querySelector('.modal-bg') || !!SEL;
+const layersOpen = () => !!document.querySelector('.modal-bg,.chat') || !!SEL;
 function pushLayer(){ if (!history.state?.layer) keep({...(history.state || {}), layer: true, depth: (history.state?.depth || 0) + 1}); }
 function dropLayer(){ if (!layersOpen() && history.state?.layer && !SKIP_POP){ SKIP_POP = true; history.back(); } }
 window.addEventListener('popstate', ev => {
   if (SKIP_POP){ SKIP_POP = false; if (layersOpen()) pushLayer(); return; }      // our own back, after a window closed
   if (document.querySelector('.modal-bg')) document.querySelectorAll('.modal-bg').forEach(x => x.remove());
+  else if (document.querySelector('.chat')) closeChat();
   else if (SEL){ SEL = null; $('#panel').classList.remove('open'); render(); }
   else return window.studioPop?.(ev.state);
   if (layersOpen()) pushLayer();

@@ -131,6 +131,30 @@ def timeline():
     return {"ok": True, "events": out, "cut": False}
 
 
+def chat(q):
+    """The made-up conversation of one agent."""
+    now = time.time()
+    step = lambda ago_, kind, text, detail="", ok=True, **more: dict(t=now - ago_, kind=kind, text=text, detail=detail, ok=ok, n=1, **more)
+    items = [
+        {"k": "me", "t": now - 7390, "text": "implement card payments"},
+        {"k": "steps", "t": now - 7300, "steps": [
+            step(7300, "read", "orders.py"), step(6100, "edit", "payments.py"),
+            step(5900, "test", "Run the payment tests", "pytest tests/test_payments.py", False,
+                 error="FAILED tests/test_payments.py::test_partial - assert 40 == 100"),
+            step(5600, "edit", "payments.py"), step(5400, "test", "Run the payment tests", "pytest tests/test_payments.py"),
+            step(5300, "git", "Commit the /pay endpoint")]},
+        {"k": "agent", "t": now - 5190, "text": "The **/pay** endpoint is done and tested.\n\n- a second payment for the same order is refused\n"
+         "- the total is read in one place: `order.total`\n\n```python\ndef pay(order, card):\n    return bank.charge(card, order.total)\n```\n\nRefunds are next."},
+        {"k": "ask", "t": now - 5100, "questions": ["Commit to feat/payments?"], "answers": {"Commit to feat/payments?": "Yes, commit"}},
+        {"k": "other", "t": now - 900, "who": "research", "text": "SCA needs a second factor above 30 EUR"},
+        {"k": "me", "t": now - 600, "text": "ok, now the refunds. partial ones too"},
+        {"k": "steps", "t": now - 400, "steps": [step(400, "cmd", "Look at the refund table", "sqlite3 shop.db .schema"),
+                                                 step(30, "test", "Run the refund tests", "pytest tests/test_refunds.py")]}]
+    if q.get("sig") == ["demo"]:
+        return {"ok": True, "same": True, "asks": [r for r in state()["asks"] if r["sid"] == q["sid"][0]]}
+    return {"ok": True, "sig": "demo", "items": items, "cut": False, "asks": [r for r in state()["asks"] if r["sid"] == q["sid"][0]]}
+
+
 def git():
     now = time.time()
     commit = lambda i, ago_, text: {"id": i, "t": now - ago_, "text": text}

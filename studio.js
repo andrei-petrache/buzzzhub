@@ -337,6 +337,7 @@ function startStudio(){
     if(!a)return;
     if(task&&DRAFT[id]?.trim()){toast({ok:false,info:L('Există deja o ciornă. Am păstrat-o.','Existing draft preserved.')});return;}
     if(task)DRAFT[id]=[task.title,task.body].filter(Boolean).join('\n\n');
+    if(DATA.remote&&!task&&window.openChat){see(a);return openChat(id);}        // on a phone an agent is first of all a conversation
     SEL=id;LASTRES=null;see(a);pushLayer();renderPanel();paint();
     if(task)$('#msg')?.focus();
   }

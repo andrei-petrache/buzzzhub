@@ -72,6 +72,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `local_chat.py` | the chat with a model in Ollama |
 | `mcp_gateway.py` / `mcp_manager.py` | the MCP gateway: which tools your agents get, the switches and the call counts (never the content). For Windows; the MCP servers themselves are installed separately |
 | `studio.js` / `studio.css` | Studio, the home page |
+| `chat.js` / `chat.css` | the chat with one agent |
 | `hive.js` / `hive-gl.js` / `hive.css` | the Hive, the 3D view, and the small WebGL2 engine that draws it (no libraries) |
 | `index.html` | the detailed usage report, the simple rooms for computers without WebGL2, and the parts Studio shares with it (no dependencies, SVG mascots, English and Romanian texts) |
 | `demo.py` | made-up data for `--demo` |

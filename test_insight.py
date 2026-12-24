@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import gitinfo
 import review
+import server
 import signals
 import timeline
 import usage
@@ -97,6 +98,49 @@ class Timeline(Base):
         r = timeline.read(f, "codex")["events"]
         self.assertEqual([(e["kind"], e["ok"]) for e in r],
                          [("start", None), ("you", None), ("edit", True), ("test", False), ("done", None)])
+
+
+class Chat(Base):
+    def test_whole_messages_folded_steps_and_answers(self):
+        long, q = "line one\n" + "x" * 3000, "Push to main?"
+        queued = {"type": "attachment", "timestamp": iso(650), "attachment": {"type": "queued_command", "prompt": "and the docs"}}
+        note = dict(queued, attachment={"type": "queued_command", "prompt": "<task-notification><summary>Tests ended</summary>"})
+        sent = ('<cross-session-message from="p" from-name="relay-1">' + server.SIGNATURE["ro"].format(who="Someone")
+                + "\nda, continuă</cross-session-message>")
+        f = write(self.dir / "c.jsonl", user(900, long),
+                  says(890, use("1", "Read", file_path="C:/x/a.py")), result(889, "1"),
+                  says(880, use("2", "Bash", command="pytest")), result(870, "2", "boom", True), queued, note,
+                  says(640, use("3", "AskUserQuestion", questions=[{"question": q, "options": []}])),
+                  result(630, "3", "answered", toolUseResult={"questions": [], "answers": {q: "Yes"}}),
+                  {"type": "attachment", "timestamp": iso(620), "attachment": {"type": "queued_command", "prompt": sent}},
+                  user(610, '<cross-session-message from="p" from-name="ops">hello</cross-session-message>', isMeta=True),
+                  says(600, {"type": "text", "text": "**Done**\n\n- one"}, stop="end_turn"))
+        r = timeline.chat(f)
+        self.assertEqual([i["k"] for i in r["items"]], ["me", "steps", "me", "steps", "ask", "me", "other", "agent"])
+        me, steps, late, _, ask, mine, other, last = r["items"]
+        self.assertEqual((me["text"], late["text"], mine["text"], other["who"]), (long, "and the docs", "da, continuă", "ops"))
+        self.assertEqual([s["kind"] for s in steps["steps"]], ["read", "test"])
+        self.assertEqual(steps["steps"][1]["error"], "boom")
+        self.assertEqual((ask["questions"], ask["answers"]), ([q], {q: "Yes"}))
+        self.assertEqual(last["text"], "**Done**\n\n- one")
+        self.assertFalse(r["cut"])
+        self.assertTrue(all("full" not in e for e in timeline.read(f)["events"]))
+
+    def test_every_signature_is_recognised(self):
+        for lang, s in server.SIGNATURE.items():
+            self.assertEqual(timeline._SIGNED.sub("", s.format(who="A B") + "\nhi"), "hi", lang)
+
+    def test_only_what_is_new_is_sent(self):
+        f = write(self.dir / "c.jsonl", *[user(900 - n, f"m{n}") for n in range(100)])
+        agent = {"id": A, "engine": "claude"}
+        with patch.object(server, "_latest", {A: agent}), patch.object(server, "_transcript", return_value=f):
+            r = server.agent_chat(A)
+            self.assertEqual((len(r["items"]), r["cut"], r["items"][-1]["text"]), (timeline.CHAT_SHOWN, True, "m99"))
+            again = server.agent_chat(A, r["sig"])
+            self.assertTrue(again["same"])
+            self.assertNotIn("items", again)
+            self.assertEqual(len(server.agent_chat(A, r["sig"], True)["items"]), 100)
+            self.assertEqual(server.agent_chat(B), {"ok": False})
 
 
 class Overlap(Base):

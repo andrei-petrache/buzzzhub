@@ -11,6 +11,9 @@ from usage import _ts
 
 TAIL = 48 * 1024 * 1024     # bytes read from the end: enough for a day of work, still well under a second
 SHOWN = 600
+CHAT_TAIL = 3 * 1024 * 1024  # a chat is asked for every few seconds: the last part is enough, unless you want more
+CHAT_SHOWN, CHAT_MORE = 80, 500
+LONG = 20_000               # characters of one message in the chat
 _TEST = re.compile(r"\b(pytest|unittest|vitest|jest|playwright test|(?:npm|pnpm|yarn|bun)(?: run)? (?:test|e2e)\S*|"
                    r"(?:cargo|go|dotnet|mvn|gradlew?) test|phpunit|rspec|ctest)\b")
 _GIT = re.compile(r"\bgit\b[^|;&\n]*?\s(commit|push|merge|rebase|tag|revert|cherry-pick)\b|\bgh (pr|release) "
@@ -22,6 +25,7 @@ _FROM = re.compile(r'from-name="([^"]+)"')
 _BRIDGE = re.compile(r"\[message from (.+?), via the BuzzzHub bridge")
 _CROSS = re.compile(r"<cross-session-message[^>]*>(.*?)</cross-session-message>", re.S)
 _NOTE = re.compile(r"<summary>(.*?)</summary>", re.S)
+_SIGNED = re.compile(r"^\[(?:from|de la) [^\]]{1,80}?, (?:via|prin) BuzzzHub\.[^\]]*\]\s*")   # server.SIGNATURE
 _SLASH = re.compile(r"<command-name>(.*?)</command-name>")
 
 
@@ -39,14 +43,14 @@ def _name(p):
     return re.split(r"[\\/]", str(p or ""))[-1]
 
 
-def _tail(path):
+def _tail(path, tail=TAIL):
     """(lines, was the beginning left out)"""
     with open(path, "rb") as f:
         size = f.seek(0, 2)
-        f.seek(max(0, size - TAIL))
-        if size > TAIL:
+        f.seek(max(0, size - tail))
+        if size > tail:
             f.readline()
-        return f.read().split(b"\n"), size > TAIL
+        return f.read().split(b"\n"), size > tail
 
 
 def _rows(lines, *needs):
@@ -63,6 +67,13 @@ def _rows(lines, *needs):
 
 def _event(t, kind, text, tool=None, detail="", ok=None):
     return {"t": t, "kind": kind, "text": text, "tool": tool, "detail": detail, "ok": ok, "ms": None, "n": 1}
+
+
+def _said(t, kind, text, shown=None, limit=240, more=600, **extra):
+    """Something written by someone: short for the timeline, whole ("full") for the chat."""
+    text = str(text).strip()
+    return dict(_event(t, kind, _short(shown or text, limit), None, _short(text, more)),
+                full=text if len(text) <= LONG else text[:LONG] + "…", **extra)
 
 
 def _call(t, name, inp):
@@ -97,7 +108,10 @@ def _user(t, content):
         body = (m[1] if m else s).strip()
         who = _BRIDGE.search(body) or (_FROM.search(s) if m else None)
         text = re.sub(r"^\[message from [^\]]*\]\s*", "", body)
-        return _event(t, "in", (who[1] if who else "?") + ": " + _short(text, 200), None, _short(text, 600))
+        who, mine = who[1] if who else "?", _SIGNED.sub("", text)
+        if mine != text:                                # you, writing from BuzzzHub
+            return _said(t, "in", mine, "BuzzzHub: " + mine, mine=True)
+        return _said(t, "in", text, who + ": " + text, who=who)
     if s.startswith("<task-notification"):
         m = _NOTE.search(s)
         return _event(t, "sub", _short(m[1], 200)) if m else None
@@ -107,21 +121,27 @@ def _user(t, content):
     s = re.sub(r"</?pasted_content[^>]*>", " ", s).strip()
     if not s or s.startswith("<"):
         return None
-    return _event(t, "you", _short(s, 240), None, _short(s, 600))
+    return _said(t, "you", s)
 
 
-def claude(path):
-    lines, cut = _tail(path)
+def claude(path, tail=TAIL):
+    lines, cut = _tail(path, tail)
     out, calls = [], {}
-    for d in _rows(lines, b'"type":"assistant"', b'"type":"user"', b'"type":"system"'):
+    for d in _rows(lines, b'"type":"assistant"', b'"type":"user"', b'"type":"system"', b'"queued_command"'):
         typ, t = d.get("type"), _ts(d.get("timestamp"))
-        if d.get("isSidechain") or not t or typ not in ("assistant", "user", "system"):
+        if d.get("isSidechain") or not t or typ not in ("assistant", "user", "system", "attachment"):
             continue
         if not out and not cut:
             out.append(_event(t, "start", ""))
         if typ == "system" and d.get("subtype") == "compact_boundary":
             m = d.get("compactMetadata") or {}
             out.append(_event(t, "compact", "", None, "", None) | {"pre": m.get("preTokens"), "post": m.get("postTokens")})
+        if typ == "attachment":                         # written while it was working: read between two steps
+            q = d.get("attachment") or {}
+            e = _user(t, q.get("prompt")) if q.get("type") == "queued_command" else None
+            if e:
+                out.append(e)
+            continue
         msg = d.get("message") or {}
         content = msg.get("content")
         if typ == "assistant":
@@ -129,12 +149,15 @@ def claude(path):
                 if not isinstance(c, dict):
                     continue
                 if c.get("type") == "text" and str(c.get("text") or "").strip():
-                    last = _event(t, "text", _short(c["text"], 240), None, _short(c["text"], 1500))
+                    last = _said(t, "text", c["text"], more=1500)
                     out.append(last)
                     if msg.get("stop_reason") == "end_turn":
                         last["kind"] = "done"
                 elif c.get("type") == "tool_use":
                     e = calls[c.get("id")] = _call(t, str(c.get("name") or "?"), c.get("input"))
+                    if c.get("name") == "AskUserQuestion":
+                        e["questions"] = [str(q.get("question") or "") for q in (c.get("input") or {}).get("questions") or []
+                                          if isinstance(q, dict)]
                     out.append(e)
         elif typ == "user" and not d.get("isCompactSummary"):
             results = [c for c in content if isinstance(c, dict) and c.get("type") == "tool_result"] \
@@ -144,6 +167,11 @@ def claude(path):
                 if e:
                     e["ms"] = max(0, int((t - e["t"]) * 1000))
                     e["ok"] = c.get("is_error") is not True
+                    if "questions" in e:
+                        r = d.get("toolUseResult")
+                        r = r.get("answers") if isinstance(r, dict) else None
+                        e["answers"] = {str(k): v if isinstance(v, str) else ", ".join(map(str, v)) if isinstance(v, list)
+                                        else str(v) for k, v in r.items()} if isinstance(r, dict) else {}
                     if not e["ok"]:
                         r = c.get("content")
                         r = " ".join(str(x.get("text") or "") for x in r if isinstance(x, dict)) if isinstance(r, list) else r
@@ -157,8 +185,8 @@ def claude(path):
     return _tidy(out), cut
 
 
-def codex_thread(path):
-    lines, cut = _tail(path)
+def codex_thread(path, tail=TAIL):
+    lines, cut = _tail(path, tail)
     out = []
     for d in _rows(lines, b'"event_msg"', b'"session_meta"'):
         p, t = d.get("payload") or {}, _ts(d.get("timestamp"))
@@ -170,7 +198,7 @@ def codex_thread(path):
             s = codex.fix_text(p["last_agent_message"])
             if out and out[-1]["kind"] == "text":
                 out.pop()                               # the same text, as the item before
-            out.append(_event(t, "done", _short(s, 240), None, _short(s, 1500)))
+            out.append(_said(t, "done", s, more=1500))
         elif "approval" in str(p.get("type")) and "request" in str(p.get("type")):
             out.append(_event(t, "ask", _short(p.get("reason") or p.get("command"), 200)))
         elif p.get("type") == "item_completed":
@@ -180,7 +208,7 @@ def codex_thread(path):
                 e = _user(t, codex._content_text(it.get("content")))
             elif kind == "AgentMessage":
                 s = codex._content_text(it.get("content"))
-                e = _event(t, "text", _short(s, 240), None, _short(s, 1500)) if s else None
+                e = _said(t, "text", s, more=1500) if s else None
             elif kind == "CommandExecution":
                 e = _event(t, command_kind(text), text, "Bash", text, it.get("status") != "failed")
             elif kind == "FileChange":
@@ -215,4 +243,39 @@ def _tidy(events):
 
 def read(path, engine="claude"):
     events, cut = (codex_thread if engine == "codex" else claude)(path)
-    return {"events": events[-SHOWN:], "cut": cut or len(events) > SHOWN}
+    return {"events": [{k: v for k, v in e.items() if k != "full"} for e in events[-SHOWN:]],
+            "cut": cut or len(events) > SHOWN}
+
+
+def _chat(events):
+    """The same events as a conversation: whole messages, and the steps between them folded together."""
+    out = []
+    for e in events:
+        k, t = e["kind"], e["t"]
+        if k == "you" or e.get("mine"):
+            out.append({"k": "me", "t": t, "text": e.get("full") or e["text"]})
+        elif k == "in":
+            out.append({"k": "other", "t": t, "who": e.get("who") or "?", "text": e.get("full") or e["text"]})
+        elif k in ("text", "done"):
+            out.append({"k": "agent", "t": t, "text": e.get("full") or e["text"]})
+        elif e.get("questions"):
+            out.append({"k": "ask", "t": t, "questions": e["questions"], "answers": e.get("answers"), "refused": bool(e.get("refused"))})
+        elif k == "compact":
+            out.append({"k": "compact", "t": t})
+        elif k != "start":
+            if not out or out[-1]["k"] != "steps":
+                out.append({"k": "steps", "t": t, "steps": []})
+            out[-1]["steps"].append({x: e.get(x) for x in ("t", "kind", "text", "tool", "detail", "ok", "ms", "n", "error", "refused")
+                                     if e.get(x) not in (None, "")})
+    return out
+
+
+def chat(path, engine="claude", more=False):
+    read_ = codex_thread if engine == "codex" else claude
+    events, cut = read_(path, TAIL if more else CHAT_TAIL)
+    items = _chat(events)
+    if cut and not more and len(items) < 30:            # big pictures or outputs filled the end of the file
+        events, cut = read_(path)
+        items = _chat(events)
+    n = CHAT_MORE if more else CHAT_SHOWN
+    return {"items": items[-n:], "cut": len(items) > n or cut and not more}
