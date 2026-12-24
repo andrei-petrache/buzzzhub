@@ -11,8 +11,8 @@
 
 <p align="center"><a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/phone.md">On your phone</a> · <a href="CHANGELOG.md">What's new</a></p>
 
-<p align="center"><img src="docs/buzzzhub.webp" width="960" alt="A short film: five terminals, one of them waiting; the Hive shows which agent needs an approval; it is answered on a phone and the agent goes on"></p>
-<p align="center"><sub>Made-up data, recorded in demo mode. With sound: <a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.6.0/buzzzhub-check-wide.mp4">check what an agent really did</a> (35 seconds) · <a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.5.0/buzzzhub-features-wide.mp4">everything it does</a> (42 seconds).</sub></p>
+<p align="center"><a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.7.0/buzzzhub-0.7.0.mp4"><img src="docs/buzzzhub.webp" width="960" alt="A short film: the Hive with its islands and bees, an approval answered on a phone, a photo sent in the chat, the timeline of an agent, a note on a changed line, and the usage page"></a></p>
+<p align="center"><b><a href="https://github.com/andrei-petrache/buzzzhub/releases/download/v0.7.0/buzzzhub-0.7.0.mp4">▶ Watch the whole film</a></b> (1:45, with sound)<br><sub>Recorded in the real app, in demo mode, with made-up data.</sub></p>
 
 ## Why
 
@@ -20,11 +20,12 @@ With several agents in several terminals, one of them is usually stopped on a qu
 
 - **✋ Answer from one place.** Permission requests and questions come first in the Inbox, with the exact command. Allow once, allow always, or say no with a message. Agents you open yourself in a terminal need [one switch](docs/phone.md#what-a-phone-can-do), turned on once.
 - **🐝 See what everyone does.** In the Hive every project is an island and every agent a bee that types, reads, searches or sleeps as the real one does. Prefer a plain list? Studio, the home page, has it.
-- **📱 Leave the desk.** Open BuzzzHub on your phone through your own private [Tailscale](https://tailscale.com) network. Off by default, paired with a one-time code.
+- **📱 Leave the desk.** Your phone tells you when an agent needs you. Open its chat, allow the command, send a photo or dictate the next request. It goes through your own private [Tailscale](https://tailscale.com) network, is off by default and is paired with a one-time code.
+- **🔍 Check what it did.** A timeline of every step, the lines it changed and its last test run. Click a line, write a note, and it goes back to the agent.
 - **📊 Know what it costs.** Tokens and API-equivalent cost per project, agent and model, the limits of each account, and suggestions for spending less.
 - **🤝 Claude and Codex together.** Agents can write to each other through a small MCP server, and Codex can review what a Claude agent changed.
 
-Also: a task board, scheduled agents, several accounts, alerts. The full list is [below](#everything-it-does).
+Also: search in every conversation, a task board, scheduled agents, several accounts, alerts. The full list is [below](#everything-it-does).
 
 ## Try it without your own data
 
@@ -66,6 +67,9 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 <p align="center"><img src="docs/links.png" alt="The links map: who wrote to whom and how many messages"></p>
 <p align="center"><i>The links map (here with dev robots and the night theme): arrows show who wrote to whom, their thickness how many messages there were.</i></p>
 
+<p align="center"><img src="docs/phone.jpg" width="900" alt="Three phone screens: a notification that an agent asks for permission, the request with its exact command and the Allow button, and a chat where the agent answers a photo"></p>
+<p align="center"><i>📱 On your phone: the notification, the exact command to allow, and a chat where you send a photo and the agent fixes what it shows.</i></p>
+
 ## Everything it does
 
 <p align="center"><img src="docs/speed.png" alt="The list of agents: each with its status, a speedometer for tokens per minute and its sub-agents, one of them waiting for an answer"></p>
@@ -76,23 +80,34 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🐝 **The Hive**, a living 3D view: projects are islands, agents are bees that do what the real agent does, sub-agents circle around them, messages fly as comets. It has an automatic tour, and simple rooms for computers without WebGL2.
 - 🏎️ **A speedometer** for every agent: new tokens per minute, averaged over the last 5 minutes, red from your alert limit.
 - 👶 **Sub-agents**: how many each agent has, what each one does now and how fast it uses tokens.
-- 💬 **A chat with every agent**: its whole conversation, live, with what it did and its questions, on your phone too.
-- 🔔 **Notifications on the phone** when an agent needs you or finishes, and 🔎 **search in every conversation**.
+- 🔎 **Search in every conversation**: what you or an agent said, with or without accents; a click opens the chat at that message.
 - 🕒 **Timeline**: what an agent really did, step by step: messages, changed files, tests, Git, errors.
-- 🔍 **Check the work**: the lines an agent changed and its last test run; click a line to send it a note.
+- 🔍 **Check the work**: the lines an agent changed and its last test run; click a line to write a note, and all the notes go to it in one message.
 - 🏁 **Finished**: who ended their turn and what they said, marked until you open it.
 - 🌿 **Git per project**: branches, worktrees, uncommitted files and the last commits of the folders your agents use.
-- 🔎 **Details**: your last request, the last answer, recent tools and files, branch, model and effort, the command to resume it.
+- 📋 **Details**: your last request, the last answer, recent tools and files, branch, model and effort, the command to resume it.
 - 🕸️ **Links**: a map of who wrote to whom.
 
-**Answer and steer them**
+**Talk to them**
+- 💬 **A chat with every agent**, Claude Code or Codex: the whole conversation, live, with what it did in between folded into one line. On the computer and on the phone.
+- 📎 **Pictures and files**: up to 10 in a message, 20 MB each; on the computer you can also paste or drop them.
+- 🎤 **Dictation** on the phone, in browsers that can do it. You see the text before you send it.
+- 📄 **Long messages**, up to 50,000 characters.
+- ✈️ **Quick commands** (Go on, Summary, Tests, Pause, Commit), a message to a project's lead, and 🐝 **BUZZ!** for a quiet agent.
+
+**From your phone**
+- 🔔 **Notifications**, even with BuzzzHub closed on the phone: an agent needs you, stopped in the middle of its work or, if you want, finished. The push itself is empty; your phone asks your own computer what happened.
+- ✋ **Allow, refuse or answer** right in the chat.
+- ➕ **Start agents and make projects**, with a name, emoji, colour and description.
+- 🔄 **Restart BuzzzHub** after an update. It checks first that the new code starts.
+- 🔒 Only through your own Tailscale network. [How to set it up](docs/phone.md).
+
+**Steer them**
 - ✋ **Approvals and questions**, also those of sub-agents: allow once, allow always, say no with a message, or write your own answer.
-- ✈️ **Messages** to any agent, running or closed, with quick commands (Go on, Summary, Tests, Pause, Commit), a message to a project's lead, and 🐝 **BUZZ!** for a quiet one.
 - ➕ **New agents** with a name, folder, project, model, effort and first request, in a terminal or in the background.
 - 🖥️ **Terminal**: open any agent in a window with one click, or bring its window to the front.
-- 🧠 **Model and effort**, changed from the panel and remembered for later starts.
+- 🧠 **Model and effort**, changed from the panel and remembered for later starts. A working agent is never stopped for it: the change waits until it finishes its turn.
 - 😴 **Put to sleep** and wake again, rename, move between projects, delete to a trash you can restore from.
-- 📱 **From your phone**, through your own Tailscale network. [How to set it up](docs/phone.md).
 
 **Work as a team**
 - 🤝 **Claude Code and Codex** side by side, with the same buttons.

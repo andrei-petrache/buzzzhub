@@ -582,7 +582,7 @@ en: {
   mdl_note_run:'It is running: applying stops it and starts it again in the background with the new settings. The conversation stays.',
   mdl_note_term:'It is open in a terminal: applying closes Claude in that window and reopens the session in a new one, with the new settings. The conversation stays.',
   mdl_note_closed:'It is closed: the new settings apply the next time you wake it (🖥️ Terminal or ✈️ Send).',
-  mdl_note_switch:'Switching the model re-processes the whole context once (about {k}k tokens); changing only the effort keeps the cache on Opus 5.5 and Fable 5.1+.',
+  mdl_note_switch:'Switching the model re-processes the whole context once (about {k}k tokens); changing only the effort keeps the cache on Opus 5.5+ and Fable 5.1+.',
   mdl_pending:'Waiting for its next start: {v}', mdl_confirm:'Restart "{t}" with {v}?\n\nThe conversation stays.{warn}',
   mdl_keep:'(keep)',
   tab_usage:'📊 Usage', u_today:'tokens in the last 24 h', u_cost:'≈ API value, last 24 h', u_hour:'tokens in the last hour',
@@ -788,7 +788,7 @@ ro: {
   mdl_note_run:'Rulează: la aplicare îl opresc și îl pornesc din nou în fundal cu noile setări. Conversația rămâne.',
   mdl_note_term:'E deschis într-un terminal: la aplicare închid Claude din fereastra aceea și redeschid sesiunea într-una nouă, cu noile setări. Conversația rămâne.',
   mdl_note_closed:'E închis: noile setări se aplică data viitoare când îl trezești (🖥️ Terminal sau ✈️ Trimite).',
-  mdl_note_switch:'Schimbarea modelului reprocesează o dată tot contextul (cam {k}k tokeni); dacă schimbi doar efortul, cache-ul rămâne pe Opus 5.5 și Fable 5.1+.',
+  mdl_note_switch:'Schimbarea modelului reprocesează o dată tot contextul (cam {k}k tokeni); dacă schimbi doar efortul, cache-ul rămâne pe Opus 5.5+ și Fable 5.1+.',
   mdl_pending:'Așteaptă următoarea pornire: {v}', mdl_confirm:'Repornești „{t}” cu {v}?\n\nConversația rămâne.{warn}',
   mdl_keep:'(neschimbat)',
   tab_usage:'📊 Consum', u_today:'tokeni în ultimele 24 h', u_cost:'≈ valoare la prețuri API, 24 h', u_hour:'tokeni în ultima oră',
@@ -2386,7 +2386,7 @@ function spark(values, w = 72, h = 18){
 }
 
 let USAGE_KEY = '';
-const MODEL_CHOICES = [['claude-fable-5-2','$8 / $40'], ['claude-opus-5-5','$4 / $20'], ['claude-sonnet-5-5','$2 / $10'], ['claude-haiku-5-5','$0.10 / $0.50']];
+const MODEL_CHOICES = [['claude-fable-5-2','$8 / $40'], ['claude-opus-5-6','$4 / $20'], ['claude-sonnet-5-6','$2 / $10'], ['claude-haiku-5-5','$0.10 / $0.50']];
 const EFFORT_CHOICES = ['low','medium','high','xhigh','max'];
 function modelName(m){
   if (!m) return '—';

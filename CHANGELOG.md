@@ -2,6 +2,11 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
+## Unreleased
+
+- **Opus 5.6 and Sonnet 5.6** are in the list of models, and the usage estimate has their prices. Before, Opus 5.6 was counted at the higher price of Opus 5.
+- The README and [docs/features.md](docs/features.md) now describe everything up to 0.7.0, with a new film.
+
 ## 0.7.0 (2026-12-24): Talk to every agent from your phone
 
 - **A chat with every agent.** On the phone, tapping an agent opens its conversation, like a chat app: your messages, its whole answers, and what it did in between, folded into one line you can open. It updates by itself every few seconds. Write to the agent, wake one that sleeps, and answer its permission requests and questions right there. On the computer: "Open the chat" in the agent's panel. Works for Claude Code and Codex. Read from the agent's own transcript; only the messages you send use tokens.

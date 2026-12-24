@@ -5,7 +5,7 @@ import time
 import usage as _usage_mod
 
 
-def _usage(day_m, total_m, ctx_k, sub_share=0.0, model="claude-opus-5-5", shape=(1, 3, 5, 4, 6, 8, 7, 9), tips=()):
+def _usage(day_m, total_m, ctx_k, sub_share=0.0, model="claude-opus-5-6", shape=(1, 3, 5, 4, 6, 8, 7, 9), tips=()):
     """Made-up but consistent usage numbers (millions of tokens, context in thousands)."""
     tok = int(total_m * 1e6)
     cr, cw, out = int(tok * 0.985), int(tok * 0.011), int(tok * 0.004)
@@ -56,7 +56,7 @@ def _agent(id_, title, project, status, activity, age, prompt, text, feed, subag
     return {
         "id": id_, "title": title, "has_title": True, "project": project,
         "cwd": f"C:\\Users\\demo\\{project.lower().replace(' ', '-')}", "cwd_start": None, "branch": branch,
-        "model": "claude-opus-5-5", "effort": "high" if title != "research" else "medium", "pending": None, "wsl": False, "running": running, "live_name": title,
+        "model": "claude-opus-5-6", "effort": "high" if title != "research" else "medium", "pending": None, "wsl": False, "running": running, "live_name": title,
         "mode": mode if running else None, "pid": None, "job": id_[-8:], "asks": asks,
         "mtime": now - age, "age": age, "status": status, "activity": activity,
         "last_prompt": prompt, "last_text": text,
@@ -158,7 +158,7 @@ def chat(q):
 def search(q):
     words = q.get("q", [""])[0].lower()
     hits = [{"sid": q_["sid"], "t": i["t"], "me": i["k"] == "me", "text": i["text"][:160], "title": q_["title"], "project": "Online shop"}
-            for q_ in [{"sid": a["id"], "title": a["title"]} for a in state()["projects"][0]["agents"][:1]]
+            for q_ in [{"sid": a["id"], "title": a["title"]} for a in state()["projects"][0]["agents"][1:2]]
             for i in chat({"sid": [q_["sid"]]})["items"] if words in i.get("text", "").lower()]
     return {"ok": True, "hits": hits}
 

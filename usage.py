@@ -28,15 +28,15 @@ REBUILD_MIN = 20_000
 SLOT = 600                  # usage is also kept in 10-minute buckets, for any period the user picks        # a cache write this big after a long pause = the whole context re-processed
 
 # $ per million tokens: (input, output, cache read). Cache writes: 1.25x input (5 min), 2x input (1 h).
-# Anthropic list prices (Nov 2026); an estimate only, subscriptions are not billed per token.
+# Anthropic list prices (Dec 2026); an estimate only, subscriptions are not billed per token.
 PRICES = [
     ("fable-5-2", 8, 40, 0.20), ("mythos-5-2", 8, 40, 0.20),
     ("fable-5-1", 10, 50, 0.25), ("mythos-5-1", 10, 50, 0.25),
     ("fable-5", 10, 50, 1.00), ("mythos-5", 10, 50, 1.00),
-    ("opus-5-5", 4, 20, 0.20), ("opus-5", 5, 25, 0.50),
+    ("opus-5-6", 4, 20, 0.20), ("opus-5-5", 4, 20, 0.20), ("opus-5", 5, 25, 0.50),
     ("opus-4-8", 5, 25, 0.50), ("opus-4-7", 5, 25, 0.50), ("opus-4-6", 5, 25, 0.50), ("opus-4-5", 5, 25, 0.50),
     ("opus-4", 15, 75, 1.50),
-    ("sonnet-5-5", 2, 10, 0.10), ("sonnet-5", 2, 10, 0.20), ("sonnet-4", 3, 15, 0.30), ("sonnet-3", 3, 15, 0.30),
+    ("sonnet-5-6", 2, 10, 0.10), ("sonnet-5-5", 2, 10, 0.10), ("sonnet-5", 2, 10, 0.20), ("sonnet-4", 3, 15, 0.30), ("sonnet-3", 3, 15, 0.30),
     ("haiku-5-5", 0.10, 0.50, 0.01), ("haiku-4-5", 1, 5, 0.10), ("haiku-3-5", 0.80, 4, 0.08), ("haiku", 0.25, 1.25, 0.03),
 ]
 
