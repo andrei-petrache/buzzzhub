@@ -655,6 +655,8 @@ en: {
     relay_failed:'The relay failed: {err}', relayed:'Sent through the relay.',
     relayed_asks:'Sent through the relay. Note: it has an open question, so it reads your message only after you answer (🖥️ Open in terminal).',
     bg_started:'The session started in the background.', bg_started_msg:'The session started in the background with your message.',
+    text_long:'The text has {n} characters; the most is {max}. Put the rest in a file in the folder, or send it in a second message.',
+    phone_trust:"The folder {dir} is not marked as trusted for Claude, so nothing started. Choose a folder where your agents already work, or start the first agent there once from the computer, with 🖥️ Terminal, and confirm the folder.",
     not_trusted:"The folder {dir} is not marked as trusted for Claude, so I can't start the session in the background. Press 🖥️ Terminal: confirm there once and it works.",
     not_started:'The session did not start: {out}', start_failed:"Couldn't start the session: {err}",
     already_asleep:'Already asleep (not running).', stop_failed:"It didn't stop: {err}",
@@ -857,6 +859,8 @@ ro: {
     relay_failed:'Releul a eșuat: {err}', relayed:'Trimis prin releu.',
     relayed_asks:'Trimis prin releu. Atenție: are o întrebare deschisă, așa că îți citește mesajul abia după ce îi răspunzi (🖥️ Deschide în terminal).',
     bg_started:'Sesiunea a pornit în fundal.', bg_started_msg:'Sesiunea a pornit în fundal cu mesajul tău.',
+    text_long:'Textul are {n} caractere; maximul e {max}. Pune restul într-un fișier din folder sau trimite-l într-un al doilea mesaj.',
+    phone_trust:'Folderul {dir} nu e marcat ca sigur pentru Claude, așa că nu a pornit nimic. Alege un folder în care lucrează deja agenții tăi sau pornește o dată primul agent acolo de pe PC, cu 🖥️ Terminal, și confirmă folderul.',
     not_trusted:'Folderul {dir} nu e marcat ca sigur pentru Claude, așa că nu pot porni sesiunea în fundal. Apasă 🖥️ Terminal: acolo confirmi o dată și merge.',
     not_started:'Sesiunea nu a pornit: {out}', start_failed:'Nu am putut porni sesiunea: {err}',
     already_asleep:'Doarme deja (nu e pornită).', stop_failed:'Nu s-a oprit: {err}',
@@ -1253,7 +1257,7 @@ function projectMessage(name){
   const lead = projectLead(name);
   const m = modal('💬 ' + esc(name), `<label for="pm-to">${rt('Către','To')}</label>
     <select id="pm-to">${list.map(a => `<option value="${a.id}" ${a === lead ? 'selected' : ''}>${esc(a.title)}${a.running ? '' : ' · ' + rt('închis, îl trezesc','closed, I wake it')}</option>`).join('')}</select>
-    <label for="pm-text">${rt('Mesaj','Message')}</label><textarea id="pm-text" rows="5" maxlength="8000"></textarea>
+    <label for="pm-text">${rt('Mesaj','Message')}</label><textarea id="pm-text" rows="5" maxlength="50000"></textarea>
     <div class="quick">${quickCommands().map(([label], n) => `<button class="psec" data-quick="${n}">${label}</button>`).join('')}</div>
     <p class="note">${rt('Liderul proiectului e ales primul: el împarte munca celorlalți.','The project lead comes first: it shares the work out.')}</p>`,
     m => { const text = val(m, 'pm-text').trim(); return text ? post('/api/send', {id: val(m, 'pm-to'), text}) : {ok:false, info:rt('Scrie un mesaj.','Write a message.')}; },
@@ -2858,6 +2862,11 @@ function modal(title, body, onOk, okLabel){
 }
 
 const manage = body => post('/api/manage', body);
+document.addEventListener('paste', e => {              // the browser cuts a long paste without a word
+  const el = e.target, max = el.maxLength, n = (e.clipboardData?.getData('text') || '').length;
+  if (max > 0 && el.value.length - (el.selectionEnd - el.selectionStart) + n > max)
+    toast({ok:false, info:rt(`Textul lipit a fost tăiat: aici încap ${max} de caractere.`, `The pasted text was cut: this field holds ${max} characters.`)});
+});
 const val = (m, id) => (m.querySelector('#' + id) || {}).value || '';
 
 function projectForm(p){

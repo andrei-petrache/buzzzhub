@@ -481,7 +481,7 @@ function startHive(){
   const form = box.querySelector('#h-say'), picker = box.querySelector('#h-pick'); let field, sending = false, choice = 0;
   function sayBar(){
     form.innerHTML = `<div class="h-quick">${quickCommands().map(([l], n) => `<button type="button" data-quick="${n}">${l}</button>`).join('')}</div>
-      <div class="h-line"><button type="button" id="h-to" aria-haspopup="listbox"></button><textarea id="h-text" rows="1" maxlength="8000" aria-label="${L('Mesaj', 'Message')}"></textarea><button id="h-go" aria-label="${L('Trimite', 'Send')}" title="${L('Trimite', 'Send')} (Enter)">${svg(I.send)}</button></div>`;
+      <div class="h-line"><button type="button" id="h-to" aria-haspopup="listbox"></button><textarea id="h-text" rows="1" maxlength="50000" aria-label="${L('Mesaj', 'Message')}"></textarea><button id="h-go" aria-label="${L('Trimite', 'Send')}" title="${L('Trimite', 'Send')} (Enter)">${svg(I.send)}</button></div>`;
     const text = field?.value || ''; field = form.querySelector('#h-text'); field.value = text;
     field.oninput = () => {
       field.style.height = 'auto'; field.style.height = Math.max(38, Math.min(132, field.scrollHeight)) + 'px'; form.classList.toggle('has', !!field.value.trim());

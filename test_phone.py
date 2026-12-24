@@ -193,6 +193,16 @@ class Requests(Base):
                 self.ask("POST", "/api/send", js, {"id": sid, "text": "look", "files": [ref]})
                 self.assertEqual(send.call_args.args[1], f"look\n\n{attachments.NOTE['en']}\n- {attachments.path(ref)}")
                 send.reset_mock()
+                long = "ș" * 5990 + " the end of it"
+                self.assertTrue(json.loads(self.ask("POST", "/api/send", js, {"id": sid, "text": long, "files": [ref]}).text)["ok"])
+                got = send.call_args.args[1]
+                self.assertLess(len(got), 1500)
+                self.assertEqual(Path(got.split("\n- ")[1]).read_text(encoding="utf-8"), long)
+                self.assertTrue(got.endswith(str(attachments.path(ref))))
+                self.assertTrue(json.loads(self.ask("POST", "/api/send", js, {"id": sid, "text": "ș" * 50000}).text)["ok"])
+                send.reset_mock()
+                self.assertEqual(json.loads(self.ask("POST", "/api/send", js, {"id": sid, "text": "x" * 50001}).text)["msg"], "text_long")
+                self.assertEqual(json.loads(self.ask("POST", "/api/send", js, {"id": "b" * 36, "text": "x" * 7000}).text)["msg"], "not_found")
                 for files in (["b/" + ref.split("/")[1]], ["C:/Windows/win.ini"], "x", [5], [ref] * 11):
                     self.assertFalse(json.loads(self.ask("POST", "/api/send", js, {"id": sid, "files": files}).text)["ok"], files)
                 send.assert_not_called()

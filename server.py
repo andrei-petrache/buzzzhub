@@ -1793,6 +1793,44 @@ def manage_project(op, d):
     return False, "not_found", {}
 
 
+FIRST_MAX = 20000                                    # a first request; Windows allows about 32000 characters in a command
+
+
+def _real_id(sid, out, a):
+    """Newer Claude versions give a background session an id of their own, whatever --session-id says, and print its
+    first 8 characters. What was saved for the id we asked for moves to the real one."""
+    m = re.search(r"\b[0-9a-f]{8}\b", re.sub(r"\x1b\[[0-9;]*m", "", out))
+    if not m or sid.startswith(m.group()):
+        return sid
+    real = None
+    for wait in (0, 1, 2):
+        time.sleep(wait)
+        try:
+            r = subprocess.run([CLAUDE, "agents", "--json", "--all"], capture_output=True, timeout=15, env=_env(a),
+                               creationflags=NO_WIN)
+            real = next((x["sessionId"] for x in json.loads(r.stdout.decode("utf-8", "replace"))
+                         if x.get("id") == m.group() and x.get("sessionId")), None)
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+            pass
+        if real:
+            break
+    if not real or real == sid:
+        return sid
+    cfg = load_config()
+    for k in ("assignments", "choice"):
+        if sid in (cfg.get(k) or {}):
+            cfg[k][real] = cfg[k].pop(sid)
+    save_config(cfg)
+    return real
+
+
+def _forget_start(sid):
+    """Nothing started: nothing stays in the settings for its id."""
+    cfg = load_config()
+    if any([(cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice")]):
+        save_config(cfg)
+
+
 def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace-write", found=None):
     """A new Claude session with a name, in a folder and a project: in a terminal window, or in the background
     when it gets a first request and the folder is trusted. home = another Claude account (None: the default).
@@ -1811,7 +1849,9 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     folder = str(d.get("folder") or "").strip().strip('"') or str(Path.home())
     if not Path(folder).is_dir():
         return False, "no_folder", {"dir": folder}
-    text = str(d.get("text") or "").strip()[:8000]
+    text = str(d.get("text") or "").strip()
+    if len(text) > FIRST_MAX:                        # said, never cut in silence
+        return False, "text_long", {"n": len(text), "max": FIRST_MAX}
     sid = str(uuid.uuid4())
     cfg = load_config()
     project = str(d.get("project") or "")
@@ -1838,14 +1878,18 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
                                env=_env(a), creationflags=NO_WIN)
             out = (r.stdout + r.stderr).decode("utf-8", "replace").strip()
         except (OSError, subprocess.SubprocessError) as e:
+            _forget_start(sid)
             return False, "start_failed", {"err": str(e)}
         if "not trusted" in out.lower():
             if not window:
+                _forget_start(sid)
                 return False, "not_trusted", {}
             line = b["trust"]                        # can be trusted once in the window
         elif r.returncode != 0:
+            _forget_start(sid)
             return False, "not_started", {"out": short(out, 300)}
         else:
+            sid = a["id"] = _real_id(sid, out, a)
             log_message(a, text, "background")
             _live["t"] = 0
             return True, "agent_bg", {"name": name, "id": sid}
@@ -1877,6 +1921,8 @@ def agent_new(d, lang="en", window=True):
             return False, "account_paused", {}
         home = None if p["home"] == moving.MAIN.resolve() else str(p["home"])
     ok, code, params = new_agent(d, lang, home, **({} if window else {"window": False}))
+    if code == "not_trusted" and not window:         # from the phone: nobody can confirm the folder there
+        code, params = "phone_trust", {"dir": str(d.get("folder") or "").strip() or str(Path.home())}
     if home and not ok:                              # raw client output may name the profile's folder
         params = {k: "" if k in ("out", "err") else v for k, v in params.items()}
     return ok, code, params
@@ -2768,7 +2814,12 @@ class H(BaseHTTPRequestHandler):
         if "--demo" in sys.argv and self.path in ("/api/send", "/api/open", "/api/sleep", "/api/compact"):
             return self._result((False, "demo", {}))
         if self.path == "/api/send":
-            text = attachments.add(sid, str(d.get("text", ""))[:8000], d.get("files"), lang)
+            text = str(d.get("text", ""))
+            if len(text) > attachments.MAX_TEXT:
+                return self._result((False, "text_long", {"n": len(text), "max": attachments.MAX_TEXT}))
+            if len(text) > attachments.LONG and sid not in _latest:                       # no file is kept for nobody
+                return self._result((False, "not_found", {}))
+            text = attachments.add(sid, text, d.get("files"), lang)
             return self._result((False, "not_found", {}) if text is None else send(sid, text, lang))
         if self.path == "/api/open":
             return self._result(open_in_terminal(sid, str(d.get("text", ""))[:8000], lang))

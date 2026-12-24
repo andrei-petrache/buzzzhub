@@ -318,7 +318,7 @@ function startStudio(){
     const opts=(map,value)=>Object.entries(map).map(([k,v])=>`<option value="${e(k)}" ${value===k?'selected':''}>${e(v)}</option>`).join('');
     const form=modal(task.id?L('Editează sarcina','Edit task'):L('Sarcină nouă','New task'),`
       <label>${L('Titlu','Title')}</label><input id="st-title" maxlength="140" value="${e(task.title)}">
-      <label>${L('Obiectiv și criterii de verificare','Goal and acceptance criteria')}</label><textarea rows="5" id="st-body" maxlength="6000">${e(task.body)}</textarea>
+      <label>${L('Obiectiv și criterii de verificare','Goal and acceptance criteria')}</label><textarea rows="5" id="st-body" maxlength="20000">${e(task.body)}</textarea>
       <label>${L('Proiect','Project')}</label><select id="st-project">${opts(Object.fromEntries(['',...new Set([...projects(),project])].map(p=>[p,p?projName(p):L('Fără proiect','Unassigned')])),project)}</select>
       <label>Agent</label><select id="st-agent"></select>
       <div class="s-pair"><div><label>${L('Stare','Status')}</label><select id="st-state">${opts(stages(),task.state||'todo')}</select></div>
@@ -402,7 +402,7 @@ function startStudio(){
     const m=modal(L('Rezumat live','Live briefing'),`<div class="s-summary">${e(facts.join('\n'))}</div>
       <p class="note">${L('Calculat local, fără tokeni. Verifică textul înainte de trimitere.','Calculated locally without tokens. Review before sending.')}</p>
       <div id="s-list">${button('ask',i('chat')+L('Pregătește planul în Ollama','Draft a plan in Ollama'))}${button('track',i('board')+L('Creează sarcină din rezumat','Create task from briefing'))}</div>`);
-    m.querySelector('[data-act=track]').onclick=()=>{m.querySelector('[data-x]').click();editor({body:facts.join('\n').slice(0,6000)});};
+    m.querySelector('[data-act=track]').onclick=()=>{m.querySelector('[data-x]').click();editor({body:facts.join('\n').slice(0,20000)});};
     m.querySelector('[data-act=ask]').onclick=()=>{
       m.querySelector('[data-x]').click();$('#local-ai').click();
       const box=$('#lc-text');
@@ -489,6 +489,6 @@ function startStudio(){
     field('#s-body',content());
   }
   $('#s-body').innerHTML='<div class="s-empty">BuzzzHub · '+L('Se încarcă…','Loading…')+'</div>';
-  return {paint(){stale=false;paint();},fromChat(project,text){editor({project:project||'',body:text.slice(0,6000)});},
+  return {paint(){stale=false;paint();},fromChat(project,text){editor({project:project||'',body:text.slice(0,20000)});},
     offline(){stale=true;$('#s-top')._html=null;const el=$('.s-live');if(el)el.textContent='Offline';else $('#s-body').innerHTML=empty(t('server_down'));}};
 }

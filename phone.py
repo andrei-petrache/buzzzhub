@@ -22,7 +22,7 @@ KEEP = 90 * 86400               # s: a paired phone stays signed in
 CODE_LIFE = 600                 # s
 TRIES = 5                       # wrong codes, then a new one is needed
 MAX_DEVICES = 5
-MAX_BODY = 64 * 1024
+MAX_BODY = 512 * 1024
 NAME = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.){2,}ts\.net")
 LOCAL = re.compile(r"(127\.0\.0\.1|localhost)(:\d+)?")
 # what a proxy adds: a request with one of these is not from this computer, whatever name it gives

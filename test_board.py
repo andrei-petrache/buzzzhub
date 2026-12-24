@@ -16,7 +16,7 @@ class BoardTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_validation_boundaries(self):
-        for key, n in (("title", 140), ("body", 6000), ("project", 150), ("agent", 100)):
+        for key, n in (("title", 140), ("body", 20000), ("project", 150), ("agent", 100)):
             self.assertTrue(board.update({"title": "t", key: "x" * n})["ok"], key)
             bad = board.update({"title": "t", key: "x" * (n + 1)})
             self.assertEqual(bad, dict(ok=False, error="invalid"), key)

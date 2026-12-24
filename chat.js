@@ -132,7 +132,8 @@
     const fromEnd = list.scrollHeight - list.scrollTop;
     // a message of yours stays "sending" or "sent" until the agent has really read it
     const seen = C.items.filter(i => i.k === 'me');
-    C.sent = C.sent.filter(s => { const k = seen.findIndex(i => i.t > s.t - 5 && !i.used && norm(split(i.text).text) === norm(s.text) && split(i.text).files.join() === s.files.join()); if (k >= 0) seen[k].used = true; return k < 0; });
+    C.sent = C.sent.filter(s => { const k = seen.findIndex(i => i.t > s.t - 5 && !i.used && (s.text.length >= 6000 && split(i.text).files.some(f => f.endsWith('-message.txt'))       // a long text went as a file
+      || norm(split(i.text).text) === norm(s.text) && split(i.text).files.join() === s.files.join())); if (k >= 0) seen[k].used = true; return k < 0; });
     let d = '';
     list.innerHTML = (C.cut && !C.more ? `<button class="sleep c-more">${rt('Arată mesajele mai vechi','Show older messages')}</button>` : C.cut ? `<div class="c-line">${rt('Mesajele și mai vechi rămân în fișierul conversației','Even older messages stay in the conversation file')}</div>` : '')
       + C.items.map((it, n) => { const now = day(it.t), sep = now !== d ? `<div class="c-line">${now}</div>` : ''; d = now; return sep + itemHtml(it, n === C.items.length - 1); }).join('')
@@ -217,7 +218,7 @@
     const mine = FILES[me.id] || [], ready = mine.filter(f => f.ref);
     if (!text && !ready.length || !a || a.wsl) return;
     if (mine.some(f => !f.ref && !f.err)) return toast({ok:false, info:rt('Fișierele se încarcă încă. Așteaptă o clipă.','The files are still uploading. Wait a moment.')});
-    if (text.length > 8000) return toast({ok:false, info:rt('Mesajul e prea lung (maximum 8000 de caractere).','The message is too long (8000 characters at most).')});
+    if (text.length > 50000) return toast({ok:false, info:rt('Mesajul e prea lung (maximum 50.000 de caractere).','The message is too long (50,000 characters at most).')});
     const who = agentAccount(a);
     if (who.warn && !confirm(who.text + '\n' + rt('Continui cu această sesiune?','Continue with this session?'))) return;
     const s = {text, files: ready.map(f => f.ref), t: Date.now() / 1000};

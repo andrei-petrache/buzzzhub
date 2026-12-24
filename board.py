@@ -35,7 +35,7 @@ def update(d):
         if not task:
             task = dict(id=uuid.uuid4().hex, revision=0, state="todo", priority="normal",body="",agent="",project="")
             tasks.append(task)
-        for key, n in {"title":140,"body":6000,"project":150,"agent":100,"state":10,"priority":10}.items():
+        for key, n in {"title":140,"body":20000,"project":150,"agent":100,"state":10,"priority":10}.items():
             value=d.get(key,task.get(key))
             if not isinstance(value,str) or len(value)>n:
                 return dict(ok=False,error="invalid")

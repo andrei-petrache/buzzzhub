@@ -12,6 +12,9 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - **Dictate a message** in the chat on the phone (🎤), in browsers that can do it. You see the text before you send it.
 - **Restart BuzzzHub from the phone** (⋯ Options), for example after an update. It checks first that the new code starts, and does not restart while an agent waits for your answer.
 - **Simpler install on Windows.** `install.bat` finds Python even when it is not on PATH, offers to install it when it is missing, and keeps everything in a private `.venv` folder. Run it again any time to repair. The shortcut now also works in folders with letters like ș or ł.
+- Fixed: an agent started in the background could appear under the wrong project, because newer Claude Code versions give it another id than the one asked for.
+- **Long messages**: a chat message can have 50,000 characters (it was 8,000). Above 6,000 the agent gets the start and a file with the whole text.
+- Task descriptions and first requests hold 20,000 characters, and a text that is too long is announced instead of cut in silence. From the phone, an agent that cannot start because its folder is not trusted now says so clearly.
 - Fixed: writing to an agent that had been quiet for more than a day could sometimes answer that the agent does not exist.
 - The timeline now also shows the messages you wrote while the agent was working.
 
