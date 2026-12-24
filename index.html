@@ -11,7 +11,7 @@
 .quick .psec{font-size:12px}
 .ask{flex-wrap:wrap}.ask p{flex:1 1 190px}
 /* opened from a phone (phone.py): what the server refuses there is not shown */
-.on-phone :is(#term,#term2,#a-del,#rv,#rv-send,#rv-x,[data-act=local],[data-act=trash],[data-act=project-new],[data-act=edit],[data-act=ask],[data-act^=classic],[data-act^="mcp:"]){display:none!important}
+.on-phone :is(#term,#term2,#a-del,#rv,#rv-send,#rv-x,[data-act=local],[data-act=trash],[data-act=edit],[data-act=ask],[data-act^=classic],[data-act^="mcp:"]){display:none!important}
 .on-phone :is(input,select,textarea){font-size:16px!important}
 :root{
   --bg:#fbf6ef; --card:#fffdf9; --ink:#3b2f2a; --muted:#8a7a70; --line:#efe3d6;
@@ -2701,7 +2701,7 @@ function renderPanel(){
       <ul class="feed">${a.feed.slice().reverse().map(e => `<li><span class="tm">${hhmm(e.ts)}</span><span class="ic">${ic[e.kind]}</span>
         <span class="${e.kind}">${e.kind==='tool' ? `<b>${esc(e.tool)}</b> ${esc(e.text)}` : esc(e.text)}</span></li>`).join('') || '<li>—</li>'}</ul>` : ''}
       ${PSECS.has('details') ? `<h4>${t('details')}</h4>
-      <div class="kv"><b>${t('k_project')}</b><span><select id="move">${opts}${DATA.remote ? '' : `<option value="__new__">${t('new_project')}</option>`}<option value="" ${a.project==='@other'?'selected':''}>${t('automatic')}</option></select></span>
+      <div class="kv"><b>${t('k_project')}</b><span><select id="move">${opts}<option value="__new__">${t('new_project')}</option><option value="" ${a.project==='@other'?'selected':''}>${t('automatic')}</option></select></span>
         <b>${t('k_folder')}</b><span>${esc(a.cwd)}</span><b>${t('k_branch')}</b><span>${esc(a.branch||'—')}</span>
         <b>${t('k_model')}</b><span>${esc(a.model||'—')}</span><b>${t('k_session')}</b><span>${a.id}</span>
         <b>${t('k_active')}</b><span>${ago(a.age)}</span></div>
@@ -2793,7 +2793,11 @@ function renderPanel(){
     if (e.target.value === '__new__'){
       const name = (prompt(t('new_project_prompt')) || '').trim();
       if (!name){ e.target.value = a.project; return; }
-      await post('/api/project', {id:a.id, name});
+      if (DATA.remote){                                   // a phone may make a project and move an agent, in two steps
+        const r = await manage({op:'proj_create', name});
+        if (!r.ok){ e.target.value = a.project; return toast(r); }
+        await post('/api/assign', {id:a.id, project:r.p.name});
+      } else await post('/api/project', {id:a.id, name});
       return load();
     }
     await post('/api/assign', {id:a.id, project:e.target.value});
@@ -2861,10 +2865,10 @@ function projectForm(p){
   const body = `<label>${t('f_name')}</label><input id="f-name" maxlength="40" value="${esc(pr.name || '')}">
     <div class="row2" style="margin-top:12px"><div><label>${t('f_emoji')}</label><input id="f-emoji" maxlength="4" value="${esc(pr.emoji || '📁')}"></div>
       <div><label>${t('f_color')}</label><input id="f-color" type="color" value="${esc(pr.color || PALETTE[(DATA.projects.length) % PALETTE.length])}"></div>
-      <div><label>${t('f_desc')}</label><input id="f-desc" maxlength="160" value="${esc(pr.description || '')}"></div></div>
+      <div><label>${t('f_desc')}</label><input id="f-desc" maxlength="160" value="${esc(pr.description || '')}"></div></div>` + (DATA.remote ? '' : `
     <label>${t('f_kw')}</label><input id="f-kw" value="${esc((pr.keywords || []).join(', '))}"><p class="note">${t('f_kw_note')}</p>
     <label>${t('f_paths')}</label><input id="f-paths" value="${esc((pr.paths || []).join(', '))}"><p class="note">${t('f_paths_note')}</p>
-    <label>${t('f_brief')}</label><textarea id="f-brief" rows="4" maxlength="1500">${esc(pr.brief || '')}</textarea><p class="note">${t('f_brief_note')}</p>`;
+    <label>${t('f_brief')}</label><textarea id="f-brief" rows="4" maxlength="1500">${esc(pr.brief || '')}</textarea><p class="note">${t('f_brief_note')}</p>`);
   modal(t(p ? 'm_edit_proj' : 'm_new_proj'), body, async m => {
     const r = await manage({op: p ? 'proj_edit' : 'proj_create', project: p ? p.name : '', name: val(m, 'f-name'),
       emoji: val(m, 'f-emoji'), color: val(m, 'f-color'), description: val(m, 'f-desc'),

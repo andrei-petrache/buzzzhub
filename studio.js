@@ -422,7 +422,7 @@ function startStudio(){
     shell.classList.remove('menu');
     if(key==='dismiss'){SEL=null;$('#panel').classList.remove('open');dropLayer();return;}
     if(key==='back')return history.state?.depth>0?history.back():act('page:home');
-    if(DATA.remote&&(['local','trash','project-new','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
+    if(DATA.remote&&(['local','trash','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
     if(key==='router')return DATA.remote?act('page:route'):$('#router').click();
     if(key==='phone')return phoneSettings();
     if(key==='ask-windows')return askWindows();

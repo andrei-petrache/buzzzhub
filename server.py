@@ -2728,6 +2728,8 @@ class H(BaseHTTPRequestHandler):
                         pass
                 return self._json({"ok": ok})
             if op.startswith("proj_"):
+                if self.remote:                     # a new project from the phone: what it is called and looks like
+                    d = {k: d.get(k) for k in ("name", "emoji", "color", "description")}
                 return self._result(manage_project(op, d))
             if op == "agent_new":
                 if self.remote:                     # nobody is at the computer to see a window

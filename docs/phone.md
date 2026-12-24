@@ -19,7 +19,7 @@ The computer must be on and awake, with BuzzzHub open.
 
 ## What a phone can do
 
-See agents, usage, limits and tasks; read an agent's whole chat and write to it, with pictures and files (📎, up to 20 MB each, kept in `cache/attachments` on the computer for 30 days); put it to sleep, compact it, change its model, name or project; start a new agent in the background; search in all conversations; restart BuzzzHub; edit tasks; add, edit, delete and run scheduled tasks.
+See agents, usage, limits and tasks; read an agent's whole chat and write to it, with pictures and files (📎, up to 20 MB each, kept in `cache/attachments` on the computer for 30 days); put it to sleep, compact it, change its model, name or project; make a new project (name, emoji, color, description; the rest of its settings, and deleting it, stay on the computer); start a new agent in the background; search in all conversations; restart BuzzzHub; edit tasks; add, edit, delete and run scheduled tasks.
 
 **A written "yes" is not an approval.** A message to a running agent arrives through another Claude session, and Claude never treats such a message as your consent, for example to publish something. BuzzzHub tells the agent to ask you with a real question; the question appears in the Inbox and your answer there counts as yours.
 

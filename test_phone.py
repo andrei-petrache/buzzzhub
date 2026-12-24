@@ -131,7 +131,7 @@ class Requests(Base):
         for p in ("/api/open", "/api/bridge", "/api/project", "/api/move", "/api/psettings"):
             self.assertEqual(json.loads(self.ask("POST", p, h, {"id": "0" * 36}).text)["msg"], "phone_no", p)
         for op in ("phone_code", "phone_set", "phone_remove", "profile_login", "profile_launch", "mcp_toggle",
-                   "bridge_start", "alerts", "agent_delete", "trash_purge", "proj_delete", "review", "", None, [], {}):
+                   "bridge_start", "alerts", "agent_delete", "trash_purge", "proj_delete", "proj_edit", "proj_merge", "review", "", None, [], {}):
             self.assertEqual(json.loads(self.ask("POST", "/api/manage", h, {"op": op}).text)["msg"], "phone_no", op)
 
     def test_another_site_cannot_use_the_phone(self):
@@ -150,6 +150,16 @@ class Requests(Base):
             self.ask("POST", "/api/manage", h, {"op": "agent_new", "background": False})
         self.assertIs(new.call_args.kwargs["window"], False)
         self.assertIs(new.call_args.args[0]["background"], True)
+
+    def test_phone_makes_a_project(self):
+        h, cfg = dict(PAGE, Cookie=self.paired()), {"projects": []}
+        d = {"op": "proj_create", "name": "Shop", "emoji": "🛒", "color": "#112233", "description": "d", "keywords": "a, b", "paths": "c", "brief": "x"}
+        with mock.patch.object(server, "load_config", return_value=cfg), mock.patch.object(server, "save_config") as save:
+            self.assertTrue(json.loads(self.ask("POST", "/api/manage", h, d).text)["ok"])
+            self.assertEqual(json.loads(self.ask("POST", "/api/manage", h, d).text)["msg"], "proj_exists")
+        save.assert_called_once()
+        self.assertEqual(cfg["projects"], [{"titles": [], "keywords": [], "paths": [], "name": "Shop", "emoji": "🛒",
+                                            "color": "#112233", "description": "d"}])
 
     def test_phone_attaches_files(self):
         sid, data = "a" * 36, b"\x89PNG\r\n" + bytes(range(256)) * 400          # more than an ordinary request may hold
