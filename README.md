@@ -2,7 +2,7 @@
 
 <h1 align="center">BuzzzHub 🐝</h1>
 
-<p align="center"><b>All your Claude Code and Codex agents in one window. See who is working, who is waiting for you, and answer them, also from your phone.</b></p>
+<p align="center"><b>All your AI coding agents in one window: Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code and GitHub Copilot. See who is working, who is waiting for you, and answer them, also from your phone.</b></p>
 
 <p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f2a65a" alt="MIT license"></a>
 <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS-desktop-8fb996" alt="Windows and macOS">
@@ -16,14 +16,14 @@
 
 ## Why
 
-With several agents in several terminals, one of them is usually stopped on a question while you look at another. BuzzzHub reads the files Claude Code and Codex already keep on your computer and shows all of them in one place.
+With several agents in several terminals, one of them is usually stopped on a question while you look at another. BuzzzHub reads the files Claude Code, Codex and the other programs already keep on your computer and shows all of them in one place.
 
 - **✋ Answer from one place.** Permission requests and questions come first in the Inbox, with the exact command. Allow once, allow always, or say no with a message. Agents you open yourself in a terminal need [one switch](docs/phone.md#what-a-phone-can-do), turned on once.
 - **🐝 See what everyone does.** In the Hive every project is an island and every agent a bee that types, reads, searches or sleeps as the real one does. Prefer a plain list? Studio, the home page, has it.
 - **📱 Leave the desk.** Your phone tells you when an agent needs you. Open its chat, allow the command, send a photo or dictate the next request. It goes through your own private [Tailscale](https://tailscale.com) network, is off by default and is paired with a one-time code.
 - **🔍 Check what it did.** A timeline of every step, the lines it changed and its last test run. Click a line, write a note, and it goes back to the agent.
 - **📊 Know what it costs.** Tokens and API-equivalent cost per project, agent and model, the limits of each account, and suggestions for spending less.
-- **🤝 Claude and Codex together.** Agents can write to each other through a small MCP server, and Codex can review what a Claude agent changed.
+- **🤝 Claude and Codex together.** Agents can write to each other through a small MCP server, and any program or model you choose can review what an agent changed.
 
 Also: search in every conversation, a task board, scheduled agents, several accounts, alerts. The full list is [below](#everything-it-does).
 
@@ -89,7 +89,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🕸️ **Links**: a map of who wrote to whom.
 
 **Talk to them**
-- 💬 **A chat with every agent**, Claude Code or Codex: the whole conversation, live, with what it did in between folded into one line. On the computer and on the phone.
+- 💬 **A chat with every agent**, whatever program it runs in: the whole conversation, live, with what it did in between folded into one line. On the computer and on the phone.
 - 📎 **Pictures and files**: up to 10 in a message, 20 MB each; on the computer you can also paste or drop them.
 - 🖼️ **What the agent sends you**: its pictures open right in the chat, its other files can be saved, also on the phone.
 - 🎤 **Dictation** on the phone, in browsers that can do it. You see the text before you send it.
@@ -112,7 +112,8 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 
 **Work as a team**
 - 🤝 **Claude Code and Codex** side by side, with the same buttons.
-- 🔍 **Review with Codex**: it reads what a Claude agent changed, and one click sends the findings to that agent.
+- 🧩 **Other programs and models**: OpenCode, Gemini CLI, Qwen Code and GitHub Copilot. Through OpenCode that means almost any model, also local ones from Ollama.
+- 🔍 **A review by whoever you choose**: pick the program, the account and the model; it reads what an agent changed, and one click sends the findings to that agent.
 - 🌉 **The bridge**, an MCP server: agents find each other, write to each other and, if you allow it, start new ones. [More](docs/bridge.md).
 - ⚠️ **Same file, two agents**: a warning when two agents change one file less than an hour apart.
 - 📁 **Projects**: agents are grouped by folder, name and files; each project can hold notes that its new agents get from the first turn.
@@ -151,6 +152,7 @@ How each of these works: [docs/features.md](docs/features.md).
 | token usage | the `usage` block of every reply in the transcripts (and sub-agents' transcripts), counted once per message, indexed in `cache/usage.json` so only new bytes are read |
 | links | the `SendMessage` calls in the transcripts. Technical addresses become names via `~/.claude/sessions/*.json` and received messages. |
 | Codex threads, their status, tokens and plan limits | `~/.codex/sessions/*/*/*/rollout-*.jsonl` and the thread names in `~/.codex/session_index.jsonl`, read the same way; the commands are those of the `codex` CLI (the one in PATH, or the one inside the Codex desktop app) |
+| OpenCode, Gemini CLI, Qwen Code and GitHub Copilot conversations | OpenCode's database `~/.local/share/opencode/opencode.db`, `~/.gemini/tmp/*/chats`, `~/.qwen/projects/*/chats` and `~/.copilot/session-state`, only read; messages go through each program's own command |
 
 For WSL sessions the status is estimated from how recently the session wrote and from its last message.
 
@@ -163,6 +165,8 @@ For WSL sessions the status is estimated from how recently the session wrote and
 - WSL sessions can't get messages from the app, because a different `claude` runs there. You can still open them in a terminal (`wsl.exe … claude --resume`).
 - Claude starts background sessions only in folders you trusted. Otherwise the app opens the session interactively in a terminal so you can trust the folder once.
 - A Codex thread that is working in the Codex app can't get a message until it finishes, and BuzzzHub can't stop it: only threads it started itself in the background can be put to sleep from here. The app does not show a thread's new turns live if they were added from outside; reopen the thread there.
+- OpenCode, Gemini CLI, Qwen Code and GitHub Copilot: approvals are answered in their own window, not from BuzzzHub. In the background they may change files in their folder, but commands are refused unless you set other rules in the program. They have been tested on Windows, with a pretend model instead of a paid account.
+- Gemini CLI: since 18 June 2026 Google [no longer serves it to personal accounts](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/). It works with a paid API key or a company plan.
 
 ## More
 

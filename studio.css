@@ -77,6 +77,7 @@
 #studio .s-bar{flex:1;position:relative;display:flex;flex-direction:column-reverse;justify-content:flex-start;align-items:stretch;min-width:0;gap:0;border-radius:4px}
 .s-bar>div{background:var(--s-purple)}
 .s-bar>div+div{background:var(--s-cyan)}
+.s-bar>div+div+div{background:var(--s-gold)}
 .s-bar>div:last-of-type,.s-bar>div:first-child:has(+div[style="height:0%"]){border-radius:4px 4px 0 0}
 .s-bar small{font-size:10px;position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);color:var(--muted)}
 .s-bar span{display:none;position:absolute;top:8%;left:0;white-space:nowrap;background:var(--s-side);font-size:12px;padding:9px;border:1px solid var(--line);border-radius:8px;z-index:2;box-shadow:var(--shadow)}
@@ -93,6 +94,7 @@
 .s-agent .s-copy .s-next{color:var(--s-cyan)}
 .s-copy small,.s-rnum small,.s-ticket small{font-size:11.5px;color:var(--muted);font-weight:450}
 .s-engine{color:#f3946a;background:#ed90531b}
+.s-engine.other{color:var(--s-gold);background:#ffbf7017;font-size:11px;font-weight:700}
 .s-engine.cx{color:var(--s-cyan);background:#48d6bf17}
 .s-rnum{text-align:right;font-size:13px;min-width:48px}
 .s-rnum small{display:block}

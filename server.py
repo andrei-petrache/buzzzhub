@@ -42,6 +42,7 @@ if str(HERE) not in sys.path:          # terminal.py / processes.py / usage.py l
     sys.path.insert(0, str(HERE))
 import usage  # noqa: E402  (needs the path above)
 import codex  # noqa: E402
+import engines  # noqa: E402
 import routing  # noqa: E402
 import board  # noqa: E402
 import automation  # noqa: E402
@@ -59,6 +60,7 @@ import asks  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
 import review  # noqa: E402
+import reviews  # noqa: E402
 import signals  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
@@ -679,9 +681,47 @@ def codex_agents(cfg, since, now_t, rng=None):
             "feed": p["feed"], "subagents": subs,
             "usage": {k: v for k, v in u.items() if k != "hours"} if u else None,
             "cache_age": None, "compact": None, "tips": [],
-            "review": None,
         })
     return out, rate
+
+
+def engine_agents(cfg, since, now_t, rng=None):
+    """The conversations of the other programs (engines.py) as agents. Names given here, and what was deleted here, are
+    kept in our own settings: their files are theirs."""
+    shared, names, hidden = cfg.get("shared_folders", []), cfg.get("engine_names") or {}, cfg.get("engine_hidden") or {}
+    out = []
+    for r, kids in engines.threads(since):
+        sid, engine = r["sid"], r["engine"]
+        if sid in hidden:
+            continue
+        p = dict(engines.parse(r))
+        p["title"] = names.get(sid) or p["title"]
+        subs = engines.subagents(kids, now_t)
+        mtime = max([r["mtime"]] + [x["mtime"] for x in subs])
+        stt, activity = codex.status(p, subs, mtime, now_t, "window")
+        bg = engines.running(sid)
+        if bg and stt != "working":
+            stt, activity = "working", {"k": "busy"}
+        u = engines.usage_of(r, kids, rng)
+        live = bg or stt in ("working", "stuck") or engines.in_window(r)
+        out.append({
+            "id": sid, "engine": engine, "engine_name": engines.name(engine), "profile_key": None, "owner": None,
+            "title": p["title"] or p["first"] or ("untitled · " + sid[:6]), "has_title": bool(p["title"]),
+            "project": find_project(sid, p, cfg),
+            "cwd": next((c for c, _ in p["cwds"] if not _generic(c, shared)), p["cwd"]), "cwd_start": p["cwd"],
+            "branch": p["branch"], **_shown_model(sid, p, cfg),
+            "pending": (cfg.get("pending") or {}).get(sid),
+            "wsl": False, "distro": None, "running": bool(live), "live_name": None,
+            "mode": ("background" if bg else "app") if live else None,
+            "pid": engines.BG[sid].pid if bg else None, "job": None,
+            "asks": (activity or {}).get("kind") if stt == "stuck" else None,
+            "mtime": mtime, "age": now_t - mtime, "status": stt, "activity": activity,
+            "last_prompt": p["last_prompt"], "last_text": p["last_text"], "feed": p["feed"], "subagents": subs,
+            "usage": {k: v for k, v in u.items() if k != "hours"} if u else None,
+            "cache_age": None, "compact": None, "tips": [], "run_error": engines.FAILED.get(sid),
+            "native": engines.native_id(r),
+        })
+    return out
 
 
 def state(days, rng=None):
@@ -781,12 +821,10 @@ def state(days, rng=None):
             for m in sent:
                 all_sent.append((a, m))
     codex_list, codex_rate = codex_agents(cfg, since, now_t, rng)
-    agents += codex_list
+    agents += codex_list + engine_agents(cfg, since, now_t, rng)
     for a in agents:
         a.setdefault("engine", "claude")
-        rv = codex.REVIEWS.get(a["id"])
-        if a["engine"] == "claude" and rv:
-            a["review"] = rv
+        a["review"] = reviews.RESULTS.get(a["id"])
     agents, moved = _hide_moved(agents, cfg)
     agents.sort(key=lambda a: a["age"])
     # the alerts look at one day, the page at more: whoever asks for less must not make the older agents unknown
@@ -839,7 +877,8 @@ def state(days, rng=None):
     return {"now": now_t, "projects": projects, "links": link_list, "live_ok": live is not None,
             "overlaps": signals.overlaps(usage.INDEX.files, {a["id"] for a in agents}, now_t),
             "hub_usage": hub, "global_auto_compact": _global_auto_compact(), "trash": trash_list(), "moved": moved, "copied": copied,
-            "codex": {"available": codex.available(), "rate": codex_rate, "models": codex.models()}}
+            "codex": {"available": codex.available(), "rate": codex_rate, "models": codex.models()},
+            "engines": engines.listing(), "reviewer": reviews.clean(cfg.get("reviewer"))}
 
 
 def _global_auto_compact():
@@ -882,14 +921,16 @@ BANNER = {
            "trust": "This folder is not marked as trusted yet: confirm in the terminal, then work as usual.",
            "wsl": "Starting the WSL session…", "left": "You left the session. You can close this window.",
            "new": "A new agent, made from BuzzzHub. Write your first request below.",
-           "codex": "Codex (OpenAI), opened from BuzzzHub. It uses your ChatGPT plan, not the Claude one."},
+           "codex": "Codex (OpenAI), opened from BuzzzHub. It uses your ChatGPT plan, not the Claude one.",
+           "engine": "{name}, opened from BuzzzHub. It uses its own sign-in and its own settings."},
     "ro": {"project": "proiect", "folder": "folder", "session": "sesiune",
            "attach": "Ești în sesiunea care rulează în fundal. Dacă închizi fereastra, agentul merge mai departe; "
                      "îl poți redeschide oricând din BuzzzHub.",
            "trust": "Folderul nu e încă marcat ca sigur: confirmă în terminal, apoi lucrezi normal.",
            "wsl": "Pornesc sesiunea din WSL…", "left": "Ai ieșit din sesiune. Poți închide fereastra.",
            "new": "Agent nou, făcut din BuzzzHub. Scrie mai jos prima cerere.",
-           "codex": "Codex (OpenAI), deschis din BuzzzHub. Folosește abonamentul ChatGPT, nu pe cel Claude."},
+           "codex": "Codex (OpenAI), deschis din BuzzzHub. Folosește abonamentul ChatGPT, nu pe cel Claude.",
+           "engine": "{name}, deschis din BuzzzHub. Folosește contul și setările lui."},
 }
 
 
@@ -1167,6 +1208,8 @@ def set_model(sid, model, effort, lang="en", window=True):
         return False, "not_found", {}
     if a.get("engine") == "codex":
         return codex_model(a, model, effort)
+    if a.get("engine") in engines.ENGINES:
+        return engine_model(a, model)
     if a["wsl"]:
         return False, "wsl_no_model", {}
     model = model if model in MODELS else None
@@ -1218,6 +1261,8 @@ def send(sid, text, lang="en"):
         return False, "not_found", {}
     if a.get("engine") == "codex":
         return (codex_send(a, text.strip()) if text.strip() else (False, "empty", {}))
+    if a.get("engine") in engines.ENGINES:
+        return (engine_send(a, text.strip()) if text.strip() else (False, "empty", {}))
     if not CLAUDE:
         return False, "no_claude", {}
     if a["wsl"]:
@@ -1275,6 +1320,8 @@ def _put_to_sleep(sid):
         return False, "not_found", {}
     if a.get("engine") == "codex":
         return codex_sleep(a)
+    if a.get("engine") in engines.ENGINES:
+        return engine_sleep(a)
     if not a["running"]:
         return False, "already_asleep", {}
     if a["mode"] == "background":
@@ -1333,6 +1380,8 @@ def open_in_terminal(sid, text="", lang="en", a=None):
         return False, "not_found", {}
     if a.get("engine") == "codex":
         return codex_open(a, (text or "").strip(), lang)
+    if a.get("engine") in engines.ENGINES:
+        return engine_open(a, (text or "").strip(), lang)
     if not CLAUDE and not a["wsl"]:
         return False, "no_claude", {}
     pref = load_config().get("terminal", "auto")
@@ -1542,27 +1591,213 @@ def codex_delete(a):
     return True, "agent_deleted", {"name": a["title"]}
 
 
-def review_with_codex(sid):
+# ---------------------------------------------------------------- the other programs (engines.py)
+def _engine_guard(a):
+    engine = a["engine"]
+    if not engines.exe(engine):
+        return False, "eng_missing", {"name": engines.name(engine), "install": engines.ENGINES[engine]["install"]}
+    if engines.running(a["id"]):
+        return False, "eng_running", {"name": engines.name(engine)}
+    r = engines.refs().get(a["id"])
+    if not r:
+        return False, "not_found", {}
+    if a["status"] in ("working", "stuck") or engines.in_window(r):       # two at once would tear the conversation apart
+        return False, "eng_busy", {"name": engines.name(engine)}
+    return None
+
+
+def _engine_cwd(a):
+    return next((c for c in (a.get("cwd_start"), a.get("cwd")) if c and Path(c).is_dir()), None)
+
+
+def engine_send(a, text):
+    if g := _engine_guard(a):
+        return g
+    cwd = _engine_cwd(a)
+    if not cwd:                                      # these programs find a conversation only from its own folder
+        return False, "no_folder", {"dir": a.get("cwd") or "?"}
+    ok, code, params = engines.resume(engines.refs()[a["id"]], text, cwd, _codex_choice(a["id"]).get("model"))
+    if ok:
+        _pending_done(a["id"])
+        log_message(a, text, a["engine"])
+    return ok, code, params
+
+
+def _engine_window(a, command, lang):
+    import terminal
+    b, pref = BANNER[lang], load_config().get("terminal", "auto")
+    if terminal.pick(pref) in ("wt", "cmd"):
+        command = ["call"] + command                 # a .cmd started from a .cmd does not come back without it
+    return terminal.open_window(a["id"], a["title"], _banner(a, lang, b["engine"].format(name=engines.name(a["engine"]))),
+                                command, a["cwd_start"], pref, b["left"], {"PWD": a["cwd_start"]} if os.name == "nt" else None)
+
+
+def _bash_window():
+    import terminal
+    return terminal.pick(load_config().get("terminal", "auto")) not in ("wt", "cmd")
+
+
+def engine_open(a, text, lang):
+    if g := _engine_guard(a):
+        return g
+    if text and not _bash_window():                  # a .cmd file would read the text as a command: it goes the safe way
+        return engine_send(a, text)
+    cwd, r = _engine_cwd(a), engines.refs()[a["id"]]
+    native = engines.native_id(r)
+    if not cwd or not native:
+        return False, "no_folder", {"dir": a.get("cwd") or "?"}
+    ok, term = _engine_window(dict(a, cwd_start=cwd), engines.window(
+        a["engine"], native=native, model=_codex_choice(a["id"]).get("model"), text=text), lang)
+    if not ok:
+        return False, "term_failed", {"err": term}
+    _pending_done(a["id"])
+    if text:
+        log_message(a, text, "terminal")
+    return True, "opened", {"term": term}
+
+
+def engine_sleep(a):
+    if engines.stop(a["id"]):
+        return True, "slept", {}
+    return False, ("eng_window" if a.get("running") else "already_asleep"), {"name": engines.name(a["engine"])}
+
+
+def engine_model(a, model):
+    if not engines.model_ok(model):
+        return False, "eng_model" if model else "nothing_to_change", {}
+    cfg = load_config()
+    cfg.setdefault("choice", {})[a["id"]] = {"model": model}
+    cfg.setdefault("pending", {})[a["id"]] = {"model": model}
+    save_config(cfg)
+    return True, "model_pending", {}
+
+
+def _engine_name(sid, name, project, model=None):
+    cfg = load_config()
+    cfg.setdefault("engine_names", {})[sid] = name
+    if project != OTHER:
+        cfg.setdefault("assignments", {})[sid] = project
+    if model:
+        cfg.setdefault("choice", {})[sid] = {"model": model, "t": time.time()}
+    save_config(cfg)
+
+
+def _engine_watch_new(engine, folder, t0, name, project, model):
+    """OpenCode gives a conversation its id only when you write the first message in its window: find it, then name it."""
+    before = set(engines.refs(True))
+
+    def run():
+        for _ in range(180):
+            time.sleep(2)
+            for sid, r in engines.refs().items():
+                if sid not in before and r["engine"] == engine and not r["parent"] and r["mtime"] >= t0 - 5 \
+                        and norm(r["cwd"] or "").replace("\\", "/").rstrip("/") == norm(folder).replace("\\", "/").rstrip("/"):
+                    return _engine_name(sid, name, project, model)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def engine_new(d, name, folder, text, project, lang, window=True):
+    import uuid
+    engine = d["engine"]
+    prog = engines.name(engine)
+    if not engines.exe(engine):
+        return False, "eng_missing", {"name": prog, "install": engines.ENGINES[engine]["install"]}
+    model = engines.model_ok(d.get("model"))
+    if d.get("model") and not model:
+        return False, "eng_model", {}
+    folder = str(Path(folder).resolve())
+    a = {"id": "-", "title": name, "project": project, "cwd": folder, "cwd_start": folder, "engine": engine}
+    if text and (d.get("background") or not _bash_window()):
+        sid, code, params = engines.begin(engine, text, folder, model, d.get("look") is True)
+        if not sid:
+            return False, code, params
+        _engine_name(sid, name, project, model)
+        log_message(dict(a, id=sid), text, engine)
+        return True, "agent_bg", {"name": name, "id": sid}
+    if not window:
+        return False, "not_started", {"out": prog}
+    new, t0 = None if engine == "opencode" else str(uuid.uuid4()), time.time()
+    if new:
+        _engine_name(new, name, project, model)
+    else:
+        _engine_watch_new(engine, folder, t0, name, project, model)
+    ok, term = _engine_window(dict(a, id=new or f"{int(t0)}-opencode"), engines.window(engine, new=new, model=model, text=text), lang)
+    if not ok:
+        return False, "term_failed", {"err": term}
+    return True, ("agent_term_msg" if text else "agent_term"), {"name": name, **({"id": new} if new else {})}
+
+
+def engine_delete(a):
+    """Out of BuzzzHub only: the conversation stays in the program it belongs to."""
+    if engines.running(a["id"]):
+        engines.stop(a["id"])
+    elif a["running"]:
+        return False, "eng_busy", {"name": engines.name(a["engine"])}
+    sid, cfg = a["id"], load_config()
+    dest = TRASH / sid
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "meta.json").write_text(json.dumps({"id": sid, "title": a["title"], "project": a["project"], "engine": a["engine"],
+                                                "t": time.time()}, ensure_ascii=False), encoding="utf-8")
+    cfg.setdefault("engine_hidden", {})[sid] = time.time()
+    save_config(cfg)
+    _latest.pop(sid, None)
+    return True, "agent_deleted", {"name": a["title"]}
+
+
+def _hide_conversation(sid):
+    cfg = load_config()
+    cfg.setdefault("engine_hidden", {})[sid] = time.time()
+    save_config(cfg)
+
+
+# ---------------------------------------------------------------- 🔍 a review by whoever the user picks
+def review_agent(sid, d, lang="en"):
+    """d: {engine, account, model, remember}. Without an engine: the reviewer the user kept, if any."""
     a = _latest.get(sid)
     if not a:
         return False, "not_found", {}
-    if a.get("engine") == "codex" or a["wsl"]:
-        return False, "review_claude_only", {}
+    cfg = load_config()
+    who = reviews.clean(d if d.get("engine") else cfg.get("reviewer"))
+    if not who:
+        return False, "review_who", {}
+    if a["wsl"]:
+        return False, "review_wsl", {}
     cwd = next((c for c in (a.get("cwd"), a.get("cwd_start")) if c and Path(c).is_dir()), None)
     if not cwd:
         return False, "no_folder", {"dir": a.get("cwd") or "?"}
-    return codex.review(sid, cwd)
+    by, home = {"claude": "Claude", "codex": "Codex"}.get(who["engine"]) or engines.name(who["engine"]), None
+    if who["engine"] == "claude":
+        if who["model"] and who["model"] not in MODELS:
+            return False, "eng_model", {}
+        if who["account"]:
+            try:
+                p = next(p for p in routing.profiles() if p["engine"] == "claude" and p["name"] == who["account"])
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+                return False, "no_account", {}
+            if p.get("paused"):
+                return False, "account_paused", {}
+            home = None if p["home"] == moving.MAIN.resolve() else str(p["home"])
+            by += f" ({who['account']})"
+    if who["model"]:
+        by += " · " + who["model"]
+    if d.get("engine") and d.get("remember") is not None:
+        if d["remember"] is True:
+            cfg["reviewer"] = who
+        elif reviews.clean(cfg.get("reviewer")) == who:      # another one, for once, leaves the kept one alone
+            cfg.pop("reviewer", None)
+        save_config(cfg)
+    return reviews.start(sid, cwd, who, by, CLAUDE, _env({"id": "", "home": home}), _lang(lang), _hide_conversation)
 
 
 def review_to_agent(sid, lang="en"):
-    """Sends Codex's review to the Claude agent it was made for."""
-    rv = codex.REVIEWS.get(sid) or {}
+    """Sends the review to the agent it was made for."""
+    rv = reviews.RESULTS.get(sid) or {}
     if rv.get("state") != "done":
         return False, "not_found", {}
-    head = {"en": "Codex (OpenAI) reviewed your recent changes. Check each point, fix what is right, "
+    head = {"en": "{by} reviewed your recent changes. Check each point, fix what is right, "
                   "say briefly which ones you disagree with and why:",
-            "ro": "Codex (OpenAI) ți-a verificat modificările recente. Verifică fiecare punct, repară ce e corect "
-                  "și spune pe scurt cu care nu ești de acord și de ce:"}[_lang(lang)]
+            "ro": "{by} ți-a verificat modificările recente. Verifică fiecare punct, repară ce e corect "
+                  "și spune pe scurt cu care nu ești de acord și de ce:"}[_lang(lang)].format(by=rv["by"])
     ok, code, params = send(sid, head + "\n\n" + rv["text"], lang)
     if ok:
         rv["sent"] = time.time()
@@ -1583,6 +1818,20 @@ def move(sid, account, way, lang="en", text=""):
         return False, "not_found", {}
     if a["wsl"]:
         return False, "wsl_no_move", {}
+    if account.startswith("@"):                      # another program: it has no profile, only its own sign-in
+        engine = account[1:]
+        if engine not in engines.ENGINES or not engines.exe(engine):
+            return False, "mv_no_account", {}
+        if engine == a["engine"]:
+            return False, "mv_same", {}
+        if bridge_start.given_mode(sid) not in (None, "acceptEdits"):
+            return False, "mv_rights", {"name": engines.name(engine)}
+        if not _moving.acquire(False):
+            return False, "mv_busy", {}
+        try:
+            return _move_summary(a, {"name": engines.name(engine), "engine": engine}, None, lang, text)
+        finally:
+            _moving.release()
     try:
         p = next(x for x in routing.profiles() if x["name"] == account)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
@@ -1596,7 +1845,7 @@ def move(sid, account, way, lang="en", text=""):
         return False, "mv_no_account", {}
     if accounts.lookup(p, CLAUDE).get("kind") not in ("signed", "api", "retry"):
         return False, "mv_signed_out", {"to": account}
-    if way == "full" and (cx or app or p["engine"] != "claude"):
+    if way == "full" and (a["engine"] != "claude" or app or p["engine"] != "claude"):
         return False, "mv_summary_only", {}
     if not _moving.acquire(False):
         return False, "mv_busy", {}
@@ -1664,26 +1913,37 @@ def _move_full(a, p, home, lang, text):
 
 def _move_summary(a, p, home, lang, text):
     sid, cx = a["id"], a.get("engine") == "codex"
+    other = a.get("engine") in engines.ENGINES
     app = a.get("app") == "claude-desktop"
-    if a["status"] == "working" and (cx or app):     # it cannot be stopped from here
+    if other and engines.running(sid):
+        engines.stop(sid)
+        time.sleep(1)
+    elif a["status"] == "working" and (cx or app or other):       # it cannot be stopped from here
         return False, "mv_working", {}
-    f = next((x for x in codex.all_files() if x.stem.endswith(sid)), None) if cx else _transcript(sid)
-    if not f:
+    said = engines.handoff(sid) if other else None
+    f = a["engine_name"] if other else \
+        next((x for x in codex.all_files() if x.stem.endswith(sid)), None) if cx else _transcript(sid)
+    if not f or other and not said:
         return False, "not_found", {}
     # the new agent starts to work at once, so the old one stops first: two in one folder would step on each other,
     # and only then are its last steps in the file
-    if not cx and not app and (refused := _stop_for_move(a)):
+    if not cx and not app and not other and (refused := _stop_for_move(a)):
         return refused
     try:
-        note, text = moving.handoff(a, f, user_text, _lang(lang), text)
+        note, text = moving.handoff(a, f, user_text, _lang(lang), text, said)
+        if p["engine"] in engines.ENGINES:           # these may read only their own folder: they get the notes themselves
+            text = note.read_text(encoding="utf-8") + "\n\n" + text.replace(str(note), {
+                "en": "the notes above", "ro": "notele de mai sus"}[_lang(lang)])
     except (OSError, ValueError) as e:
         return False, "mv_failed", {"err": str(e)}
     folder = a.get("cwd") if a.get("cwd") and Path(a["cwd"]).is_dir() else _launch_dir(a)
     d = {"name": short(a["title"], 60), "folder": folder, "text": text,
          "engine": p["engine"], "project": a["project"]}
+    if p["engine"] in engines.ENGINES:
+        d["background"] = True
     if p["engine"] == a.get("engine", "claude"):
         d.update(model=a.get("model"), effort=a.get("effort"))
-    flags, more = [] if p["engine"] == "codex" else ["--add-dir=" + str(note.parent)], {}
+    flags, more = ["--add-dir=" + str(note.parent)] if p["engine"] == "claude" else [], {}
     mode = bridge_start.given_mode(sid)              # started by an agent: the move gives it no more rights
     if mode and p["engine"] == "codex":
         more = dict(sandbox=bridge_start.sandbox_for(mode), found=lambda new: bridge_start.moved(new, "codex", mode))
@@ -1699,7 +1959,7 @@ def _move_summary(a, p, home, lang, text):
     cfg.setdefault("handed", {})[sid] = {"to": p["name"], "t": time.time()}
     save_config(cfg)
     _latest.pop(sid, None)
-    return True, "mv_handed_app" if app or cx else "mv_handed", {"name": d["name"], "to": p["name"]}
+    return True, "mv_handed_app" if app or cx or other else "mv_handed", {"name": d["name"], "to": p["name"]}
 
 
 HANDED_GRACE = 120                                   # s: written to later than this after the move = used again
@@ -1900,8 +2160,8 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     (see codex_new)."""
     import terminal
     import uuid
-    codex_engine = d.get("engine") == "codex"
-    if not CLAUDE and not codex_engine:
+    codex_engine, other = d.get("engine") == "codex", d.get("engine") in engines.ENGINES
+    if not CLAUDE and not codex_engine and not other:
         return False, "no_claude", {}
     lang = _lang(lang)
     b = BANNER[lang]
@@ -1912,7 +2172,7 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     if not Path(folder).is_dir():
         return False, "no_folder", {"dir": folder}
     text = str(d.get("text") or "").strip()
-    if len(text) > FIRST_MAX:                        # said, never cut in silence
+    if len(text) > FIRST_MAX and not other:          # said, never cut in silence
         return False, "text_long", {"n": len(text), "max": FIRST_MAX}
     sid = str(uuid.uuid4())
     cfg = load_config()
@@ -1922,8 +2182,11 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     else:
         project = OTHER
     card = project_card(project, cfg)
-    if codex_engine:
+    if codex_engine or other:
         text = f"{card}\n\n{text}" if card and text else text
+    if other:
+        return engine_new(d, name, folder, text, project, lang, window)
+    if codex_engine:
         return codex_new(d, name, folder, text, project, lang, window, sandbox, found)
     ch = {k: v for k, v in (("model", d.get("model") if d.get("model") in MODELS else None),
                             ("effort", d.get("effort") if d.get("effort") in EFFORTS else None)) if v}
@@ -1972,7 +2235,7 @@ def agent_new(d, lang="en", window=True):
     """➕ New agent from the interface. d["account"]: a Claude profile name, "" = the default account.
     Codex always uses its own account."""
     name, home = d.get("account") or "", None
-    if name and d.get("engine") != "codex":
+    if name and d.get("engine") not in ("codex", *engines.ENGINES):
         try:
             p = next((p for p in routing.profiles() if p["engine"] == "claude" and p["name"] == name), None)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -2004,6 +2267,8 @@ def agent_timeline(sid):
     a = _latest.get(sid)
     if not a:
         return {"ok": False}
+    if a["engine"] in engines.ENGINES:
+        return dict(engines.read_timeline(sid) or {}, ok=True)
     try:
         f = next((x for x in codex.all_files() if x.stem.endswith(sid)), None) if a["engine"] == "codex" else _transcript(sid)
         out = timeline.read(f, a["engine"]) if f else None
@@ -2029,6 +2294,9 @@ def agent_chat(sid, sig="", more=False):
     if not a:
         return {"ok": False}
     out = {"ok": True, "asks": [r for r in asks.snapshot() if r["sid"] == sid]}
+    if a["engine"] in engines.ENGINES:
+        got = engines.chat(sid, sig, more)
+        return dict(out, **got) if got else {"ok": False}
     try:
         f = next((x for x in codex.all_files() if x.stem.endswith(sid)), None) if a["engine"] == "codex" else _transcript(sid)
         if not f:
@@ -2088,6 +2356,10 @@ def edit_agent(sid, d):
     name = short(d.get("name"), 60)
     if name and name != a["title"] and a.get("engine") == "codex":
         codex.rename(sid, name)
+    elif name and name != a["title"] and a.get("engine") in engines.ENGINES:
+        cfg = load_config()
+        cfg.setdefault("engine_names", {})[sid] = name
+        save_config(cfg)
     elif name and name != a["title"]:
         f = _transcript(sid)
         if not f:
@@ -2116,6 +2388,8 @@ def delete_agent(sid):
         return False, "not_found", {}
     if a.get("engine") == "codex":
         return codex_delete(a)
+    if a.get("engine") in engines.ENGINES:
+        return engine_delete(a)
     if a["running"]:
         if a["wsl"]:
             return False, "wsl_running", {}
@@ -2172,6 +2446,14 @@ def manage_trash(op, sid):
         meta = json.loads((dest / "meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False, "not_found", {}
+    if meta.get("engine") in engines.ENGINES:
+        if op == "trash_restore":
+            cfg = load_config()
+            (cfg.get("engine_hidden") or {}).pop(sid, None)
+            save_config(cfg)
+        shutil.rmtree(dest, ignore_errors=True)
+        return True, ("trash_restored" if op == "trash_restore" else "eng_purged"), {
+            "name": meta.get("title"), "prog": engines.name(meta["engine"])}
     if meta.get("engine") == "codex":                 # Codex keeps the thread archived; we only hold a note
         ok, out = codex.cli(["delete", "--force", sid] if op == "trash_purge" else ["unarchive", sid])
         if not ok and "not found" not in out.lower():
@@ -2427,7 +2709,9 @@ def bridge(d):
         return {"ok": True, "info": f"Delivered to {a['title']} ({a.get('engine', 'claude')}): {code}."}
     extra = f" The text is saved in {params['file']}; the user can paste it into the thread." if params.get("file") else ""
     why = {"codex_locked": "the Codex app holds this thread, so Codex cannot take a message now",
-           "codex_busy": "it is working right now", "codex_running": "a BuzzzHub message is still running"}.get(code, code)
+           "codex_busy": "it is working right now", "codex_running": "a BuzzzHub message is still running",
+           "eng_busy": "it is working or open in a window right now", "eng_running": "a BuzzzHub message is still running",
+           "eng_missing": "its program is not installed"}.get(code, code)
     return {"ok": False, "error": f"NOT delivered to {a['title']}: {why} {params.get('err') or ''}.{extra}".replace(" .", ".")}
 
 
@@ -2656,6 +2940,11 @@ class H(BaseHTTPRequestHandler):
                                  history=[r for r in watch.history() if not r.get("hidden")])
             out["range"] = {"from": rng[0], "to": rng[1], "step": rng[2]}
             return self._json(out)
+        if self.path == "/api/engines":              # asks the programs themselves: only when the page needs it
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.engines())
+            return self._json({"ok": True, "engines": engines.listing(True)})
         if self.path.startswith("/api/review?"):
             q = parse_qs(self.path.split("?", 1)[1])
             if "--demo" in sys.argv:
@@ -2895,11 +3184,12 @@ class H(BaseHTTPRequestHandler):
             if op == "moved_show":
                 return self._result(show_moved(sid))
             if op == "review":
-                return self._result(review_with_codex(sid))
+                return self._result(review_agent(sid, d, str(d.get("lang", "en"))))
             if op == "review_send":
                 return self._result(review_to_agent(sid, str(d.get("lang", "en"))))
             if op == "review_close":
-                codex.REVIEWS.pop(sid, None)
+                if (reviews.RESULTS.get(sid) or {}).get("state") != "running":
+                    reviews.RESULTS.pop(sid, None)
                 return self._result((True, "", {}))
             return self.send_error(400)
         if self.path == "/api/psettings":

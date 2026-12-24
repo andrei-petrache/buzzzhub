@@ -358,6 +358,12 @@ class Index:
                 self._dirty = True
             return s
 
+    def put(self, key, s):
+        """The state of a conversation that another program keeps (engines.py counts it)."""
+        with self.lock:
+            self.files[key] = s
+            self._dirty = True
+
     def dirs(self, path: Path, st=None):
         """[(folder, files read or edited there)], most used first."""
         return sorted(((self.file(path, st) or {}).get("dirs") or {}).items(), key=lambda kv: -kv[1])

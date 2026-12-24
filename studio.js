@@ -48,7 +48,7 @@ function startStudio(){
   const dot=(color='var(--s-ok)')=>`<i class="s-dot" style="background:${color}"></i>`;
   const button=(act,body,cls='',title='')=>`<button class="${cls}" data-act="${e(act)}" ${title?`title="${e(title)}" aria-label="${e(title)}"`:''}>${body}</button>`;
   const tag=(a)=>a.asks?`<span class="s-tag asks">${dot('currentColor')}${L('Așteaptă răspuns','Needs you')}</span>`:`<span class="s-tag ${a.status}">${dot('currentColor')}${states()[a.status]||e(a.status)}</span>`;
-  const brand=a=>`<span class="s-engine ${a.engine==='codex'?'cx':''}" title="${e(a.engine)}">${a.engine==='codex'?i('stack',17):'<svg width="18" height="18" viewBox="0 0 20 20">'+Array.from({length:12},(_,k)=>`<path d="M10 7V1.6" transform="rotate(${30*k} 10 10)" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`).join('')+'</svg>'}</span>`;
+  const brand=a=>isOther(a)?`<span class="s-engine other" title="${e(engName(a.engine))}">${e({opencode:'OC',gemini:'Ge',qwen:'Qw',copilot:'Co'}[a.engine]||a.engine.slice(0,2))}</span>`:`<span class="s-engine ${a.engine==='codex'?'cx':''}" title="${e(a.engine)}">${a.engine==='codex'?i('stack',17):'<svg width="18" height="18" viewBox="0 0 20 20">'+Array.from({length:12},(_,k)=>`<path d="M10 7V1.6" transform="rotate(${30*k} 10 10)" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`).join('')+'</svg>'}</span>`;
   const shell=document.createElement('div');shell.id='studio';
   document.body.insertBefore(shell,$('#main'));
   shell.innerHTML=`<div id="s-side"></div><div id="s-top"></div><div id="s-body"></div><button id="s-shade" data-act="dismiss" aria-label="Close"></button>`;
@@ -115,7 +115,7 @@ function startStudio(){
       else if(looping(m)){label=L('Eroare repetată','Repeated error')+' × '+m.loop.n;level=0;}
       else if(m.burn>=limit()){label=fmtTok(m.burn)+' '+L('tokeni / min','tokens / min');icon='bolt';}
       else if(quiet(a)){label=L('Fără activitate de ','No activity for ')+Math.round(a.age/60)+' min · '+activity(a);icon='clock';}
-      else if(a.review?.state==='done'){label=L('Raportul Codex este gata','Codex review ready');icon='check';level=2;}
+      else if(a.review?.state==='done'){label=L('Verificarea e gata: ','Review ready: ')+(a.review.by||'');icon='check';level=2;}
       else if(a.running&&acc.warn){label=acc.text;}
       if(label)hits.push({act:'agent:'+a.id,title:a.title,detail:label,icon,level,age:a.age});
     }
@@ -167,13 +167,15 @@ function startStudio(){
       ${hits.length?hits.slice(0,max||hits.length).map(x=>button(x.act,`<span class="s-reason lev${x.level}">${i(x.icon)}</span><span class="s-copy"><b>${e(x.title)}</b><small>${e(x.detail)}</small></span>${i('right',16)}`,'s-issue',x.title+' · '+x.detail)).join(''):empty(L('Nu sunt blocaje sau decizii în așteptare.','No pending decisions or blockers.'))}</section>`;
   }
   function chart(list){
-    const bins=Array.from({length:24},(_,j)=>['claude','codex'].map(engine=>list.reduce((v,a)=>v+(a.engine===engine?(a.usage?.spark?.[j]||0):0),0)));
-    const max=Math.max(1,...bins.map(([a,b])=>a+b)),now=DATA.now||Date.now()/1000;
-    const legend=['Claude','Codex'].map((name,k)=>`<span>${dot(k?'var(--s-cyan)':'var(--s-purple)')}${name} <b>${fmtTok(bins.reduce((v,r)=>v+r[k],0))}</b></span>`).join('');
+    const kind=a=>isOther(a)?2:a.engine==='codex'?1:0,names=['Claude','Codex',L('Alte programe','Other programs')];
+    const all=Array.from({length:24},(_,j)=>list.reduce((v,a)=>{v[kind(a)]+=a.usage?.spark?.[j]||0;return v;},[0,0,0]));
+    const shown=[0,1,2].filter(k=>k<2||all.some(r=>r[2])),bins=all.map(r=>shown.map(k=>r[k]));
+    const max=Math.max(1,...bins.map(r=>r.reduce((a,b)=>a+b))),now=DATA.now||Date.now()/1000;
+    const legend=shown.map(k=>`<span>${dot(['var(--s-purple)','var(--s-cyan)','var(--s-gold)'][k])}${names[k]} <b>${fmtTok(bins.reduce((v,r)=>v+r[k],0))}</b></span>`).join('');
     return `<section class="s-card s-chart">${head(L('Consum de tokeni','Token usage'),page==='chart'?'classic-usage':'page:chart',L('Detalii','Details'))}
       <div class="s-legend">${legend}<span>24 h</span></div>
       <div class="s-plot">${[1,.5,0].map(n=>`<div class="s-gridline" style="top:${(1-n)*100}%"><span>${fmtTok(max===1?0:max*n)}</span></div>`).join('')}
-      ${bins.map(([a,b],k)=>{const hour=time(Math.floor((now-(23-k)*3600)/3600)*3600);return `<button data-act="hour:${k}" class="s-bar" aria-label="${hour} Claude ${a}, Codex ${b}"><div style="height:${100*a/max}%"></div><div style="height:${100*b/max}%"></div><span>${hour}<br>Claude ${fmtTok(a)}<br>Codex ${fmtTok(b)}</span><small>${k%4===0||k===23?hour:''}</small></button>`;}).join('')}</div></section>`;
+      ${bins.map((r,k)=>{const hour=time(Math.floor((now-(23-k)*3600)/3600)*3600);return `<button data-act="hour:${k}" class="s-bar" aria-label="${hour} ${r.map((v,n)=>names[n]+' '+v).join(', ')}">${r.map(v=>`<div style="height:${100*v/max}%"></div>`).join('')}<span>${hour}${r.map((v,n)=>`<br>${names[n]} ${fmtTok(v)}`).join('')}</span><small>${k%4===0||k===23?hour:''}</small></button>`;}).join('')}</div></section>`;
   }
   let refreshing=false;
   async function refreshLimits(){

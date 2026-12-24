@@ -21,7 +21,7 @@ VERSION = "1.1"
 
 TOOLS = [
     {"name": "list_agents",
-     "description": "Lists the AI agents BuzzzHub sees on this computer (Claude Code and Codex sessions): name, engine, "
+     "description": "Lists the AI agents BuzzzHub sees on this computer (Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code and GitHub Copilot sessions): name, engine, "
                     "project and status. Use it to find who to write to.",
      "inputSchema": {"type": "object", "properties": {
          "project": {"type": "string", "description": "Only agents of this project (optional)."}}}},
@@ -32,7 +32,7 @@ TOOLS = [
          "agent": {"type": "string", "description": "An agent's name as list_agents shows it, or its session id."},
          "project": {"type": "string", "description": "A project's name (used when agent is not given)."}}}},
     {"name": "send_to_agent",
-     "description": "Sends a message to another agent through BuzzzHub (Claude or Codex). It arrives as a new request "
+     "description": "Sends a message to another agent through BuzzzHub, whatever program it runs in. It arrives as a new request "
                     "in that agent's conversation and may wake it up, so write only when you need it: one clear "
                     "request with the context it needs, no thanks or acknowledgements. Its answer is not returned here; "
                     "ask it to write back with this same tool if you need one.",

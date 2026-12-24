@@ -12,6 +12,7 @@ from pathlib import Path
 
 import accounts
 import bridge_start
+import engines
 import routing
 
 STATE = Path(__file__).resolve().parent / "cache" / "schedules.json"
@@ -100,6 +101,15 @@ def pick(s, profiles, rows):
 def run(s, claude, new_agent, is_signed=None):
     """Starts the agent now. Returns {"ok", "msg", "id"?, "account"?}."""
     now = time.time()
+    if (s.get("account") or "").startswith("@"):         # one of the other programs, with its own sign-in
+        engine = s["account"][1:]
+        if engine not in engines.ENGINES or not engines.exe(engine):
+            return {"ok": False, "msg": "its program is no longer installed", "account": engine}
+        ok, code, params = new_agent(
+            {"name": f"⏰ {s['name']}"[:60], "folder": s["folder"], "text": s["text"], "engine": engine, "background": True,
+             "project": s.get("project") or "", "look": s["mode"] != "acceptEdits"}, "en", window=False)
+        return {"ok": ok, "msg": "started" if ok else f"{code} {params.get('err') or ''}".strip(), "id": params.get("id"),
+                "account": engines.name(engine)}
     profiles = bridge_start._profiles()
     try:
         rows = {p["name"]: routing.inspect_profile(p, now) for p in profiles

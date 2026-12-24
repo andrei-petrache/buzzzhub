@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import codex
+import engines
 import timeline
 from usage import _ts
 
@@ -95,6 +96,26 @@ def _read(db, path, sid, read, pos):
             db.commit()
 
 
+OTHER = "program:"
+
+
+def _programs(db, known):
+    """The conversations of the other programs are not kept in files that only grow: a changed one is read again whole."""
+    now = {OTHER + sid: r for sid, r in engines.refs(True).items()}
+    for key, (sid, _) in known.items():
+        if key.startswith(OTHER) and key not in now:
+            db.execute("delete from files where path=?", (key,))
+            db.execute("delete from said where sid=?", (sid,))
+    for key, r in now.items():
+        mark = int(r["mtime"] * 1000)
+        if (known.get(key) or (0, 0))[1] != mark:
+            db.execute("delete from said where sid=?", (r["sid"],))
+            db.executemany("insert into said(text, sid, t, me) values(?,?,?,?)",
+                           [(s, r["sid"], t, me) for t, s, me in engines.said(r)])
+            db.execute("insert or replace into files values(?,?,?)", (key, r["sid"], mark))
+    db.commit()
+
+
 def update(roots):
     """Reads what is new. One at a time; another call meanwhile returns at once."""
     if not _lock.acquire(blocking=False):
@@ -106,7 +127,10 @@ def update(roots):
         db = _db()
         try:
             known = {p: (sid, pos) for p, sid, pos in db.execute("select path, sid, pos from files")}
+            _programs(db, known)
             for p, (sid, _) in known.items():
+                if p.startswith(OTHER):
+                    continue
                 if p not in files:                      # deleted, or moved with its agent
                     db.execute("delete from files where path=?", (p,))
                     db.execute("delete from said where sid=?", (sid,))

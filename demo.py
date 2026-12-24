@@ -248,6 +248,14 @@ def state():
                      (90, "text", "Adding tests for partial and double refunds.", None)],
                     mode="app", use=_usage(6, 14, 140, model="gpt-6.2-sol", shape=(0, 2, 4, 3))),
              engine="codex", model="gpt-6.2-sol", effort="high", job=None, live_name=None, cache_age=None),
+        dict(_agent(_id(11), "translate", P, "waiting", {"k": "idle", "mode": "background"}, 1300,
+                    "translate the checkout page into German and French",
+                    "Both languages are in. Two German buttons are longer than their box.",
+                    [(1300, "text", "Both languages are in. Two German buttons are longer than their box.", None),
+                     (1400, "tool", "locales/fr.json", "Write"), (1500, "tool", "locales/de.json", "Write")],
+                    running=False, use=_usage(0, 8, 60, model="deepseek/deepseek-chat", shape=(0, 0, 3, 5, 2))),
+             engine="opencode", engine_name="OpenCode", model="deepseek/deepseek-chat", effort=None, job=None,
+             live_name=None, cache_age=None),
         _agent(_id(5), "docs", P, "sleeping", {"k": "closed"}, 5 * 3600,
                "write the install guide", "The guide is ready in docs/install.md.",
                [(5 * 3600, "text", "The guide is ready in docs/install.md.", None)], running=False,
@@ -289,7 +297,7 @@ def state():
         a.setdefault("engine", "claude")
     for a in agents:
         if a["title"] == "backend":
-            a["review"] = {"state": "done", "what": "uncommitted", "t": time.time() - 120, "text":
+            a["review"] = {"state": "done", "by": "Codex", "what": "uncommitted", "t": time.time() - 120, "text":
                            "- [P1] Refund larger than the payment is accepted — payments.py:88\n"
                            "  `refund()` checks the amount against the order total, not against what was actually "
                            "paid, so a partial payment can be refunded in full.\n"
@@ -306,4 +314,16 @@ def state():
     return {"now": time.time(), "asks": asks, "projects": projects,
             "overlaps": [{"file": "C:/work/online-shop/tests/test_refunds.py", "t": time.time() - 40, "agents": [
                 {"sid": _id(10), "t": time.time() - 40}, {"sid": _id(2), "t": time.time() - 1500}]}], "links": link_list, "live_ok": True, "codex": codex, "trash": [],
+            "engines": [{k: x[k] for k in ("id", "name", "found", "sessions")} for x in engines()["engines"]], "reviewer": None,
             "range": {"from": time.time() - 86400, "to": time.time(), "step": 1800}}
+
+
+def engines():
+    """The other programs, as /api/engines gives them: two are installed on this pretend computer."""
+    import engines as real
+    have = {"opencode": ("1.18.4", ["deepseek/deepseek-chat", "openrouter/moonshotai/kimi-k3", "ollama/qwen3-coder"], 3),
+            "copilot": ("1.0.36", [], 0)}
+    return {"ok": True, "engines": [
+        {"id": k, "name": e["name"], "found": k in have, "sessions": have[k][2] if k in have else 0,
+         "install": e["install"], "url": e["url"], "version": have[k][0] if k in have else None,
+         "models": have[k][1] if k in have else []} for k, e in real.ENGINES.items()]}

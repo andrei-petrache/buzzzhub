@@ -237,6 +237,7 @@ main{padding:26px 28px 60px;max-width:1300px;margin:0 auto}
 @keyframes led{50%{opacity:.25}}
 @keyframes steam{0%{opacity:0;transform:translateY(3px)}40%{opacity:.9}100%{opacity:0;transform:translateY(-4px)}}
 .persona{font-size:12px;color:var(--muted);margin-top:3px}
+input.free{flex:1;min-width:180px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
 .eng{display:inline-block;font-size:10px;font-weight:800;padding:1px 7px;border-radius:8px;background:#10a37f;color:#fff;margin-left:6px;vertical-align:middle;letter-spacing:.3px}
 .rvtext{max-height:280px;overflow:auto;white-space:pre-wrap}
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}30%{opacity:1}100%{opacity:0;transform:translate(8px,-14px)}}
@@ -570,7 +571,7 @@ en: {
   animals:{cat:'cat', fox:'fox', bear:'bear', bunny:'bunny', frog:'frog', panda:'panda', owl:'owl', penguin:'penguin', dog:'puppy', hamster:'hamster'},
   hobbies:{headphones:'music', coffee:'coffee', laptop:'code', gamepad:'games', book:'reading', beret:'painting', chef:'cooking',
     plant:'gardening', glasses:'studying', beanie:'hiking', guitar:'guitar', camera:'photos'},
-  mv_chip:'🔀 Move', mv_h:'🔀 Move to another account', mv_to:'to', mv_free:'{n}% left', mv_unknown:'limit unknown', mv_off:'not signed in', mv_paused:'paused',
+  mv_chip:'🔀 Move', mv_h:'🔀 Move to another account or program', mv_to:'to', mv_free:'{n}% left', mv_unknown:'limit unknown', mv_off:'not signed in', mv_paused:'paused',
   mv_full:'the whole conversation', mv_sum:'a summary (new agent)', mv_go:'Move', mv_none:'There is no other account to move to. Add one in the Orchestrator.',
   mv_note_full:'The same agent goes on from exactly where it stopped: same conversation, nothing to redo. Only the server loads the context once for the new account{k}: it takes seconds, but it counts in the limit.',
   mv_note_k:' (about {k}k tokens)', mv_note_sum:'A new agent starts on that account from a summary made on this computer, with no tokens, and goes straight on from the last step. It costs much less, but it knows only what is in the summary. This agent stays in the list.',
@@ -621,9 +622,10 @@ en: {
   ask_codex:'It is waiting for your approval in the Codex app (or in its window).', act_answer_codex:' — answer it in the Codex app',
   codex_rate:'Codex plan: {p}% of the 5-hour limit used', codex_rate_w:' · {p}% of the week', codex_reset:' · resets at {h}',
   mdl_note_codex:'Codex takes the new model/effort at its next turn (the next message you send it).',
-  rv_btn:'🔍 Review with Codex', rv_hint:'Codex (OpenAI) reads what this agent changed in its folder (uncommitted changes, otherwise the last commit) and writes a review. It uses your ChatGPT plan.',
-  rv_running:'🔍 Codex is reviewing the changes… (a few minutes)', rv_done_h:'🔍 Codex review · {what}',
-  rv_uncommitted:'uncommitted changes', rv_last_commit:'last commit', rv_failed:'⚠️ The Codex review failed: {err}',
+  rv_btn:'🔍 Ask for a review…', rv_with:'🔍 Review with {by}', rv_change:'Choose another reviewer', rv_hint:'Another program or model reads what this agent changed in its folder (uncommitted changes, otherwise the last commit) and writes a review. You choose who.',
+  rv_pick:'Who reviews “{t}”?', rv_note:'It only reads: the uncommitted changes, otherwise the last commit. The code goes to the company behind the reviewer you choose, and the review uses the limit of that account.', rv_keep:'Keep this reviewer for next time', rv_go:'Start the review', rv_own:'Chosen in the program',
+  rv_running:'🔍 {by} is reviewing the changes… (a few minutes)', rv_done_h:'🔍 Review by {by} · {what}',
+  rv_uncommitted:'uncommitted changes', rv_last_commit:'last commit', rv_failed:'⚠️ The review by {by} failed: {err}',
   rv_send:'📨 Send to the agent', rv_sent:'✅ Sent to the agent.', rv_close:'Close',
   f_engine:'Engine', e_claude:'Claude (Anthropic)', e_codex:'Codex (OpenAI · ChatGPT plan)', f_account:'Account',
   msg:{
@@ -635,9 +637,15 @@ en: {
     codex_busy:'It is working right now (in the Codex app or in a window); write when it finishes.',
     codex_started_msg:'Codex continues in the background with your message (ChatGPT plan).',
     codex_app_sleep:'It runs in the Codex app or in its own window: stop it there.',
-    review_started:'Codex started the review; the result shows up here in a few minutes.',
-    review_running:'Codex is already reviewing this agent.', review_no_git:'The folder is not a git repository, so Codex has nothing to compare.',
-    review_claude_only:'Codex reviews Claude agents only.',
+    review_started:'{name} started the review; the result shows up here in a few minutes.',
+    review_running:'A review of this agent is already running.', review_no_git:'The folder has no Git changes or commits, so there is nothing to compare.',
+    review_who:'Choose who does the review first.', review_missing:"Can't find {name} on this computer.", review_wsl:'Agents inside WSL cannot be reviewed from here.',
+    eng_missing:"Can't find {name}. Install it with: {install}", eng_running:'{name} is already working on a message from BuzzzHub; wait until it finishes.',
+    eng_busy:'It is working now or open in a {name} window; write when it finishes.', eng_window:'It runs in its own {name} window: stop it there.',
+    eng_started_msg:'{name} continues in the background with your message.', eng_failed:'{name} did not start: {err}. The message is saved in {file}.',
+    eng_untrusted:'{name} does not trust the folder {dir} yet. Open it once in a window there and accept the folder. The message is saved in {file}.',
+    eng_model:'That model name cannot be used. Write it as the program shows it, for example provider/model.', eng_purged:'“{name}” is gone from BuzzzHub. The conversation itself stays in {prog}.',
+    mv_rights:'This agent was started with limited rights, and {name} cannot keep them. Move it to a Claude account.',
     model_after:'Saved. It is working now, so it is not stopped: the new model/effort goes in when it finishes its turn.',
     model_untrusted:'Nothing was stopped. The folder {dir} is not marked as trusted for Claude, so the agent could not start again. Confirm the folder once from the computer, with 🖥️ Terminal.',
     model_pending:'Saved: it gets the new model/effort the next time you wake it.', model_restarted:'Restarted in the background with the new model/effort.',
@@ -776,7 +784,7 @@ ro: {
   animals:{cat:'pisică', fox:'vulpe', bear:'urs', bunny:'iepuraș', frog:'broscuță', panda:'panda', owl:'bufniță', penguin:'pinguin', dog:'cățel', hamster:'hamster'},
   hobbies:{headphones:'muzică', coffee:'cafea', laptop:'cod', gamepad:'jocuri', book:'citit', beret:'pictură', chef:'gătit',
     plant:'grădinărit', glasses:'studiu', beanie:'drumeții', guitar:'chitară', camera:'foto'},
-  mv_chip:'🔀 Mută', mv_h:'🔀 Mută pe alt cont', mv_to:'pe', mv_free:'{n}% rămas', mv_unknown:'limită necunoscută', mv_off:'neconectat', mv_paused:'în pauză',
+  mv_chip:'🔀 Mută', mv_h:'🔀 Mută pe alt cont sau program', mv_to:'pe', mv_free:'{n}% rămas', mv_unknown:'limită necunoscută', mv_off:'neconectat', mv_paused:'în pauză',
   mv_full:'toată conversația', mv_sum:'un rezumat (agent nou)', mv_go:'Mută', mv_none:'Nu există alt cont pe care să-l muți. Adaugă unul în Orchestrator.',
   mv_note_full:'Același agent continuă exact de unde a rămas: aceeași conversație, nimic de refăcut. Doar serverul încarcă o dată contextul pe contul nou{k}: durează câteva secunde, dar intră în limită.',
   mv_note_k:' (cam {k}k tokeni)', mv_note_sum:'Pe contul ales pornește un agent nou, cu un rezumat făcut pe acest calculator, fără tokeni, și continuă direct de la ultimul pas. Consumă mult mai puțin, dar știe doar ce e în rezumat. Agentul de acum rămâne în listă.',
@@ -827,9 +835,10 @@ ro: {
   ask_codex:'Așteaptă aprobarea ta în aplicația Codex (sau în fereastra lui).', act_answer_codex:' — răspunde-i în aplicația Codex',
   codex_rate:'Plan Codex: {p}% din limita de 5 ore folosit', codex_rate_w:' · {p}% din săptămână', codex_reset:' · se resetează la {h}',
   mdl_note_codex:'Codex ia noul model/efort la următorul pas (următorul mesaj pe care i-l trimiți).',
-  rv_btn:'🔍 Review cu Codex', rv_hint:'Codex (OpenAI) citește ce a schimbat agentul ăsta în folderul lui (modificările necomise, altfel ultimul commit) și scrie un review. Folosește abonamentul ChatGPT.',
-  rv_running:'🔍 Codex verifică modificările… (câteva minute)', rv_done_h:'🔍 Review Codex · {what}',
-  rv_uncommitted:'modificări necomise', rv_last_commit:'ultimul commit', rv_failed:'⚠️ Review-ul Codex a eșuat: {err}',
+  rv_btn:'🔍 Cere o verificare…', rv_with:'🔍 Verificare cu {by}', rv_change:'Alege alt verificator', rv_hint:'Alt program sau alt model citește ce a schimbat agentul ăsta în folderul lui (modificările necomise, altfel ultimul commit) și scrie o verificare. Tu alegi cine.',
+  rv_pick:'Cine verifică „{t}”?', rv_note:'Doar citește: modificările necomise, altfel ultimul commit. Codul ajunge la firma din spatele verificatorului ales, iar verificarea consumă din limita acelui cont.', rv_keep:'Păstrează verificatorul ăsta și data viitoare', rv_go:'Pornește verificarea', rv_own:'Cel ales în program',
+  rv_running:'🔍 {by} verifică modificările… (câteva minute)', rv_done_h:'🔍 Verificare de la {by} · {what}',
+  rv_uncommitted:'modificări necomise', rv_last_commit:'ultimul commit', rv_failed:'⚠️ Verificarea cu {by} a eșuat: {err}',
   rv_send:'📨 Trimite-l agentului', rv_sent:'✅ Trimis agentului.', rv_close:'Închide',
   f_engine:'Motor', e_claude:'Claude (Anthropic)', e_codex:'Codex (OpenAI · abonament ChatGPT)', f_account:'Cont',
   msg:{
@@ -841,9 +850,15 @@ ro: {
     codex_busy:'Lucrează chiar acum (în aplicația Codex sau într-o fereastră); scrie-i după ce termină.',
     codex_started_msg:'Codex continuă în fundal cu mesajul tău (abonament ChatGPT).',
     codex_app_sleep:'Rulează în aplicația Codex sau în fereastra lui: oprește-l de acolo.',
-    review_started:'Codex a pornit review-ul; rezultatul apare aici în câteva minute.',
-    review_running:'Codex verifică deja agentul ăsta.', review_no_git:'Folderul nu e un repository git, deci Codex n-are cu ce compara.',
-    review_claude_only:'Codex face review doar agenților Claude.',
+    review_started:'{name} a pornit verificarea; rezultatul apare aici în câteva minute.',
+    review_running:'Agentul ăsta e deja verificat acum.', review_no_git:'Folderul nu are modificări sau commituri Git, deci nu e nimic de comparat.',
+    review_who:'Alege întâi cine face verificarea.', review_missing:'Nu găsesc {name} pe calculatorul ăsta.', review_wsl:'Agenții din WSL nu pot fi verificați de aici.',
+    eng_missing:'Nu găsesc {name}. Instalează-l cu: {install}', eng_running:'{name} lucrează deja la un mesaj din BuzzzHub; așteaptă să termine.',
+    eng_busy:'Lucrează acum sau e deschis într-o fereastră {name}; scrie-i după ce termină.', eng_window:'Rulează în fereastra lui {name}: oprește-l de acolo.',
+    eng_started_msg:'{name} continuă în fundal cu mesajul tău.', eng_failed:'{name} nu a pornit: {err}. Mesajul e salvat în {file}.',
+    eng_untrusted:'{name} nu are încă încredere în folderul {dir}. Deschide-l o dată acolo într-o fereastră și acceptă folderul. Mesajul e salvat în {file}.',
+    eng_model:'Numele modelului nu poate fi folosit. Scrie-l așa cum îl arată programul, de exemplu furnizor/model.', eng_purged:'„{name}” nu mai e în BuzzzHub. Conversația rămâne în {prog}.',
+    mv_rights:'Agentul ăsta a fost pornit cu drepturi limitate, iar {name} nu le poate păstra. Mută-l pe un cont Claude.',
     model_after:'Salvat. Lucrează acum, așa că nu îl opresc: primește noul model/efort când își termină treaba.',
     model_untrusted:'Nu am oprit nimic. Folderul {dir} nu e marcat ca sigur pentru Claude, așa că agentul nu ar mai fi pornit. Confirmă folderul o dată de pe PC, cu 🖥️ Terminal.',
     model_pending:'Salvat: primește noul model/efort data viitoare când îl trezești.', model_restarted:'Repornit în fundal cu noul model/efort.',
@@ -1183,7 +1198,7 @@ function schedList(){
     const lastTxt = !last ? rt('nu a rulat încă','not run yet')
       : (last.ok ? '✅ ' : '⚠️ ') + new Date(last.t * 1000).toLocaleString() + (last.account ? ' · ' + esc(last.account) : '') + (last.ok ? '' : ' · ' + esc(last.msg));
     return `<div class="account" data-sid="${esc(s.id)}" style="margin-bottom:8px">
-      <b>${s.on ? '⏰' : '⏸️'} ${esc(s.name)}</b> <span class="note">${schedWhen(s)} · ${esc(s.project || rt('fără proiect','no project'))} · ${esc(s.account || rt('cont automat','auto account'))} · ${s.mode === 'acceptEdits' ? rt('poate modifica','may edit') : rt('doar citește','read only')}</span>
+      <b>${s.on ? '⏰' : '⏸️'} ${esc(s.name)}</b> <span class="note">${schedWhen(s)} · ${esc(s.project || rt('fără proiect','no project'))} · ${esc(s.account?.startsWith('@') ? engName(s.account.slice(1)) : s.account || rt('cont automat','auto account'))} · ${s.mode === 'acceptEdits' ? rt('poate modifica','may edit') : rt('doar citește','read only')}</span>
       <div class="note">${rt('Ultima rulare','Last run')}: ${lastTxt}${s.next ? ' · ' + rt('următoarea','next') + ': ' + new Date(s.next * 1000).toLocaleString() : ''}</div>
       <div style="display:flex;gap:6px;margin-top:6px"><button data-run>▶ ${rt('Rulează acum','Run now')}</button><button data-edit>✏️ ${rt('Editează','Edit')}</button><button data-del>🗑 ${rt('Șterge','Delete')}</button></div></div>`;
   }).join('');
@@ -1213,9 +1228,9 @@ function schedForm(s){
   const x = s || {days: [0,1,2,3,4], time: '09:00', mode: 'plan', on: true};
   const projOpts = `<option value="">${rt('fără proiect','no project')}</option>` + DATA.projects.filter(p => p.name !== '@other')
     .map(p => `<option value="${esc(p.name)}" ${p.name === x.project ? 'selected' : ''}>${p.emoji} ${esc(p.name)}</option>`).join('');
-  const accs = (DATA.profiles || []).filter(p => p.engine !== 'codex' || p.default).map(p => p.name);
+  const accs = (DATA.profiles || []).filter(p => p.engine !== 'codex' || p.default).map(p => [p.name, p.name]).concat(foundPrograms().map(p => ['@' + p.id, p.name]));
   const accOpts = `<option value="">${rt('automat: cea mai multă limită rămasă','auto: most limit left')}</option>`
-    + accs.map(n => `<option value="${esc(n)}" ${n === x.account ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    + accs.map(([n, label]) => `<option value="${esc(n)}" ${n === x.account ? 'selected' : ''}>${esc(label)}</option>`).join('');
   const folders = [...new Set(DATA.projects.flatMap(p => p.agents.map(a => a.cwd)).filter(Boolean))];
   const body = `<label>${t('f_name')}</label><input id="f-name" maxlength="60" value="${esc(x.name || '')}">
     <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>
@@ -1765,6 +1780,7 @@ function loginLabel(p){
   return c.email+(c.plan?' · '+c.plan:'');
 }
 function agentAccount(a){
+  if(isOther(a))return {text:engName(a.engine)+rt(' · contul din program',' · its own sign-in')};
   const ps=DATA?.profiles||[], p=ps.find(x=>x.name===a.profile && x.engine===a.engine);
   const current=loginLabel(p);
   if(a.desktop)return p?{text:rt('Cont · ','Account · ')+current+rt(' · aplicația Claude',' · Claude app')}:
@@ -1822,8 +1838,8 @@ function monitor(){
     ${x.loop?'<br>↻ '+rt('Aceeași eroare de ','The same error ')+x.loop.n+rt(' ori în 15 minute',' times in 15 minutes')+' · '+esc(x.loop.tool):''}
     ${x.agent?accountBadge(x.agent):'<span class="who">👤 '+esc(loginLabel(x.profile))+'</span>'}
     ${x.agent ? '<button data-check="'+i+'">'+rt('Verifică','Inspect')+'</button>' : ''}
-    ${x.agent?.running && !x.agent.wsl && (x.agent.engine!=='codex'||x.agent.mode==='background') ? '<button data-stop="'+i+'">'+rt('Oprește','Stop')+'</button>' : ''}
-    ${!x.agent || (x.agent.engine==='codex' && x.agent.mode!=='background') ? rt('Oprește în aplicația sursă','Stop in source app') : ''}</div>`).join('')
+    ${x.agent?.running && !x.agent.wsl && ((x.agent.engine!=='codex'&&!isOther(x.agent))||x.agent.mode==='background') ? '<button data-stop="'+i+'">'+rt('Oprește','Stop')+'</button>' : ''}
+    ${!x.agent || ((x.agent.engine==='codex'||isOther(x.agent)) && x.agent.mode!=='background') ? rt('Oprește în aplicația sursă','Stop in source app') : ''}</div>`).join('')
     || rt('Nicio cerere în ultimul minut.','No requests in the last minute.');
   list.querySelectorAll('[data-stop]').forEach(b=>b.onclick=async()=>{
     const a=rows[+b.dataset.stop].agent;
@@ -1961,10 +1977,11 @@ async function saveBridge(){
 }
 $('#router').onclick=()=>{
   if (!DATA) return;
+  setTimeout(()=>{ if($('#progs-open'))$('#progs-open').onclick=programsModal; },0);
   const body=`<div class="dispatch"><section>
     <h4>${rt('Conturi și limite','Accounts and limits')}</h4>
     <div id="accounts" style="max-height:49vh;overflow:auto"></div>
-    <button id="add-profile">＋ ${rt('Adaugă profil','Add profile')}</button>
+    <button id="add-profile">＋ ${rt('Adaugă profil','Add profile')}</button> <button id="progs-open">🧩 ${rt('Alte programe și modele','Other programs and models')}</button>
     <div id="account-status" role="status" class="note"></div>
     <div class="account" id="profile-editor" hidden>
       <label>${rt('Nume local','Local name')}</label><input id="profile-name" maxlength="48">
@@ -2099,7 +2116,7 @@ function card(a){
       ${persona(a.title) ? `<div class="persona">${esc(persona(a.title))}</div>` : ''}</div></div>
     ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
     <div class="act">${esc(activity(a))}</div>
-    <div class="meta">${a.running?`<span><span class="on-dot"></span> ${t(a.mode==='background'?'in_bg':a.mode==='app'?'in_codex':'in_term')}</span>`:''}<span>🕒 ${ago(a.age)}</span>${a.branch?`<span>🌿 ${esc(a.branch)}</span>`:''}${a.wsl?'<span>🐧 WSL</span>':''}${PROJ==='*'?`<span>📁 ${esc(projName(a.project))}</span>`:''}${a.usage && a.usage.tok ? `<span title="${esc(t('step_hint'))}">📊 ${t('per_step', {t: fmtTok(a.usage.context)})} · ${t('mini', {t: fmtTok(a.usage.day.tok)})}</span>` : ''}${a.model ? `<span>🧠 ${esc(modelEffort(a))}</span>` : ''}${cmpBadge(a)}</div>
+    <div class="meta">${a.running?`<span><span class="on-dot"></span> ${t(a.mode==='background'?'in_bg':a.mode==='app'&&!isOther(a)?'in_codex':'in_term')}</span>`:''}<span>🕒 ${ago(a.age)}</span>${a.branch?`<span>🌿 ${esc(a.branch)}</span>`:''}${a.wsl?'<span>🐧 WSL</span>':''}${PROJ==='*'?`<span>📁 ${esc(projName(a.project))}</span>`:''}${a.usage && a.usage.tok ? `<span title="${esc(t('step_hint'))}">📊 ${t('per_step', {t: fmtTok(a.usage.context)})} · ${t('mini', {t: fmtTok(a.usage.day.tok)})}</span>` : ''}${a.model ? `<span>🧠 ${esc(modelEffort(a))}</span>` : ''}${cmpBadge(a)}</div>
     ${a.subagents.length ? `<div class="subs">${t('n_subs', {n: a.subagents.length})}${subsActive?` · <b style="color:var(--work)">${t('n_active', {n: subsActive})}</b>`:''}</div>` : ''}
   </div>`;
 }
@@ -2310,7 +2327,7 @@ const stepCell = u => `${fmtTok(u.context)} <span class="usage-mini">/ ${u.per_s
 const WARM_S = 3300;      // the main conversation's cache lives 1 h on a subscription; keep a margin
 function compactInfo(a){
   const u = a.usage, c = a.compact || {};
-  if (!u || a.wsl || a.engine === 'codex') return null;
+  if (!u || a.wsl || a.engine === 'codex' || isOther(a)) return null;
   if (c.state === 'running') return {k: 'running'};
   if (c.state && c.t && Date.now() / 1000 - c.t < 1800 && a.status !== 'working') return {k: c.state, c};
   if (u.context < 150000 || a.status === 'working') return null;
@@ -2390,11 +2407,60 @@ const MODEL_CHOICES = [['claude-fable-5-2','$8 / $40'], ['claude-opus-5-6','$4 /
 const EFFORT_CHOICES = ['low','medium','high','xhigh','max'];
 function modelName(m){
   if (!m) return '—';
+  if (m.includes('/')) return m;                            // provider/model, as the other programs write it
   if (/^(gpt|codex)/i.test(m)) return m.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/^Gpt/, 'GPT');
   return m.replace(/^claude-/, '').replace(/\[.*\]$/, '').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1')
           .replace(/^\w/, c => c.toUpperCase());
 }
-const eng = a => a.engine === 'codex' ? `<span class="eng">${t('codex_badge')}</span>` : '';
+const eng = a => a.engine === 'codex' || isOther(a) ? `<span class="eng">${esc(engName(a.engine))}</span>` : '';
+// The other programs (OpenCode, Gemini CLI, Qwen Code, GitHub Copilot): engines.py knows them, the page only their names.
+const isOther = a => !!a.engine && !['claude', 'codex'].includes(a.engine);
+const engName = id => id === 'claude' ? 'Claude' : id === 'codex' ? t('codex_badge') : ((DATA.engines || []).find(x => x.id === id) || {}).name || id;
+const foundPrograms = () => (DATA.engines || []).filter(x => x.found);
+let PROGRAMS = null;                                        // versions and models: asked once, only when they are needed
+async function programs(){
+  if (!PROGRAMS) try{ PROGRAMS = (await (await fetch('/api/engines', {cache:'no-store'})).json()).engines; }catch(e){}
+  return PROGRAMS || [];
+}
+async function modelList(engine){                           // names for the free field: any other name works too
+  const x = (await programs()).find(p => p.id === engine), box = document.getElementById('prog-models');
+  if (box) box.innerHTML = ((x && x.models) || []).slice(0, 200).map(m => `<option value="${esc(m)}">`).join('');
+}
+if (!document.getElementById('prog-models')) document.body.insertAdjacentHTML('beforeend', '<datalist id="prog-models"></datalist>');
+const modelInput = id => `<input id="${id}" list="prog-models" maxlength="100" spellcheck="false" autocomplete="off" placeholder="${esc(t('rv_own'))}">`;
+async function programsModal(){
+  const m = modal('🧩 ' + rt('Programe și modele','Programs and models'), `<p class="sub">${rt('BuzzzHub lucrează cu programele astea dacă sunt instalate pe calculator. Contul, cheia și modelele se aleg în fiecare program; BuzzzHub nu le cere și nu le vede.',
+    'BuzzzHub works with these programs when they are installed on this computer. The account, the key and the models are set in each program; BuzzzHub never asks for them.')}</p><div id="prog-list" class="note">${rt('Se verifică…','Checking…')}</div>`, null);
+  const list = await programs(), note = {
+    opencode: rt('Merge cu aproape orice model: OpenAI, Google, DeepSeek, Mistral, OpenRouter sau modele locale prin Ollama.','Works with almost any model: OpenAI, Google, DeepSeek, Mistral, OpenRouter, or local ones through Ollama.'),
+    gemini: rt('Din 18 iunie 2026 Google nu îl mai lasă pe conturile personale; merge cu o cheie API plătită sau cu un plan de firmă.','Since 18 June 2026 Google no longer serves it to personal accounts; it works with a paid API key or a company plan.'),
+    qwen: rt('Modelele Qwen, sau orice serviciu compatibil OpenAI.','The Qwen models, or any OpenAI-compatible service.'),
+    copilot: rt('Folosește abonamentul GitHub Copilot, cu modelele din el.','Uses your GitHub Copilot plan and the models in it.')};
+  const row = (name, ok, more, x) => `<div class="trow"><span style="white-space:normal"><b>${esc(name)}</b> ${ok ? '✅' : ''} <small>${more}</small>${x ? `<br><small>${note[x.id] || ''}</small>${ok ? '' : `<br><code>${esc(x.install)}</code>`}` : ''}</span></div>`;
+  const no = rt('neinstalat','not installed');
+  const el = m.querySelector('#prog-list');
+  if (el) el.innerHTML = row('Codex', (DATA.codex || {}).available, (DATA.codex || {}).available ? '' : no)
+    + list.map(x => row(x.name, x.found, x.found ? [x.version, x.sessions ? x.sessions + ' ' + rt('conversații','conversations') : ''].filter(Boolean).map(esc).join(' · ') : no, x)).join('')
+    + `<p class="note">${rt('În fundal, programele astea pot schimba fișiere doar în folderul lor, iar comenzile le sunt refuzate, dacă nu ai pus tu alte reguli în ele. Într-o fereastră te întreabă ca de obicei.',
+      'In the background these programs may change files in their own folder only, and commands are refused, unless you set other rules in them. In a window they ask you as usual.')}</p>`;
+}
+/* who reviews: a program, for Claude an account, and a model. Nobody is chosen for you. */
+function reviewerForm(a){
+  const was = DATA.reviewer || {}, accs = (DATA.profiles || []).filter(p => p.engine === 'claude' && !p.paused && !p.default);
+  const opts = [['claude', t('e_claude')], ...((DATA.codex || {}).available ? [['codex', t('e_codex')]] : []), ...foundPrograms().map(x => [x.id, x.name])];
+  const body = `<p class="sub">${t('rv_note')}</p><label>${t('f_engine')}</label><select id="r-engine"><option value="">—</option>${opts.map(([k, n]) => `<option value="${k}" ${was.engine === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    <div id="r-more"></div><label class="radio"><input type="checkbox" id="r-keep" ${was.engine ? 'checked' : ''}> ${t('rv_keep')}</label>`;
+  const m = modal(t('rv_pick', {t: esc(a.title)}), body, m => manage({op: 'review', id: a.id, engine: val(m, 'r-engine') || 'none', account: val(m, 'r-account') || '',
+    model: val(m, 'r-model') || '', remember: m.querySelector('#r-keep').checked, lang: LANG}), t('rv_go'));
+  const more = () => {
+    const k = val(m, 'r-engine'), keep = was.engine === k ? was : {};
+    const list = k === 'claude' ? MODEL_CHOICES.map(x => x[0]) : k === 'codex' ? ((DATA.codex || {}).models || []).map(x => x[0]) : null;
+    m.querySelector('#r-more').innerHTML = !k ? '' : (k === 'claude' && accs.length ? `<label>${t('f_account')}</label><select id="r-account"><option value="">${t('f_default')}</option>${accs.map(p => `<option ${keep.account === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '')
+      + `<label>${t('f_model')}</label>` + (list ? `<select id="r-model"><option value="">${t('f_default')}</option>${list.map(x => `<option value="${esc(x)}" ${keep.model === x ? 'selected' : ''}>${esc(modelName(x))}</option>`).join('')}</select>` : modelInput('r-model'));
+    if (k && !list){ m.querySelector('#r-model').value = keep.model || ''; modelList(k); }
+  };
+  m.querySelector('#r-engine').onchange = more; more();
+}
 const CODEX_EFFORTS = ['low','medium','high','xhigh','max','ultra'];
 const modelEffort = a => a.model ? `${modelName(a.model)}${a.effort ? ' · ' + a.effort : ''}` : '';
 function renderUsage(p, head){
@@ -2573,13 +2639,14 @@ async function post(path, body){
 /* ---------- moving an agent to another account ---------- */
 let MOVE = {id:null, to:'', way:''};
 function moveTargets(a){
-  const cx = a.engine === 'codex';
-  return (DATA.profiles || []).filter(p => p.engine === 'codex' ? !cx && p.default : a.desktop || p.name !== a.profile).map(p => {
+  const cx = a.engine === 'codex', other = isOther(a);
+  return (DATA.profiles || []).filter(p => p.engine === 'codex' ? !cx && p.default : a.desktop || other || p.name !== a.profile).map(p => {
     const ready = ['signed', 'api', 'retry'].includes((p.account || {}).kind);
     return {name: p.name, engine: p.engine, left: p.left, reserve: p.reserve, ok: ready && !p.paused,
-            full: !cx && !a.desktop && p.engine === 'claude',
+            full: !cx && !other && !a.desktop && p.engine === 'claude',
             info: !ready ? t('mv_off') : p.paused ? t('mv_paused') : p.left == null ? t('mv_unknown') : t('mv_free', {n: Math.round(p.left)})};
-  }).sort((x, y) => (y.ok - x.ok) || ((y.left ?? -1) - (x.left ?? -1)));
+  }).concat(foundPrograms().filter(x => x.id !== a.engine).map(x => ({name: '@' + x.id, label: x.name, engine: x.id, left: null, ok: true, full: false,
+    info: rt('contul din program','its own sign-in')}))).sort((x, y) => (y.ok - x.ok) || ((y.left ?? -1) - (x.left ?? -1)));
 }
 function moveChoice(a){
   const list = moveTargets(a), to = list.find(p => p.ok && MOVE.id === a.id && p.name === MOVE.to) || list.find(p => p.ok);
@@ -2589,16 +2656,17 @@ function moveChoice(a){
 function moveHtml(a){
   const {list, to, way} = moveChoice(a), k = a.usage && a.usage.context >= 5000 ? Math.round(a.usage.context / 1000) : 0;
   const note = !to ? '' : [way === 'full' ? t('mv_note_full', {k: k ? t('mv_note_k', {k}) : ''}) : t('mv_note_sum'),
-    to.engine === 'codex' ? t('mv_note_gpt') : '', a.desktop ? t('mv_note_app') : '', (DRAFT[a.id] || '').trim() ? t('mv_box') : ''].filter(Boolean).join(' ');
+    to.engine === 'codex' ? t('mv_note_gpt') : to.label ? rt('Rezumatul se trimite la modelul ales în ','The summary is sent to the model chosen in ') + to.label + '.' : '', a.desktop ? t('mv_note_app') : '', (DRAFT[a.id] || '').trim() ? t('mv_box') : ''].filter(Boolean).join(' ');
   return `<h4>${t('mv_h')}</h4><div class="act" style="margin-top:0">${!to && !list.length ? `<div class="usage-mini" style="white-space:normal">${t('mv_none')}</div>` : `
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <select id="mv-to" aria-label="${esc(t('mv_h'))}">${list.map(p => `<option value="${esc(p.name)}" ${to && p.name === to.name ? 'selected' : ''} ${p.ok ? '' : 'disabled'}>${esc(p.name)} · ${esc(p.info)}</option>`).join('')}</select>
+      <select id="mv-to" aria-label="${esc(t('mv_h'))}">${list.map(p => `<option value="${esc(p.name)}" ${to && p.name === to.name ? 'selected' : ''} ${p.ok ? '' : 'disabled'}>${esc(p.label || p.name)} · ${esc(p.info)}</option>`).join('')}</select>
       <select id="mv-way" aria-label="${esc(t('mv_full'))}">${to && to.full ? `<option value="full" ${way === 'full' ? 'selected' : ''}>${t('mv_full')}</option>` : ''}<option value="summary" ${way === 'summary' ? 'selected' : ''}>${t('mv_sum')}</option></select>
       <button class="term" id="mv-go" ${SENDING || !to ? 'disabled' : ''}>${t('mv_go')}</button></div>
     <div class="usage-mini" style="margin-top:8px;font-weight:600;white-space:normal">${note}</div>
     ${to && to.left != null && to.left <= Math.max(10, to.reserve || 0) ? `<div class="usage-mini" style="margin-top:6px;color:var(--work)">⚠️ ${t('mv_low', {n: Math.round(to.left)})}</div>` : ''}`}</div>`;
 }
 
+let MDL_FREE = {id:null, v:'', on:false};                  // a model name being typed, kept over a repaint
 function renderPanel(){
   const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === SEL);
   const P = $('#panel');
@@ -2613,10 +2681,13 @@ function renderPanel(){
   const ta = P.querySelector('#msg');
   if (ta) DRAFT[a.id] = ta.value;
   const hadFocus = ta && document.activeElement === ta;
-  const cx = a.engine === 'codex';
-  const modeTxt = cx ? t(a.running ? 'mode_codex_app' : 'mode_codex_closed')
+  const cx = a.engine === 'codex', other = isOther(a), prog = other ? engName(a.engine) : '';
+  if (P.querySelector('#mdl-free')) MDL_FREE = {id: P.querySelector('#mdl-free').dataset.id, v: P.querySelector('#mdl-free').value, on: document.activeElement?.id === 'mdl-free'};
+  const modeTxt = other ? (a.running && a.mode !== 'background' ? rt('Rulează în fereastra lui '+prog+'. Așteaptă să termine, apoi scrie.','It is running in its '+prog+' window. Wait until it finishes, then write.')
+      : prog + rt('. ✈️ Trimite: continuă în fundal cu mesajul tău. 🖥️ Terminal: îl deschide într-o fereastră. Folosește contul și setările lui.','. ✈️ Send: it continues in the background with your message. 🖥️ Terminal: opens it in a window. It uses its own sign-in and settings.'))
+    : cx ? t(a.running ? 'mode_codex_app' : 'mode_codex_closed')
     : a.wsl ? t('mode_wsl') : a.running && a.mode === 'background' ? t('mode_bg') : a.running ? t('mode_term') : t('mode_closed');
-  const termTxt = cx ? '🖥️ Terminal' : t(a.running && a.mode === 'terminal' ? 'btn_show' : a.running ? 'btn_open' : 'btn_wake');
+  const termTxt = cx || other ? '🖥️ Terminal' : t(a.running && a.mode === 'terminal' ? 'btn_show' : a.running ? 'btn_open' : 'btn_wake');
   const mChoices = cx ? ((DATA.codex || {}).models || []).map(m => [m[0], 'ChatGPT']) : MODEL_CHOICES;
   const eChoices = cx ? CODEX_EFFORTS : EFFORT_CHOICES;
   P.querySelector('#pinfo').innerHTML = `<div class="ph">${mascot(hue(a.title), a.status, a.title)}
@@ -2628,7 +2699,9 @@ function renderPanel(){
         <button class="x" id="close" title="${t('close')}">✕</button></span></div>
     <div class="pb">
       ${a.asks && cx ? `<div class="ask"><span style="font-size:26px">✋</span><p><b>${t('ask_codex')}</b></p></div>` : ''}
-      ${a.asks && !cx ? `<div class="ask"><span style="font-size:26px">${a.asks==='approval'?'✋':'🙋'}</span>
+      ${a.run_error && !(a.running && a.mode === 'background') ? `<div class="act cmp">⚠️ ${rt('Ultima rulare s-a oprit cu o eroare: ','The last run ended with an error: ')}${esc(a.run_error)}</div>` : ''}
+      ${a.asks && other ? `<div class="ask"><span style="font-size:26px">✋</span><p><b>${rt('Te așteaptă în fereastra lui ','It is waiting for you in its window: ')}${esc(prog)}</b></p></div>` : ''}
+      ${a.asks && !cx && !other ? `<div class="ask"><span style="font-size:26px">${a.asks==='approval'?'✋':'🙋'}</span>
         <p><b>${t(a.asks==='approval'?'ask_approval':'ask_question')}</b>
         ${t(a.mode==='background'?'ask_bg':'ask_term')} ${t('ask_wait')}</p>
         ${a.ask ? `<button class="send" id="ask-here">✋ ${rt('Răspunde aici','Answer here')}</button>`
@@ -2645,13 +2718,13 @@ function renderPanel(){
           ${open ? `<div class="sublist">${subRows(si.list)}${si.n > si.list.length ? `<small class="more">${rt('Se văd cei mai recenți','Showing the most recent')} ${si.list.length}.</small>` : ''}</div>` : ''}`
           : `<div class="usage-mini" style="margin:0 0 10px">🐝 ${rt('Fără sub-agenți','No sub-agents')}</div>`}`; })()}
       ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
-      ${!cx && !a.wsl && (DATA.codex || {}).available ? (() => { const r = a.review;
-        if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${t('rv_btn')}</button></div>`;
-        if (r.state === 'running') return `<div class="act cmp">${t('rv_running')}</div>`;
-        if (r.state === 'failed') return `<div class="act cmp">${t('rv_failed', {err: esc(r.text || '')})} <button class="sleep" id="rv-x">${t('rv_close')}</button></div>`;
-        return `<h4>${t('rv_done_h', {what: t('rv_' + r.what)})}</h4><div class="bubble rvtext">${esc(r.text)}</div>
-          <div style="display:flex;gap:8px;margin:8px 0;align-items:center">${r.sent ? `<span class="usage-mini">${t('rv_sent')}</span>` : `<button class="term" id="rv-send" ${SENDING ? 'disabled' : ''}>${t('rv_send')}</button>`}
-          <button class="sleep" id="rv-x">${t('rv_close')}</button></div>`; })() : ''}
+      ${!a.wsl && (a.review || !DATA.remote) ? (() => { const r = a.review, by = esc((r && r.by) || ''), w = DATA.reviewer;
+        if (!r) return `<div style="margin:8px 0"><button class="sleep" id="rv" title="${esc(t('rv_hint'))}" ${SENDING ? 'disabled' : ''}>${w ? t('rv_with', {by: esc(engName(w.engine) + (w.account ? ` (${w.account})` : '') + (w.model ? ' · ' + modelName(w.model) : ''))}) : t('rv_btn')}</button>${w ? ` <button class="psec" id="rv-other" title="${esc(t('rv_change'))}" aria-label="${esc(t('rv_change'))}">⚙️</button>` : ''}</div>`;
+        if (r.state === 'running') return `<div class="act cmp">${t('rv_running', {by})}</div>`;
+        if (r.state === 'failed') return `<div class="act cmp">${t('rv_failed', {by, err: esc(r.text || '')})} ${DATA.remote ? '' : `<button class="sleep" id="rv-x">${t('rv_close')}</button>`}</div>`;
+        return `<h4>${t('rv_done_h', {by, what: t('rv_' + r.what)})}</h4><div class="bubble rvtext">${esc(r.text)}</div>
+          <div style="display:flex;gap:8px;margin:8px 0;align-items:center">${r.sent ? `<span class="usage-mini">${t('rv_sent')}</span>` : DATA.remote ? '' : `<button class="term" id="rv-send" ${SENDING ? 'disabled' : ''}>${t('rv_send')}</button>`}
+          ${DATA.remote ? '' : `<button class="sleep" id="rv-x">${t('rv_close')}</button>`}</div>`; })() : ''}
       ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}${window.openChat ? `<button class="send" id="chat-open" style="display:block;width:100%;margin:10px 0 2px">💬 ${rt('Deschide chatul','Open the chat')}</button>` : ''}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button> <button class="psec" id="rw-open" style="margin:8px 0 0">🔍 ${rt('Verifică munca: ce a schimbat','Check the work: what it changed')}</button>
       ${(() => { const ci = compactInfo(a); if (!ci) return '';
         if (ci.k === 'running') return `<div class="act cmp">${t('cmp_running')}</div>`;
@@ -2667,9 +2740,9 @@ function renderPanel(){
       <div class="compose">
         <textarea id="msg" placeholder="${esc(t('placeholder'))}" ${a.wsl?'disabled':''}>${esc(DRAFT[a.id] || '')}</textarea>
         <div class="row"><span class="hint">${DATA.remote ? modeTxt.replace(/[^.]*🖥️.*$/u, '') : modeTxt}${a.usage && a.usage.context >= 20000 ? ' ' + t('per_msg', {k: Math.round(a.usage.context / 1000)}) : ''}</span>
-          ${a.running && !a.wsl && (!cx || a.mode === 'background') ? `<button class="sleep" id="sleep" ${SENDING?'disabled':''} title="${esc(t('sleep_hint'))}">${t('btn_sleep')}</button>` : ''}
+          ${a.running && !a.wsl && (!cx && !other || a.mode === 'background') ? `<button class="sleep" id="sleep" ${SENDING?'disabled':''} title="${esc(t('sleep_hint'))}">${t('btn_sleep')}</button>` : ''}
           <button class="term" id="term" ${SENDING?'disabled':''} title="${esc(t('term_hint'))}">${termTxt}</button>
-          <button class="buzz" id="buzz" ${!a.running||a.wsl||cx||SENDING?'disabled':''} title="${esc(t(a.running&&!a.wsl ? 'buzz_ok' : 'buzz_no'))}">🐝 BUZZ!</button>
+          <button class="buzz" id="buzz" ${!a.running||a.wsl||cx||other||SENDING?'disabled':''} title="${esc(t(a.running&&!a.wsl ? 'buzz_ok' : 'buzz_no'))}">🐝 BUZZ!</button>
           <button class="send" id="send" ${a.wsl||SENDING?'disabled':''}>${t(SENDING ? 'sending' : 'send')}</button></div>
         ${a.wsl ? '' : `<div class="quick">${quickCommands().map(([label, text], n) => `<button class="psec" data-quick="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>`}
         ${LASTRES ? `<div class="res ${LASTRES.ok?'ok':'err'}">${LASTRES.ok?'✅':'⚠️'} ${esc(resultText(LASTRES))}</div>` : ''}
@@ -2677,7 +2750,7 @@ function renderPanel(){
       <div class="psecs"><span class="lbl">${t('sec_show')}</span>${[
         ['feed', t('sec_feed')],
         a.wsl ? null : ['model', '🧠 ' + esc(modelEffort(a) || modelName(a.model))],
-        a.wsl || DATA.remote || !(DATA.profiles || []).length ? null : ['move', t('mv_chip')],
+        a.wsl || DATA.remote || !moveTargets(a).length ? null : ['move', t('mv_chip')],
         a.usage && a.usage.req ? ['usage', t('sec_usage', {t: fmtTok(a.usage.day.tok)})] : null,
         ['details', t('sec_details')],
       ].filter(Boolean).map(([k, label]) => `<button class="psec ${PSECS.has(k) ? 'on' : ''}" data-k="${k}">${label}</button>`).join('')}</div>
@@ -2685,18 +2758,18 @@ function renderPanel(){
         <div class="act" style="margin-top:0">
           <div class="usage-mini" style="margin-bottom:8px">${t('mdl_now', {m: esc(modelName(a.model)), e: esc(a.effort || '—')})}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <select id="mdl">${(mChoices.some(([m]) => m === a.model) ? [] : [['', '']]).concat(mChoices).map(([m, p]) => m
+            ${other ? modelInput('mdl-free').replace('<input ', '<input class="free" ') : `<select id="mdl">${(mChoices.some(([m]) => m === a.model) ? [] : [['', '']]).concat(mChoices).map(([m, p]) => m
               ? `<option value="${m}" ${m === a.model ? 'selected' : ''}>${modelName(m)} · ${p}</option>`
               : `<option value="" selected>${esc(modelName(a.model))} ${t('mdl_keep')}</option>`).join('')}</select>
-            <select id="eff">${eChoices.map(e => `<option ${e === a.effort ? 'selected' : ''}>${e}</option>`).join('')}</select>
+            <select id="eff">${eChoices.map(e => `<option ${e === a.effort ? 'selected' : ''}>${e}</option>`).join('')}</select>`}
             <button class="term" id="mdl-apply" ${SENDING ? 'disabled' : ''}>${t('mdl_apply')}</button></div>
-          <div class="usage-mini" style="margin-top:8px;font-weight:600;white-space:normal">${t(cx ? 'mdl_note_codex' : a.running ? (a.mode === 'terminal' ? 'mdl_note_term' : 'mdl_note_run') : 'mdl_note_closed')}
-            ${a.usage && a.usage.context >= 20000 ? ' ' + t('mdl_note_switch', {k: Math.round(a.usage.context / 1000)}) : ''}</div>
+          <div class="usage-mini" style="margin-top:8px;font-weight:600;white-space:normal">${other ? prog + rt(' ia noul model la următorul mesaj. Scrie numele așa cum îl arată programul.',' takes the new model with the next message. Write the name as the program shows it.') : t(cx ? 'mdl_note_codex' : a.running ? (a.mode === 'terminal' ? 'mdl_note_term' : 'mdl_note_run') : 'mdl_note_closed')}
+            ${!other && a.usage && a.usage.context >= 20000 ? ' ' + t('mdl_note_switch', {k: Math.round(a.usage.context / 1000)}) : ''}</div>
           ${a.pending ? `<div class="usage-mini" style="margin-top:6px;color:var(--work)">⏳ ${t('mdl_pending', {v: esc([a.pending.model && modelName(a.pending.model), a.pending.effort].filter(Boolean).join(' · '))})}</div>` : ''}
         </div>`}
-      ${a.wsl || DATA.remote || !PSECS.has('move') || !(DATA.profiles || []).length ? '' : moveHtml(a)}
+      ${a.wsl || DATA.remote || !PSECS.has('move') || !moveTargets(a).length ? '' : moveHtml(a)}
       ${PSECS.has('usage') && a.usage && a.usage.req ? (() => { const u = a.usage, ci = u.in + u.cr + u.cw; return `<h4>📊 ${t('p_usage')}</h4>
-        <div class="act" style="margin-top:0">${t('p_usage_line', {d: fmtTok(u.day.tok), c: cx ? 'ChatGPT' : fmtUsd(u.day.cost), t: fmtTok(u.tok), ct: cx ? 'ChatGPT' : fmtUsd(u.cost)})}
+        <div class="act" style="margin-top:0">${t('p_usage_line', {d: fmtTok(u.day.tok), c: cx ? 'ChatGPT' : other && !u.day.cost ? prog : fmtUsd(u.day.cost), t: fmtTok(u.tok), ct: cx ? 'ChatGPT' : other && !u.cost ? prog : fmtUsd(u.cost)})}
           <div style="margin:8px 0 4px">${spark(u.spark, 300, 34)}</div>
           ${u.per_step ? `<div style="margin-top:6px" title="${esc(t('step_hint'))}">${t('p_step', {now: fmtTok(u.context), day: fmtTok(u.per_step.day || 0), week: fmtTok(u.per_step.week || 0)})}
             ${stepDrop(u) ? `<div style="color:#3d9a5b;font-weight:700">${t('p_step_down', {p: stepDrop(u)})}</div>` : ''}
@@ -2715,7 +2788,7 @@ function renderPanel(){
         <b>${t('k_folder')}</b><span>${esc(a.cwd)}</span><b>${t('k_branch')}</b><span>${esc(a.branch||'—')}</span>
         <b>${t('k_model')}</b><span>${esc(a.model||'—')}</span><b>${t('k_session')}</b><span>${a.id}</span>
         <b>${t('k_active')}</b><span>${ago(a.age)}</span></div>
-      <p class="sub" style="margin-top:14px;font-size:12px">${t('from_any')} ${cx ? `<code>codex resume ${a.id}</code>` : a.running && a.mode==='background'
+      <p class="sub" style="margin-top:14px;font-size:12px">${t('from_any')} ${other ? `<code>${esc({opencode:'opencode --session ', copilot:'copilot --resume='}[a.engine] || a.engine + ' --resume ')}${esc(a.native || a.id)}</code>` : cx ? `<code>codex resume ${a.id}</code>` : a.running && a.mode==='background'
         ? `<code>claude attach ${esc(a.job || a.id.slice(0,8))}</code> ${t('bg_session')}`
         : `<code>claude --resume ${a.id}</code>`} · <code>claude</code> ${t('plain_new')}</p>` : ''}
     </div>`;
@@ -2747,7 +2820,8 @@ function renderPanel(){
     run('/api/open', {id:a.id, text}, !!text);
   };
   $('#term').onclick = open;
-  if ($('#rv')) $('#rv').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review', id: a.id}, false); };
+  if ($('#rv')) $('#rv').onclick = () => { if (!SENDING) DATA.reviewer ? run('/api/manage', {op: 'review', id: a.id, lang: LANG}, false) : reviewerForm(a); };
+  if ($('#rv-other')) $('#rv-other').onclick = () => reviewerForm(a);
   if ($('#rv-send')) $('#rv-send').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_send', id: a.id}, false); };
   if ($('#rv-x')) $('#rv-x').onclick = () => { if (!SENDING) run('/api/manage', {op: 'review_close', id: a.id}, false); };
   if ($('#term2')) $('#term2').onclick = open;
@@ -2765,8 +2839,19 @@ function renderPanel(){
     buzzEffect(a.id);
     run('/api/send', {id:a.id, text: t('buzz_text')}, false);
   };
+  if ($('#mdl-free')){
+    const f = $('#mdl-free'); f.dataset.id = a.id;
+    if (MDL_FREE.id === a.id){ f.value = MDL_FREE.v; if (MDL_FREE.on) f.focus(); }
+    f.onfocus = () => modelList(a.engine);
+  }
   if ($('#mdl-apply')) $('#mdl-apply').onclick = () => {
     if (SENDING) return;
+    if (other){
+      const v = $('#mdl-free').value.trim();
+      if (!v || v === a.model){ LASTRES = {ok:false, msg:'nothing_to_change'}; return renderPanel(); }
+      $('#mdl-free').value = '';
+      return run('/api/model', {id: a.id, model: v}, false);
+    }
     const model = $('#mdl').value, effort = $('#eff').value;
     const change = {model: model && model !== a.model ? model : '', effort: effort !== a.effort ? effort : ''};
     if (!change.model && !change.effort) { LASTRES = {ok:false, msg:'nothing_to_change'}; return renderPanel(); }
@@ -2782,8 +2867,8 @@ function renderPanel(){
   if ($('#mv-go')) $('#mv-go').onclick = () => {
     const {to, way} = moveChoice(a);
     if (SENDING || !to) return;
-    const warn = a.status === 'working' && !a.desktop && a.engine !== 'codex' ? t('mv_warn') : '';
-    if (confirm(t('mv_confirm', {t: a.title, to: to.name, w: t(way === 'full' ? 'mv_full' : 'mv_sum'), warn})))
+    const warn = a.status === 'working' && !a.desktop && (a.engine !== 'codex' && !isOther(a) || a.mode === 'background') ? t('mv_warn') : '';
+    if (confirm(t('mv_confirm', {t: a.title, to: to.label || to.name, w: t(way === 'full' ? 'mv_full' : 'mv_sum'), warn})))
       run('/api/move', {id: a.id, to: to.name, way, text: box.value.trim()}, true);
   };
   P.querySelectorAll('.psec[data-k]').forEach(b => b.onclick = () => {
@@ -2917,7 +3002,7 @@ function showNewAccount(){
   const engine=$('#f-engine')?.value||'claude', box=$('#f-account-box');
   if(box)box.hidden=engine!=='claude';
   const name=engine==='claude'?$('#f-account')?.value:'';
-  $('#new-account').textContent='👤 '+loginLabel((DATA.profiles||[]).find(p=>p.engine===engine && (name?p.name===name:p.default)));
+  $('#new-account').textContent='👤 '+(!['claude','codex'].includes(engine)?rt('Contul și cheia din program','The sign-in and key of the program'):loginLabel((DATA.profiles||[]).find(p=>p.engine===engine && (name?p.name===name:p.default))));
 }
 // Claude accounts for a new agent: "" = the default one, then the other profiles that are not paused.
 function accountField(){
@@ -2935,20 +3020,21 @@ function agentForm(projName){
   const popular = Object.entries(mine.reduce((o, a) => (o[a.cwd] = (o[a.cwd] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1]);
   const projOpts = DATA.projects.filter(p => p.name !== '@other').map(p => `<option value="${esc(p.name)}" ${p.name === projName ? 'selected' : ''}>${p.emoji} ${esc(p.name)}</option>`).join('')
     + `<option value="" ${!projName || projName === '@other' || projName === '*' ? 'selected' : ''}>${t('automatic')}</option>`;
-  const cxOk = (DATA.codex || {}).available;
+  const cxOk = (DATA.codex || {}).available, progs = foundPrograms();
   const mOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? ((DATA.codex || {}).models || []).map(x => `<option value="${esc(x[0])}">${esc(modelName(x[0]))}</option>`)
     : MODEL_CHOICES.map(([m, p]) => `<option value="${m}">${modelName(m)} · ${p}</option>`)).join('');
   const eOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? CODEX_EFFORTS : EFFORT_CHOICES).map(e => `<option>${e}</option>`).join('');
   const body = `<label>${t('f_name')}</label><input id="f-name" maxlength="60">
-    ${cxOk ? `<label>${t('f_engine')}</label><select id="f-engine"><option value="claude">${t('e_claude')}</option><option value="codex">${t('e_codex')}</option></select>` : ''}
+    <label>${t('f_engine')}</label><select id="f-engine"><option value="claude">${t('e_claude')}</option>${cxOk ? `<option value="codex">${t('e_codex')}</option>` : ''}${progs.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+    <button type="button" class="psec" id="f-progs" style="margin-top:6px">🧩 ${rt('Alte programe și modele','Other programs and models')}</button>
     ${accountField()}
     <div class="who" id="new-account"></div>
     <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>
     <label>${t('f_folder')}</label><input id="f-folder" list="f-folders" value="${esc(popular.length ? popular[0][0] : '')}">
       <datalist id="f-folders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist><p class="note">${t('f_folder_note')}</p>
     <div class="row2" style="grid-template-columns:1fr 1fr;margin-top:12px">
-      <div><label>${t('f_model')}</label><select id="f-model">${mOpts(false)}</select></div>
-      <div><label>${t('f_effort')}</label><select id="f-effort">${eOpts(false)}</select></div></div>
+      <div><label>${t('f_model')}</label><span id="f-model-box"><select id="f-model">${mOpts(false)}</select></span></div>
+      <div id="f-effort-box"><label>${t('f_effort')}</label><select id="f-effort">${eOpts(false)}</select></div></div>
     <label>${t('f_first')}</label><textarea id="f-text"></textarea>
     <label>${t('f_where')}</label>
     ${DATA.remote ? '' : `<label class="radio"><input type="radio" name="f-where" value="term" checked> ${t('w_term')}</label>`}
@@ -2962,7 +3048,11 @@ function agentForm(projName){
   if (ac) ac.onchange = showNewAccount;
   if (eg) eg.onchange = () => { const cx = eg.value === 'codex';
     showNewAccount();
-    md.querySelector('#f-model').innerHTML = mOpts(cx); md.querySelector('#f-effort').innerHTML = eOpts(cx); };
+    const free = !cx && eg.value !== 'claude';
+    md.querySelector('#f-model-box').innerHTML = free ? modelInput('f-model') : `<select id="f-model">${mOpts(cx)}</select>`;
+    md.querySelector('#f-effort-box').hidden = free; md.querySelector('#f-model-box').parentNode.style.gridColumn = free ? '1 / -1' : ''; md.querySelector('#f-effort').innerHTML = eOpts(cx);
+    if (free) modelList(eg.value); };
+  if (md) md.querySelector('#f-progs').onclick = programsModal;
 }
 
 function agentEditForm(a){
@@ -2998,7 +3088,8 @@ function trashModal(){
   const m = modal(t('trash_title'), body, null);
   const act = async (op, id) => {
     const x = list.find(y => y.id === id) || {};
-    if (op === 'trash_purge' && !confirm(t('trash_purge_confirm', {t: x.title || id}))) return;
+    if (op === 'trash_purge' && !confirm(isOther(x) ? rt(`Scoți „${x.title || id}” de tot din BuzzzHub? Conversația rămâne în ${engName(x.engine)}.`, `Take “${x.title || id}” out of BuzzzHub for good? The conversation stays in ${engName(x.engine)}.`)
+      : t('trash_purge_confirm', {t: x.title || id}))) return;
     const r = await manage({op, id});
     toast(r);
     m.remove();

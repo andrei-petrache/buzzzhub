@@ -299,16 +299,17 @@ TEXT = {
 }
 
 
-def handoff(a, path, user_text, lang, extra=""):
-    """Writes the hand-over file; returns (file, first message for the new agent). extra = what the user typed."""
+def handoff(a, path, user_text, lang, extra="", d=None):
+    """Writes the hand-over file; returns (file, first message for the new agent). extra = what the user typed.
+    d: what was said, when the conversation is another program's (engines.handoff) and path only names it."""
     cx = a.get("engine") == "codex"
-    d = read_codex(path) if cx else read_claude(path, user_text)
+    whole = d is None
+    d = d or (read_codex(path) if cx else read_claude(path, user_text))
     if not (d["asks"] or d["replies"] or d["summary"]):
         raise ValueError("empty conversation")
     w = TEXT[lang]
-    out = [f"# {w['h'].format(t=a['title'])}", "", w["intro"].format(e="Codex" if cx else "Claude"), "",
-           f"- {w['folder']}: {a.get('cwd') or w['none']}", f"- {w['branch']}: {a.get('branch') or w['none']}",
-           f"- {w['full']}: {path}"]
+    out = [f"# {w['h'].format(t=a['title'])}", "", w["intro"].format(e="Codex" if cx else "Claude" if whole else path), "",
+           f"- {w['folder']}: {a.get('cwd') or w['none']}", f"- {w['branch']}: {a.get('branch') or w['none']}"] + ([f"- {w['full']}: {path}"] if whole else [])
     if d["summary"]:
         out += ["", f"## {w['s']}", "", _middle(d["summary"], 14000)]
     out += ["", f"## {w['a']}", ""] + [f"{i}. {_cut(x, 900)}" for i, x in enumerate(d["asks"], 1)]

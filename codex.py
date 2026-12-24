@@ -9,7 +9,6 @@ import os
 import re
 import shutil
 import subprocess
-import threading
 import time
 from pathlib import Path
 
@@ -311,13 +310,13 @@ def threads(since):
     return out
 
 
-def status(p, subs, mtime, now_t):
+def status(p, subs, mtime, now_t, mode="codex"):
     age = now_t - mtime
     if p.get("asks"):
-        return "stuck", {"k": "asks", "kind": "approval", "mode": "codex"}
+        return "stuck", {"k": "asks", "kind": "approval", "mode": mode}
     sub_active = any(not s["done"] for s in subs)
     if p.get("busy") and p.get("open_call") and OPEN_CALL_WAIT < age < AWAKE and not sub_active:
-        return "stuck", {"k": "asks", "kind": "approval", "mode": "codex"}    # e.g. an approval shown in the app
+        return "stuck", {"k": "asks", "kind": "approval", "mode": mode}    # e.g. an approval shown in the app
     if p.get("busy") and age < (OPEN_CALL_WAIT if p.get("open_call") else BUSY_STALE) or sub_active:
         ev = next((e for e in reversed(p["feed"]) if e["kind"] == "tool"), None)
         if ev and age < 120:
@@ -533,44 +532,3 @@ def cli(args, timeout=60):
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
     return r.returncode == 0, (r.stdout + r.stderr).decode("utf-8", "replace").strip()
-
-
-# ---------------------------------------------------------------- reviews of Claude's work
-REVIEWS = {}                # Claude session id -> {"state": running|done|failed, "text", "t"}
-
-
-def review(sid, cwd):
-    """Codex reviews what an agent changed in its folder: uncommitted changes, else the last commit."""
-    if (REVIEWS.get(sid) or {}).get("state") == "running":
-        return False, "review_running", {}
-    if not exe():
-        return False, "no_codex", {}
-    try:
-        g = subprocess.run(["git", "status", "--porcelain"], cwd=cwd, capture_output=True, timeout=20,
-                           creationflags=NO_WIN)
-    except (OSError, subprocess.SubprocessError):
-        return False, "review_no_git", {}
-    if g.returncode != 0:
-        return False, "review_no_git", {}
-    what = ["--uncommitted"] if g.stdout.strip() else ["--commit", "HEAD"]
-    RELAY.mkdir(exist_ok=True)
-    out = RELAY / f"review-{sid[:8]}.md"
-    REVIEWS[sid] = {"state": "running", "t": time.time(), "what": "uncommitted" if len(what) == 1 else "last_commit"}
-
-    def run():
-        try:
-            out.unlink(missing_ok=True)
-            r = subprocess.run([exe(), "exec", "review"] + what + ["--ephemeral", "--skip-git-repo-check", "-o", str(out)],
-                               cwd=cwd, capture_output=True, timeout=1800, stdin=subprocess.DEVNULL,
-                               creationflags=NO_WIN)
-            text = out.read_text(encoding="utf-8", errors="replace").strip() if out.exists() else ""
-            if r.returncode == 0 and text:
-                REVIEWS[sid].update(state="done", text=text[:12000], t=time.time())
-            else:
-                err = (r.stdout + r.stderr).decode("utf-8", "replace").strip()
-                REVIEWS[sid].update(state="failed", text=short(err, 400), t=time.time())
-        except (OSError, subprocess.SubprocessError) as e:
-            REVIEWS[sid].update(state="failed", text=str(e), t=time.time())
-
-    threading.Thread(target=run, daemon=True).start()
-    return True, "review_started", {}
