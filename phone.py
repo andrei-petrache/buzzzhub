@@ -28,7 +28,7 @@ LOCAL = re.compile(r"(127\.0\.0\.1|localhost)(:\d+)?")
 # what a proxy adds: a request with one of these is not from this computer, whatever name it gives
 PROXIED = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "Tailscale-User-Login",
            "Tailscale-Funnel-Request")
-PATHS = {"/api/assign", "/api/send", "/api/sleep", "/api/compact", "/api/model"}
+PATHS = {"/api/assign", "/api/move", "/api/send", "/api/sleep", "/api/compact", "/api/model"}
 OPS = {"ask_answer", "board", "refresh_limits", "agent_new", "agent_edit", "sched_save", "sched_delete", "sched_run",
        "push_key", "push_on", "push_off", "push_test", "restart", "proj_create", "review", "review_send", "review_close"}
 _lock = threading.Lock()

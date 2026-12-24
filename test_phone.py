@@ -128,11 +128,17 @@ class Requests(Base):
 
     def test_what_a_phone_may_not_do(self):
         h = dict(PAGE, Cookie=self.paired())
-        for p in ("/api/open", "/api/bridge", "/api/project", "/api/move", "/api/psettings"):
+        for p in ("/api/open", "/api/bridge", "/api/project", "/api/psettings"):
             self.assertEqual(json.loads(self.ask("POST", p, h, {"id": "0" * 36}).text)["msg"], "phone_no", p)
         for op in ("phone_code", "phone_set", "phone_remove", "profile_login", "profile_launch", "mcp_toggle",
                    "bridge_start", "alerts", "agent_delete", "trash_purge", "proj_delete", "proj_edit", "proj_merge", "engine_commands", "", None, [], {}):
             self.assertEqual(json.loads(self.ask("POST", "/api/manage", h, {"op": op}).text)["msg"], "phone_no", op)
+
+    def test_a_move_from_the_phone_opens_no_window(self):
+        h = dict(PAGE, Cookie=self.paired())
+        with mock.patch.object(server, "move", return_value=(True, "mv_done_bg", {})) as move:
+            self.assertTrue(json.loads(self.ask("POST", "/api/move", h, {"id": "a" * 36, "to": "B", "way": "full"}).text)["ok"])
+        self.assertEqual((move.call_args[0][:3], move.call_args[1]), (("a" * 36, "B", "full"), {"window": False}))
 
     def test_reviews_from_the_phone(self):
         h, sid = dict(PAGE, Cookie=self.paired()), "a" * 36

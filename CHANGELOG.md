@@ -2,6 +2,10 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
+## Unreleased
+
+- **🔀 Move an agent from the phone** to another account or program (ⓘ in its chat → 🔀 Move), as on the computer. It goes on in the background, with no window. If the other account does not trust the folder yet, nothing is stopped or moved, and you are told why.
+
 ## 0.8.0 (2026-12-25): Any program, any model
 
 - **🧩 Other programs and models.** Besides Claude Code and Codex, BuzzzHub now shows and runs OpenCode, Gemini CLI, Qwen Code and GitHub Copilot CLI: status, chat, timeline, tokens and search, and you can write to them, start them, change their model, move work to or from them and schedule them. Through OpenCode that covers almost any model, also local ones. They are found by themselves when installed; keys and sign-ins stay in each program. Gemini CLI no longer works with personal Google accounts (Google's change of 18 June 2026), only with a paid API key or a company plan.

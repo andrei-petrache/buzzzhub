@@ -1838,10 +1838,11 @@ def review_to_agent(sid, lang="en"):
 _moving = threading.Lock()
 
 
-def move(sid, account, way, lang="en", text=""):
+def move(sid, account, way, lang="en", text="", window=True):
     """Moves an agent to another account, on the user's click. way "full": Claude to Claude, the same conversation
     goes on there. way "summary": a new agent on that account starts from a hand-over file made without tokens.
-    text = what the user typed in the message box: it goes along."""
+    text = what the user typed in the message box: it goes along.
+    window=False (from the phone): it goes on in the background, never in a window here."""
     text = text.strip()
     a = _latest.get(sid)
     if not a:
@@ -1859,7 +1860,7 @@ def move(sid, account, way, lang="en", text=""):
         if not _moving.acquire(False):
             return False, "mv_busy", {}
         try:
-            return _move_summary(a, {"name": engines.name(engine), "engine": engine}, None, lang, text)
+            return _move_summary(a, {"name": engines.name(engine), "engine": engine}, None, lang, text, window)
         finally:
             _moving.release()
     try:
@@ -1881,7 +1882,7 @@ def move(sid, account, way, lang="en", text=""):
         return False, "mv_busy", {}
     try:
         home = None if main else str(p["home"])
-        return (_move_full if way == "full" else _move_summary)(a, p, home, lang, text)
+        return (_move_full if way == "full" else _move_summary)(a, p, home, lang, text, window)
     finally:
         _moving.release()
 
@@ -1907,11 +1908,18 @@ def _stop_for_move(a):
     return None if _wait_gone(a["id"]) else (False, "still_running", {})
 
 
-def _move_full(a, p, home, lang, text):
+def _move_untrusted(p, home, folder):
+    """The refusal when nobody is at the computer to confirm the folder on the other account. Asked before anything stops."""
+    return (False, "mv_untrusted", {"to": p["name"], "dir": folder}) if _trusted(folder, home) is False else None
+
+
+def _move_full(a, p, home, lang, text, window=True):
     sid = a["id"]
     f = _transcript(sid)
     if not f:
         return False, "not_found", {}
+    if not window and (refused := _move_untrusted(p, home, _launch_dir(a))):
+        return refused
     # stopped in the middle (by this move or by a limit): it goes on by itself. If it had finished, it waits for the
     # next message and costs nothing until then.
     try:
@@ -1935,16 +1943,31 @@ def _move_full(a, p, home, lang, text):
     _roots_cache["t"] = _live["t"] = 0
     a = dict(a, home=home, running=False, mode=None, job=None, pid=None)
     _latest[sid] = a
+    if not window:
+        if not text:                                 # it had finished: the next message starts it
+            return True, "mv_done_wait", {"to": p["name"]}
+        ok, code, params = start_background(a, text)
+        if not ok:
+            return True, "mv_done_off", {"to": p["name"]}
+        if params.get("id"):                         # Claude went on in a copy: it was moved too
+            cfg = load_config()
+            cfg.setdefault("moved", {})[params["id"]] = p["name"]
+            save_config(cfg)
+        log_message(a, text, "background")
+        return True, "mv_done_bg", {"to": p["name"]}
     ok, code, params = open_in_terminal(sid, text, lang, a)
     if not ok:                                       # it is there; only the window did not open
         return True, "mv_done_closed", {"to": p["name"], "err": params.get("err") or params.get("out") or code}
     return True, "mv_done_on" if text else "mv_done", {"to": p["name"], "term": params.get("term", "")}
 
 
-def _move_summary(a, p, home, lang, text):
+def _move_summary(a, p, home, lang, text, window=True):
     sid, cx = a["id"], a.get("engine") == "codex"
     other = a.get("engine") in engines.ENGINES
     app = a.get("app") == "claude-desktop"
+    folder = a.get("cwd") if a.get("cwd") and Path(a["cwd"]).is_dir() else _launch_dir(a)
+    if not window and p["engine"] == "claude" and (refused := _move_untrusted(p, home, folder)):
+        return refused
     if other and engines.running(sid):
         engines.stop(sid)
         time.sleep(1)
@@ -1966,10 +1989,9 @@ def _move_summary(a, p, home, lang, text):
                 "en": "the notes above", "ro": "notele de mai sus"}[_lang(lang)])
     except (OSError, ValueError) as e:
         return False, "mv_failed", {"err": str(e)}
-    folder = a.get("cwd") if a.get("cwd") and Path(a["cwd"]).is_dir() else _launch_dir(a)
     d = {"name": short(a["title"], 60), "folder": folder, "text": text,
          "engine": p["engine"], "project": a["project"]}
-    if p["engine"] in engines.ENGINES:
+    if p["engine"] in engines.ENGINES or not window:
         d["background"] = True
     if p["engine"] == a.get("engine", "claude"):
         d.update(model=a.get("model"), effort=a.get("effort"))
@@ -1979,11 +2001,15 @@ def _move_summary(a, p, home, lang, text):
         more = dict(sandbox=bridge_start.sandbox_for(mode), found=lambda new: bridge_start.moved(new, "codex", mode))
     elif mode:
         flags += ["--permission-mode", mode]
+    if not window:
+        more["window"] = False
     ok, code, params = new_agent(d, lang, home, flags, **more)
+    if code == "not_trusted" and not window:
+        code, params = "mv_untrusted", {"to": p["name"], "dir": folder}
     if not ok:
         return False, code, params
-    if mode and p["engine"] == "claude" and params.get("id"):
-        bridge_start.moved(params["id"], "claude", mode)
+    if mode and p["engine"] in ("claude", "codex") and params.get("id"):
+        bridge_start.moved(params["id"], p["engine"], mode)
     # one agent in the list: the old one is hidden as moved, and comes back if it is used again or shown
     cfg = load_config()
     cfg.setdefault("handed", {})[sid] = {"to": p["name"], "t": time.time()}
@@ -3259,7 +3285,7 @@ class H(BaseHTTPRequestHandler):
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))
             return self._result(move(sid, str(d.get("to") or ""), "full" if d.get("way") == "full" else "summary", lang,
-                                     str(d.get("text") or "")[:6000]))
+                                     str(d.get("text") or "")[:6000], window=not self.remote))
         if self.path == "/api/sleep":
             return self._result(put_to_sleep(sid, bool(d.get("compact"))))
         if self.path == "/api/compact":

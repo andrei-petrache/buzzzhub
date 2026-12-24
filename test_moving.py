@@ -102,7 +102,7 @@ class MovingTests(unittest.TestCase):
         self.assertTrue(s.endswith("NEXT STEP"))
         self.assertLess(len(s), 1100)
 
-    def _move(self, way="full", account="B", kind="signed", **agent_):
+    def _move(self, way="full", account="B", kind="signed", window=True, trusted=True, began=(True, "bg", {}), **agent_):
         a = dict(id=self.sid, title="T", engine="claude", wsl=False, home=None, app="cli", running=False, mode=None,
                  status="sleeping", project="@other", cwd=str(self.root), cwd_start=str(self.root), model=None, effort=None)
         a.update(agent_)
@@ -113,10 +113,12 @@ class MovingTests(unittest.TestCase):
               patch.object(server.accounts, "lookup", return_value={"kind": kind}),
               patch.object(server, "_transcript", return_value=self.file), patch.object(server, "_wait_gone", return_value=True),
               patch.object(server, "_close_old_windows"), patch.object(server, "_forget_stopped_job"),
+              patch.object(server, "_trusted", return_value=trusted), patch.object(server, "log_message"),
+              patch.object(server, "start_background", return_value=began) as self.bg,
               patch.object(server, "put_to_sleep", return_value=(True, "slept", {})) as self.sleep,
               patch.object(server, "new_agent", return_value=(True, "agent_term", {"id": "new-id"})) as self.new,
               patch.object(server, "open_in_terminal", return_value=(True, "opened", {"term": "T"})) as self.opened):
-            return server.move(self.sid, account, way)[:2]
+            return server.move(self.sid, account, way, window=window)[:2]
 
     def test_unfinished_turn(self):
         tool = {"type": "tool_use", "name": "Bash", "input": {"description": "Run the tests"}}
@@ -144,6 +146,40 @@ class MovingTests(unittest.TestCase):
         self.sleep.assert_called_once()
         self.assertEqual(self.opened.call_args[0][3]["home"], str(self.other))
         self.assertEqual(server.load_config()["moved"], {self.sid: "B"})
+
+    def test_from_the_phone_nothing_moves_when_the_folder_is_not_trusted(self):
+        for way in ("full", "summary"):
+            self.assertEqual(self._move(way, window=False, trusted=False, running=True), (False, "mv_untrusted"))
+            self.sleep.assert_not_called()
+            self.new.assert_not_called()
+        self.assertTrue(self.file.exists())
+        self.assertNotIn("moved", server.load_config())
+
+    def test_from_the_phone_it_goes_on_in_the_background(self):
+        self.assertEqual(self._move(window=False, running=True, mode="terminal", began=(True, "bg", {"id": "copy"})), (True, "mv_done_bg"))
+        self.opened.assert_not_called()
+        self.assertEqual((self.bg.call_args[0][0]["home"], self.bg.call_args[0][1]), (str(self.other), moving.TEXT["en"]["on"]))
+        self.assertEqual(server.load_config()["moved"], {self.sid: "B", "copy": "B"})
+
+    def test_from_the_phone_one_that_did_not_start(self):
+        self.assertEqual(self._move(window=False, began=(False, "not_started", {"out": "x"})), (True, "mv_done_off"))
+
+    def test_from_the_phone_a_finished_agent_waits(self):
+        self.file.write_text(user("go") + agent({"type": "text", "text": "ready"}, stop="end_turn"), encoding="utf-8")
+        self.assertEqual(self._move(window=False), (True, "mv_done_wait"))
+        self.bg.assert_not_called()
+        self.opened.assert_not_called()
+
+    def test_from_the_phone_a_summary_starts_in_the_background_with_the_same_rights(self):
+        bs = server.bridge_start
+        bs._write("started", id=self.sid, engine="claude", mode="plan")
+        for account in ("C", "B"):
+            self.assertEqual(self._move("summary", account=account, window=False), (True, "mv_handed"))
+            self.assertTrue(self.new.call_args[0][0]["background"])
+            self.assertIs(self.new.call_args[1]["window"], False)
+            if account == "C":
+                self.assertEqual(self.new.call_args[1]["sandbox"], "read-only")
+                self.assertEqual(bs.sandbox_of("new-id"), "read-only")        # Codex in the background: known at once
 
     def test_summary_keeps_the_mode_of_an_agent_started_by_an_agent(self):
         bs = server.bridge_start
