@@ -9,9 +9,15 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -x ".venv/bin/python" ]; then
+if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 10))"; then
+  echo "BuzzzHub needs Python 3.10 or newer; this is $(python3 --version). Get it from https://www.python.org/downloads/macos/ and try again."
+  read -r -p "Press Enter to close..."
+  exit 1
+fi
+
+if ! .venv/bin/python -c "import webview" >/dev/null 2>&1; then
   echo "First start: preparing the Python environment (takes about a minute)..."
-  python3 -m venv .venv || exit 1
+  python3 -m venv --clear .venv || exit 1
   .venv/bin/python -m pip install --quiet --upgrade pip
   .venv/bin/python -m pip install --quiet -r requirements.txt || exit 1
 fi

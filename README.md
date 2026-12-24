@@ -40,7 +40,7 @@ Then open http://127.0.0.1:4777. The agent called *review* waits for an approval
 
 ## Install
 
-You need Python 3.10+ and Claude Code (`claude` on your PATH). Step by step: **[INSTALL.md](INSTALL.md)**.
+You need Claude Code (`claude` on your PATH) and Python 3.10+ (on Windows, the installer offers to get it). Step by step: **[INSTALL.md](INSTALL.md)**.
 
 | | |
 |---|---|

@@ -5,18 +5,19 @@ BuzzzHub is a small desktop app that shows every **Claude Code** session on your
 ## You need
 
 1. **Claude Code**, installed and used at least once. Typing `claude` in a terminal must start it. Setup: https://code.claude.com/docs/en/setup
-2. **Python 3.10 or newer**: https://www.python.org/downloads/
+2. **Python 3.10 or newer**. On Windows, `install.bat` offers to install it for you; on a Mac: https://www.python.org/downloads/macos/
 
 ## 🪟 Windows
 
-1. **Install Python** from https://www.python.org/downloads/windows/. On the first installer screen **tick "Add python.exe to PATH"**, then click *Install Now*.
-2. **Download BuzzzHub:** on the project page click the green **Code** button, then **Download ZIP**.
-3. **Extract** the ZIP (right-click, *Extract All…*) wherever you like, for example in `Documents`.
-4. Open the folder and **double-click `install.bat`**. It installs the only dependency (`pywebview`) and puts a **BuzzzHub** shortcut on your Desktop.
+1. **Download BuzzzHub:** on the project page click the green **Code** button, then **Download ZIP**.
+2. **Extract** the ZIP (right-click, *Extract All…*) wherever you like, for example in `Documents`.
+3. Open the folder and **double-click `install.bat`**. If Python is missing, it asks whether to install it (type `Y`). Then it prepares a private environment in the folder `.venv`, with the only dependency (`pywebview`), and puts a **BuzzzHub** shortcut on your Desktop. It takes about a minute.
    - If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. It happens because the file came from the internet.
-5. Open **BuzzzHub** from the Desktop. Done! 🎉
+4. Open **BuzzzHub** from the Desktop. Done! 🎉
 
-> Have `git`? Clone the repo instead of steps 2–3:
+Moved the folder, or something does not start? Run `install.bat` again: it repairs what is missing and keeps your settings.
+
+> Have `git`? Clone the repo instead of steps 1–2:
 > `git clone https://github.com/andrei-petrache/buzzzhub.git`
 
 **WSL sessions:** if you also run Claude Code in WSL (Ubuntu), the app finds those sessions on its own.
@@ -51,7 +52,7 @@ bash start.command
 
 | Problem | Fix |
 |---|---|
-| "Python not found" | Reinstall Python and tick *Add to PATH* (Windows). On a Mac, check that `python3 --version` works in Terminal. |
+| "Python not found" | Run `install.bat` again and answer `Y`, or install Python from python.org yourself (Windows). On a Mac, check that `python3 --version` works in Terminal. |
 | No agents show up | Use Claude Code at least once: the app reads `~/.claude/projects`. Also check the period at the top right ("last 3 days"). |
 | Status is not live / messages don't go out | The app needs the `claude` command on your PATH. Check that `claude --version` works in a terminal. |
 | A session won't start in the background | Claude only starts background sessions in folders you trusted. Press 🖥️ Terminal instead: it opens the session interactively so you can trust the folder once. |
@@ -64,4 +65,4 @@ Older versions kept their settings in `proiecte.json` and the message log in `me
 
 ## Uninstall
 
-Delete the app's folder and the Desktop shortcut. Nothing else is installed, apart from the `pywebview` package on Windows, which you can remove with `python -m pip uninstall pywebview`.
+Delete the app's folder and the Desktop shortcut. If you turned on access from your phone or answers in BuzzzHub, turn them off in the app first. Python stays, if `install.bat` installed it; remove it from Windows *Settings → Apps*. Versions before 0.7.0 put the `pywebview` package in your own Python: `python -m pip uninstall pywebview` removes it.
