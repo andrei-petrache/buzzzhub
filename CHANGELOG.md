@@ -2,24 +2,27 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
-## Unreleased
+## 0.7.0 (2026-12-24): Talk to every agent from your phone
 
 - **A chat with every agent.** On the phone, tapping an agent opens its conversation, like a chat app: your messages, its whole answers, and what it did in between, folded into one line you can open. It updates by itself every few seconds. Write to the agent, wake one that sleeps, and answer its permission requests and questions right there. On the computer: "Open the chat" in the agent's panel. Works for Claude Code and Codex. Read from the agent's own transcript; only the messages you send use tokens.
 - **Pictures and files in the chat.** 📎 adds up to 10 to a message (20 MB each), also from the phone; on the computer you can paste or drop them too. Big photos are made smaller first, which also removes the place they were taken. They stay on your computer, in `cache/attachments`, for 30 days, and the agent gets their paths. An agent that asks before reading outside its folder will ask you here too.
 - **Notifications on the phone**, even with BuzzzHub closed: when an agent asks for permission or has a question and, if you want, when it finishes. Tap one to open that agent's chat. Studio → ⋯ Options → Notifications on this phone. The push that goes through Google, Apple or Mozilla is empty; your phone asks your own computer what happened. On an iPhone, add BuzzzHub to the Home Screen first.
-- **New project from the phone**: in the menu, next to Projects, or while moving an agent. Editing and deleting projects stay on the computer.
-- **Search in all conversations.** Search (Studio, top) also finds what you or an agent said, in any conversation, with or without accents; a click opens the chat at that message. The words are kept in `cache/search.db`, only on your computer.
-- **Dictate a message** in the chat on the phone (🎤), in browsers that can do it. You see the text before you send it.
-- **Restart BuzzzHub from the phone** (⋯ Options), for example after an update. It checks first that the new code starts, and does not restart while an agent waits for your answer.
-- **Simpler install on Windows.** `install.bat` finds Python even when it is not on PATH, offers to install it when it is missing, and keeps everything in a private `.venv` folder. Run it again any time to repair. The shortcut now also works in folders with letters like ș or ł.
 - **A working agent is no longer stopped to change its model or effort.** The change waits until it finishes its turn. Before any restart BuzzzHub checks that the agent can start again; if not, it stops nothing and says why.
 - A notice on the phone when an agent stops while it was working, or when it could not be started again.
-- Fixed: an agent that Claude continues under a new id (it had unsaved work in a worktree) keeps its project and its place in the list.
-- Fixed: an agent started in the background could appear under the wrong project, because newer Claude Code versions give it another id than the one asked for.
+- **Search in all conversations.** Search (Studio, top) also finds what you or an agent said, in any conversation, with or without accents; a click opens the chat at that message. The words are kept in `cache/search.db`, only on your computer.
+- **Dictate a message** in the chat on the phone (🎤), in browsers that can do it. You see the text before you send it.
 - **Long messages**: a chat message can have 50,000 characters (it was 8,000). Above 6,000 the agent gets the start and a file with the whole text.
+- **New project from the phone**: in the menu, next to Projects, or while moving an agent. Editing and deleting projects stay on the computer.
+- **Restart BuzzzHub from the phone** (⋯ Options), for example after an update. It checks first that the new code starts, and does not restart while an agent waits for your answer.
+- **Simpler install on Windows.** `install.bat` finds Python even when it is not on PATH, offers to install it when it is missing, and keeps everything in a private `.venv` folder. Run it again any time to repair. The shortcut now also works in folders with letters like ș or ł.
+
+Fixed and changed:
+
 - Task descriptions and first requests hold 20,000 characters, and a text that is too long is announced instead of cut in silence. From the phone, an agent that cannot start because its folder is not trusted now says so clearly.
-- Fixed: writing to an agent that had been quiet for more than a day could sometimes answer that the agent does not exist.
 - The timeline now also shows the messages you wrote while the agent was working.
+- An agent that Claude continues under a new id (it had unsaved work in a worktree) now keeps its project and its place in the list.
+- An agent started in the background no longer appears under the wrong project: newer Claude Code versions give it another id than the one asked for.
+- Writing to an agent that had been quiet for more than a day no longer answers, now and then, that the agent does not exist.
 
 ## 0.6.0 (2026-12-23): Check the work, see what happened, approve from anywhere
 
