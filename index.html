@@ -669,7 +669,7 @@ en: {
     woke_opened_msg:'Woke it in the background and opened it in {term}. Your message has already reached it.',
     opened:'Opened it in {term}.', term_failed:"Couldn't open the terminal: {err}", demo:'Demo mode: nothing is sent.',
     name_needed:'Write a name first.', proj_exists:'There is already a project called “{name}”.',
-    phone_no:'This can be done only on the computer.', sched_saved:'Saved “{name}”.', sched_deleted:'Deleted “{name}”.', sched_ran:'Started “{name}” on {account}.', sched_failed:'Not started: {why}.', sched_text:'Write what the agent does (at most 4000 characters; it cannot start with “-”, “/” or “!”).', sched_time:'Pick a time.', sched_days:'Pick at least one day.', sched_many:'At most {n} scheduled tasks.',
+    phone_no:'This can be done only on the computer.', restart_ok:'BuzzzHub is restarting. It comes back in a few seconds.', restart_no:'Only the app in its own window can restart itself.', restart_asks:'An agent waits for your answer. Answer it first: a restart would lose the request.', restart_busy:'Something is still being sent or compacted. Try again in a moment.', restart_bad:'The new code does not start, so I left the old one running: {err}', sched_saved:'Saved “{name}”.', sched_deleted:'Deleted “{name}”.', sched_ran:'Started “{name}” on {account}.', sched_failed:'Not started: {why}.', sched_text:'Write what the agent does (at most 4000 characters; it cannot start with “-”, “/” or “!”).', sched_time:'Pick a time.', sched_days:'Pick at least one day.', sched_many:'At most {n} scheduled tasks.',
     proj_created:'Project “{name}” created.', proj_saved:'Saved.', proj_deleted:'Project “{name}” deleted; its agents are placed automatically again.',
     proj_merged:'“{name}” merged into “{into}”.', no_folder:"The folder {dir} doesn't exist.",
     agent_bg:'“{name}” started in the background with your request.', agent_term:'“{name}” opened in a terminal: write your first request there. It shows up here after it.',
@@ -871,7 +871,7 @@ ro: {
     woke_opened_msg:'Am trezit-o în fundal și am deschis-o în {term}. Mesajul tău a ajuns deja la ea.',
     opened:'Am deschis-o în {term}.', term_failed:'Nu am putut deschide terminalul: {err}', demo:'În modul demo nu trimit nimic.',
     name_needed:'Scrie întâi un nume.', proj_exists:'Există deja un proiect „{name}”.',
-    phone_no:'Asta se poate face doar de pe calculator.', sched_saved:'Am salvat „{name}”.', sched_deleted:'Am șters „{name}”.', sched_ran:'Am pornit „{name}” pe {account}.', sched_failed:'Nu a pornit: {why}.', sched_text:'Scrie ce face agentul (cel mult 4000 de caractere; nu poate începe cu „-”, „/” sau „!”).', sched_time:'Alege ora.', sched_days:'Alege cel puțin o zi.', sched_many:'Cel mult {n} sarcini programate.',
+    phone_no:'Asta se poate face doar de pe calculator.', restart_ok:'BuzzzHub repornește. Revine în câteva secunde.', restart_no:'Doar aplicația cu fereastra ei se poate reporni singură.', restart_asks:'Un agent îți așteaptă răspunsul. Răspunde-i întâi: repornirea ar pierde cererea.', restart_busy:'Încă se trimite sau se compactează ceva. Încearcă din nou imediat.', restart_bad:'Codul nou nu pornește, așa că am lăsat aplicația veche: {err}', sched_saved:'Am salvat „{name}”.', sched_deleted:'Am șters „{name}”.', sched_ran:'Am pornit „{name}” pe {account}.', sched_failed:'Nu a pornit: {why}.', sched_text:'Scrie ce face agentul (cel mult 4000 de caractere; nu poate începe cu „-”, „/” sau „!”).', sched_time:'Alege ora.', sched_days:'Alege cel puțin o zi.', sched_many:'Cel mult {n} sarcini programate.',
     proj_created:'Am creat proiectul „{name}”.', proj_saved:'Salvat.', proj_deleted:'Am șters proiectul „{name}”; agenții lui sunt puși din nou automat.',
     proj_merged:'Am unit „{name}” cu „{into}”.', no_folder:'Folderul {dir} nu există.',
     agent_bg:'„{name}” a pornit în fundal cu cererea ta.', agent_term:'„{name}” s-a deschis în terminal: scrie acolo prima cerere. Apare aici după ea.',
@@ -1547,6 +1547,46 @@ async function phoneSettings(info=''){
   });
   m.querySelectorAll('[data-out]').forEach(b => b.onclick = () => change({op:'phone_remove', id:b.dataset.out}));
 }
+// 🔔 notifications of this phone, and 🔄 the restart: both in Studio → Options
+const pushOn = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function pushSettings(){
+  if (!pushOn()) return modal('🔔 ' + rt('Notificări','Notifications'), `<p class="note">${/iPhone|iPad/.test(navigator.userAgent)
+    ? rt('Pe iPhone, adaugă întâi BuzzzHub pe ecranul principal (Partajează → Adaugă pe ecranul principal), apoi deschide-l de acolo.','On an iPhone, first add BuzzzHub to the Home Screen (Share → Add to Home Screen), then open it from there.')
+    : rt('Browserul acesta nu are notificări. Încearcă în Chrome.','This browser has no notifications. Try Chrome.')}</p>`);
+  const s = await manage({op:'push_key'});
+  if (!s.ok) return toast(s);
+  const m = modal('🔔 ' + rt('Notificări pe acest telefon','Notifications on this phone'), `
+    <p class="note">${rt('Primești un semn când un agent îți cere voie sau te întreabă ceva, chiar cu BuzzzHub închis.','You get a sign when an agent asks for permission or has a question, even with BuzzzHub closed.')}</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pu-done" style="width:auto" ${s.done || !s.on ? 'checked' : ''}> ${rt('Și când un agent termină','Also when an agent finishes')}</label>
+    <p class="note">${rt('Semnul trece prin serviciul de notificări al browserului (Google, Apple sau Mozilla), dar e gol: textul vine direct de la calculatorul tău.','The sign goes through the notification service of your browser (Google, Apple or Mozilla), but it is empty: the text comes straight from your computer.')}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="term" id="pu-on">${s.on ? rt('Salvează','Save') : rt('Pornește','Turn on')}</button>
+      ${s.on ? `<button class="sleep" id="pu-test">${rt('Trimite o probă','Send a test')}</button><button class="sleep" id="pu-off">${rt('Oprește','Turn off')}</button>` : ''}</div>`);
+  const say = (ok, info) => m.querySelector('.mres').innerHTML = `<div class="res ${ok ? 'ok' : 'err'}">${ok ? '✅' : '⚠️'} ${esc(info)}</div>`;
+  m.querySelector('#pu-on').onclick = async () => {
+    try{
+      if (await Notification.requestPermission() !== 'granted') return say(false, rt('Telefonul nu dă voie. Permite notificările pentru BuzzzHub din setările browserului.','The phone does not allow it. Allow notifications for BuzzzHub in the browser settings.'));
+      say(true, rt('Mă conectez… Prima dată poate dura până la un minut.','Connecting… The first time can take up to a minute.'));
+      m.querySelector('#pu-on').disabled = true;
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      const key = Uint8Array.from(atob(s.key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const make = () => reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key});
+      const sub = await make().catch(async () => { await (await reg.pushManager.getSubscription())?.unsubscribe(); return make(); });
+      const r = await manage({op:'push_on', endpoint:sub.endpoint, done:m.querySelector('#pu-done').checked});
+      if (!r.ok) throw Error(rt('Serviciul de notificări al acestui browser nu e cunoscut.','The notification service of this browser is not known.'));
+      m.remove(); await pushSettings();
+    }catch(e){ m.querySelector('#pu-on').disabled = false; say(false, rt('Nu a mers: ','It did not work: ') + e.message); }
+  };
+  const on = (id, f) => { const b = m.querySelector(id); if (b) b.onclick = f; };
+  on('#pu-test', async () => { const r = await manage({op:'push_test'}); say(r.ok, r.ok ? rt('Trimis. Apare în câteva secunde.','Sent. It shows up in a few seconds.') : rt('Serviciul de notificări nu l-a primit.','The notification service did not take it.')); });
+  on('#pu-off', async () => { await manage({op:'push_off'}); try{ await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe(); }catch{ /* it is off here anyway */ } m.remove(); toast({ok:true, info:rt('Oprite.','Turned off.')}); });
+}
+navigator.serviceWorker?.addEventListener('message', ev => { if (ev.data?.chat) load().then(() => openChat(ev.data.chat)); });
+async function restartApp(){
+  if (!confirm(rt('Repornești BuzzzHub pe calculator? Agenții merg mai departe. Pagina revine în câteva secunde.','Restart BuzzzHub on the computer? The agents go on. The page comes back in a few seconds.'))) return;
+  toast({ok:true, info:rt('Verific întâi că pornește…','First checking that it starts…')});
+  toast(await manage({op:'restart'}));
+}
 $('#local-ai').onclick=async()=>{
   if(!DATA)return;
   const projects=DATA.projects;
@@ -1693,6 +1733,9 @@ async function load(){
     const r = await fetch('/api/state?days=' + $('#days').value + rangeQuery(), {cache:'no-store'});
     if (r.status === 401) return location.reload();           // this phone was disconnected: the pairing page
     DATA = await r.json();
+    if (window.STARTED && DATA.started && window.STARTED !== DATA.started && !document.querySelector('.chat') && !document.querySelector('.modal-bg')) return location.reload();   // restarted: the page may be newer too
+    window.STARTED = window.STARTED || DATA.started;
+    if (location.hash.startsWith('#chat=')){ const id = location.hash.slice(6); history.replaceState(history.state, '', location.pathname + location.search); setTimeout(() => openChat(id), 0); }
     document.body.classList.toggle('on-phone', !!DATA.remote);
     const waiting = (DATA.asks || []).length;          // seen in the tab, and on the phone's tab list
     document.title = (waiting ? `(${waiting}) ✋ ` : '') + 'BuzzzHub';

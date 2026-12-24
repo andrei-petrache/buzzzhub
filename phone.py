@@ -29,7 +29,8 @@ LOCAL = re.compile(r"(127\.0\.0\.1|localhost)(:\d+)?")
 PROXIED = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "Tailscale-User-Login",
            "Tailscale-Funnel-Request")
 PATHS = {"/api/assign", "/api/send", "/api/sleep", "/api/compact", "/api/model"}
-OPS = {"ask_answer", "board", "refresh_limits", "agent_new", "agent_edit", "sched_save", "sched_delete", "sched_run"}
+OPS = {"ask_answer", "board", "refresh_limits", "agent_new", "agent_edit", "sched_save", "sched_delete", "sched_run",
+       "push_key", "push_on", "push_off", "push_test", "restart"}
 _lock = threading.Lock()
 _code = {"hash": "", "until": 0, "tries": 0}
 

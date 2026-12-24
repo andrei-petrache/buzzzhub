@@ -155,6 +155,14 @@ def chat(q):
     return {"ok": True, "sig": "demo", "items": items, "cut": False, "asks": [r for r in state()["asks"] if r["sid"] == q["sid"][0]]}
 
 
+def search(q):
+    words = q.get("q", [""])[0].lower()
+    hits = [{"sid": q_["sid"], "t": i["t"], "me": i["k"] == "me", "text": i["text"][:160], "title": q_["title"], "project": "Online shop"}
+            for q_ in [{"sid": a["id"], "title": a["title"]} for a in state()["projects"][0]["agents"][:1]]
+            for i in chat({"sid": [q_["sid"]]})["items"] if words in i.get("text", "").lower()]
+    return {"ok": True, "hits": hits}
+
+
 def git():
     now = time.time()
     commit = lambda i, ago_, text: {"id": i, "t": now - ago_, "text": text}

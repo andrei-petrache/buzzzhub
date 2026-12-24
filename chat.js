@@ -57,9 +57,9 @@
 
   function itemHtml(it, last){
     const tm = `<small class="c-tm">${clock(it.t)}</small>`;
-    if (it.k === 'me') { const m = split(it.text); return `<div class="c-me">${filesHtml(m.files)}${esc(m.text)}${tm}</div>`; }
-    if (it.k === 'agent') return `<div class="c-ai">${md(it.text)}${tm}</div>`;
-    if (it.k === 'other') return `<details class="c-other" data-k="${it.t}"><summary>📨 <b>${esc(it.who)}</b> ${esc(it.text.replace(/\s+/g, ' ').slice(0, 120))}</summary><div>${md(it.text)}</div></details>`;
+    if (it.k === 'me') { const m = split(it.text); return `<div class="c-me" data-t="${it.t}">${filesHtml(m.files)}${esc(m.text)}${tm}</div>`; }
+    if (it.k === 'agent') return `<div class="c-ai" data-t="${it.t}">${md(it.text)}${tm}</div>`;
+    if (it.k === 'other') return `<details class="c-other" data-k="${it.t}" data-t="${it.t}"><summary>📨 <b>${esc(it.who)}</b> ${esc(it.text.replace(/\s+/g, ' ').slice(0, 120))}</summary><div>${md(it.text)}</div></details>`;
     if (it.k === 'steps') return stepsHtml(it, last);
     if (it.k === 'compact') return `<div class="c-line">${rt('Conversația a fost rezumată aici','The conversation was summarised here')}</div>`;
     if (it.k === 'ask') return `<div class="c-asked">🙋 ${it.questions.map(q => { const v = (it.answers || {})[q];
@@ -144,6 +144,14 @@
     if (first || end) list.scrollTop = list.scrollHeight;
     else if (C.grew){ list.scrollTop = list.scrollHeight - fromEnd; C.grew = false; }
     C.painted = C.loaded;
+    if (C.find && C.loaded){                               // opened from the search: that message, not the end
+      const hit = [...list.querySelectorAll('[data-t]')].find(x => Math.abs(+x.dataset.t - C.find) < 2);
+      if (hit || C.hadMore){
+        C.find = 0;
+        if (hit){ if (hit.tagName === 'DETAILS') hit.open = true; hit.scrollIntoView({block:'center'}); hit.classList.add('c-hit'); }
+        else toast({ok:false, info:rt('Mesajul e mai vechi decât partea arătată aici.','The message is older than what is shown here.')});
+      }
+    }
     jump();
   }
   function jump(){
@@ -232,7 +240,25 @@
     if (end) l.scrollTop = l.scrollHeight;
   }
 
-  window.openChat = id => {
+  // 🎤 you speak, the words appear in the box; nothing is sent until you press Send
+  const VOICE = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let EAR = null;
+  function dictate(box, b){
+    if (EAR) return EAR.stop();
+    if (!store.get('voiceOk')){
+      if (!confirm(rt('Vocea o transformă în text browserul telefonului, de obicei pe serverele Google sau Apple. BuzzzHub primește doar textul. Continui?','Your phone’s browser turns speech into text, usually on Google’s or Apple’s servers. BuzzzHub gets only the text. Continue?'))) return;
+      store.set('voiceOk', '1');
+    }
+    const ear = EAR = new VOICE(), before = box.value ? box.value.replace(/\s*$/, ' ') : '';
+    ear.lang = LANG === 'ro' ? 'ro-RO' : 'en-US'; ear.interimResults = true; ear.continuous = false;
+    ear.onresult = e => { box.value = before + [...e.results].map(r => r[0].transcript).join(''); box.oninput(); };
+    ear.onerror = e => { if (!['no-speech', 'aborted'].includes(e.error)) toast({ok:false, info:e.error === 'not-allowed' ? rt('Telefonul nu dă voie la microfon.','The phone does not allow the microphone.') : rt('Dictarea nu a mers.','Dictation did not work.')}); };
+    ear.onend = () => { EAR = null; b.setAttribute('aria-pressed', 'false'); };
+    b.setAttribute('aria-pressed', 'true');
+    try{ ear.start(); }catch{ ear.onend(); }
+  }
+
+  window.openChat = (id, find) => {
     const a = agent(id);
     if (!a) return;
     if (C) closeChat();
@@ -247,13 +273,15 @@
       <div class="c-list"><div class="c-line">${rt('Se încarcă…','Loading…')}</div></div>
       <footer class="c-foot"><button class="c-down" hidden aria-label="${rt('La ultimul mesaj','To the last message')}">↓</button><div class="c-asks"></div><div class="c-now"></div>
         <div class="c-quick">${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
-        <div class="c-tray"></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea><button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
+        <div class="c-tray"></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea>${VOICE && DATA.remote ? `<button class="ibtn c-mic" aria-pressed="false" title="${rt('Dictează','Dictate')}" aria-label="${rt('Dictează','Dictate')}">🎤</button>` : ''}<button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
     document.body.appendChild(el);
     document.body.classList.add('chatting');
     const box = el.querySelector('.c-box textarea');
-    C = {id, el, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:false, askKey:null};
+    C = {id, el, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:!!find, find, askKey:null};
     box.value = DRAFT[id] || '';
     paintHead(); paintAsks(); paintFiles(); grow(box); fit();
+    const mic = el.querySelector('.c-mic');
+    if (mic) mic.onclick = () => dictate(box, mic);
     const pick = el.querySelector('input[type=file]'), clip = el.querySelector('.c-clip');
     clip.disabled = !!a.wsl;
     clip.onclick = () => pick.click();
@@ -274,7 +302,7 @@
     if (matchMedia('(pointer:fine)').matches) box.focus();
     pull();
   };
-  window.closeChat = () => { if (!C) return; clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
+  window.closeChat = () => { if (!C) return; EAR?.abort(); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
   window.chatMd = md;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
   document.addEventListener('keydown', e => {              // before the page's own Escape, which would close the panel under it

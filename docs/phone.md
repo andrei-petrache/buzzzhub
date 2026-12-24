@@ -19,9 +19,13 @@ The computer must be on and awake, with BuzzzHub open.
 
 ## What a phone can do
 
-See agents, usage, limits and tasks; read an agent's whole chat and write to it, with pictures and files (📎, up to 20 MB each, kept in `cache/attachments` on the computer for 30 days); put it to sleep, compact it, change its model, name or project; start a new agent in the background; edit tasks; add, edit, delete and run scheduled tasks.
+See agents, usage, limits and tasks; read an agent's whole chat and write to it, with pictures and files (📎, up to 20 MB each, kept in `cache/attachments` on the computer for 30 days); put it to sleep, compact it, change its model, name or project; start a new agent in the background; search in all conversations; restart BuzzzHub; edit tasks; add, edit, delete and run scheduled tasks.
 
 **A written "yes" is not an approval.** A message to a running agent arrives through another Claude session, and Claude never treats such a message as your consent, for example to publish something. BuzzzHub tells the agent to ask you with a real question; the question appears in the Inbox and your answer there counts as yours.
+
+**Notifications.** ⋯ Options → Notifications on this phone. You get one when an agent needs you and, if you want, when one finishes, even with BuzzzHub closed. On an iPhone, first add BuzzzHub to the Home Screen (Share → Add to Home Screen) and open it from there. The message that goes through your browser's notification service (Google, Apple, Mozilla or Microsoft) is empty: the phone asks your computer, over Tailscale, what happened. If the computer cannot be reached at that moment, the notification says only that there is something new.
+
+**Dictation.** 🎤 in the chat turns speech into text in the box. The phone's browser does this, usually on Google's or Apple's servers.
 
 When an agent asks for permission or asks you a question, answer it in the Inbox (✋): allow once, allow always, or say no with a message. The tab title shows how many agents wait. For agents you open yourself in a terminal, first click once on the computer: Studio → Automations → Phone → **Approvals from terminals**.
 

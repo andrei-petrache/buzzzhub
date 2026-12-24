@@ -77,6 +77,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🏎️ **A speedometer** for every agent: new tokens per minute, averaged over the last 5 minutes, red from your alert limit.
 - 👶 **Sub-agents**: how many each agent has, what each one does now and how fast it uses tokens.
 - 💬 **A chat with every agent**: its whole conversation, live, with what it did and its questions, on your phone too.
+- 🔔 **Notifications on the phone** when an agent needs you or finishes, and 🔎 **search in every conversation**.
 - 🕒 **Timeline**: what an agent really did, step by step: messages, changed files, tests, Git, errors.
 - 🔍 **Check the work**: the lines an agent changed and its last test run; click a line to send it a note.
 - 🏁 **Finished**: who ended their turn and what they said, marked until you open it.

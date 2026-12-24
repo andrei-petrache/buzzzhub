@@ -342,30 +342,45 @@ function startStudio(){
     if(task)$('#msg')?.focus();
   }
   function search(){
-    const m=modal(L('Căutare și comenzi','Search and commands'),`<input autocomplete="off" placeholder="${L('Proiect, agent, sarcină…','Project, agent, task…')}"><div id="s-list"></div>`);
+    const m=modal(L('Căutare și comenzi','Search and commands'),`<input autocomplete="off" placeholder="${L('Proiect, agent, sarcină sau ce s-a spus…','Project, agent, task or what was said…')}"><div id="s-list"></div>`);
     const input=m.querySelector('input'), list=m.querySelector('#s-list');
     const choices=[['task-new',L('Sarcină nouă','New task'),'plus'],['agent-new',L('Agent nou','New agent'),'agents'],['router',L('Orchestrator','Router'),'route'],['local','Ollama','chat'],
       ...Object.entries(pages()).map(([k,v])=>['page:'+k,v,k]),
       ...projects().map((p,k)=>['project:'+k,projName(p),'folder']),
       ...agents().map(a=>['agent:'+a.id,a.title+' · '+projName(a.project),'agents']),
       ...tasks().map(t=>['task:'+t.id,t.title,'board'])];
-    let cursor=0;
+    let cursor=0,timer=0,said='',asked='';
+    const mark=s=>e(s).replace(/\u0001/g,'<mark>').replace(/\u0002/g,'</mark>');
+    const ask=async q=>{
+      let r;try{r=await(await fetch('/api/search?q='+encodeURIComponent(q),{cache:'no-store'})).json();}catch{r={ok:false};}
+      if(!m.isConnected||input.value.trim()!==q)return;
+      const hits=r.hits||[];
+      said=`<h4 class="s-said">${L('În conversații','In conversations')}${r.reading?' · '+L('încă citesc','still reading')+` ${r.reading[0]}/${r.reading[1]}`:''}</h4>`+(hits.map(h=>
+        `<button data-act="said:${e(h.sid)}@${h.t}" ${agents().some(a=>a.id===h.sid)?'':'disabled'}><span class="s-hit"><b>${e(h.title||L('Agent în afara perioadei','Agent outside the time window'))}</b> <small>${h.me?L('tu','you')+' · ':''}${new Date(h.t*1000).toLocaleDateString(LANG==='ro'?'ro-RO':'en-GB',{day:'numeric',month:'short'})} ${time(h.t)}</small><span>${mark(h.text)}</span></span></button>`).join('')
+        ||`<p class="note">${r.ok===false?L('Căutarea în conversații are nevoie de BuzzzHub repornit.','Searching conversations needs BuzzzHub restarted.'):L('Nimic în conversații.','Nothing in conversations.')}</p>`);
+      const at=cursor;show();cursor=0;if(at)list.querySelectorAll('button')[0]?.classList.add('focus');
+      if(r.reading)timer=setTimeout(()=>ask(q),1500);
+    };
+    const show=()=>{const q=input.value.trim();
+      list.innerHTML=(choices.filter(x=>clean(x[1]).includes(clean(q))).slice(0,said?8:40).map(([k,v,icon])=>button(k,i(icon)+e(v))).join('')||(said?'':empty(L('Niciun rezultat','No matches'))))+said;
+      list.querySelector('button')?.classList.add('focus');};
     const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     input.oninput=()=>{
-      cursor=0;
-      list.innerHTML=choices.filter(x=>clean(x[1]).includes(clean(input.value.trim()))).slice(0,40).map(([k,v,icon])=>button(k,i(icon)+e(v))).join('')||empty(L('Niciun rezultat','No matches'));
-      list.firstElementChild?.classList.add('focus');list.scrollTop=0;
+      cursor=0;clearTimeout(timer);
+      const q=input.value.trim();
+      if(q.length<3)said='';else if(q!==asked)timer=setTimeout(()=>ask(q),350);
+      asked=q;show();list.scrollTop=0;
     };
     list.onclick=ev=>{const b=ev.target.closest('button');if(b){m.querySelector('[data-x]').click();act(b.dataset.act);}};
     input.onkeydown=ev=>{
-      const buttons=list.querySelectorAll('button');if(!buttons.length)return;
+      const buttons=list.querySelectorAll('button:not([disabled])');if(!buttons.length)return;
       if(ev.key==='Enter')return buttons[cursor].click();
       if(['ArrowDown','ArrowUp'].includes(ev.key)){ev.preventDefault();buttons[cursor].classList.remove('focus');cursor=(cursor+(ev.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;buttons[cursor].classList.add('focus');buttons[cursor].scrollIntoView({block:'nearest'});}
     };input.oninput();
   }
   function options(){
     const m=modal(L('Opțiuni','Options'),`<label>${L('Perioada sesiunilor','Session history')}</label><select id="st-days">${$('#days').innerHTML}</select>
-      <div id="s-list">${button('trash',i('folder')+L('Elemente șterse','Trash'))}${button('classic-usage',i('chart')+L('Raport detaliat','Detailed report'))}${button('classic-map',i('route')+L('Harta mesajelor','Message map'))}${button('classic-workshop',i('agents')+L('Atelier animat','Animated workshop'))}</div>`);
+      <div id="s-list">${DATA.remote?button('push',i('inbox')+L('Notificări pe acest telefon','Notifications on this phone')):''}${button('restart',i('route')+L('Repornește BuzzzHub','Restart BuzzzHub'))}${button('trash',i('folder')+L('Elemente șterse','Trash'))}${button('classic-usage',i('chart')+L('Raport detaliat','Detailed report'))}${button('classic-map',i('route')+L('Harta mesajelor','Message map'))}${button('classic-workshop',i('agents')+L('Atelier animat','Animated workshop'))}</div>`);
     $('#st-days').value=$('#days').value;
     $('#st-days').onchange=ev=>{$('#days').value=ev.target.value;$('#days').onchange();};
     m.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{m.querySelector('[data-x]').click();act(b.dataset.act);});
@@ -442,6 +457,9 @@ function startStudio(){
     if(key==='lang')return setLang(LANG==='en'?'ro':'en');
     if(key==='theme'){root.dataset.studio=root.dataset.studio==='dark'?'light':'dark';store.set('studioMode',root.dataset.studio);return;}
     if(key==='options')return options();
+    if(key==='push')return pushSettings();
+    if(key==='restart')return restartApp();
+    if(key==='said'){const [sid,t]=arg.split('@');return openChat(sid,+t);}
     if(key==='trash')return trashModal();
     if(key==='search')return search();
     if(key==='hive'){location.href='?hive';return;}

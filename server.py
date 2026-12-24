@@ -53,6 +53,8 @@ import watch  # noqa: E402
 import schedules  # noqa: E402
 import phone  # noqa: E402
 import attachments  # noqa: E402
+import webpush  # noqa: E402
+import search  # noqa: E402
 import asks  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
@@ -784,8 +786,11 @@ def state(days, rng=None):
             a["review"] = rv
     agents, moved = _hide_moved(agents, cfg)
     agents.sort(key=lambda a: a["age"])
-    _latest.clear()
-    _latest.update({a["id"]: a for a in agents})
+    # the alerts look at one day, the page at more: whoever asks for less must not make the older agents unknown
+    now_there = {a["id"]: a for a in agents}
+    for sid in [s for s, a in list(_latest.items()) if s not in now_there and a.get("mtime", 0) >= since]:
+        _latest.pop(sid, None)
+    _latest.update(now_there)
 
     # links: who wrote to whom (by name)
     links = {}
@@ -2098,6 +2103,7 @@ def tell_ask(r):
         detail += (" Răspunde în BuzzzHub" if ro else " Answer in BuzzzHub") + (
             f": https://{p['host']}/" if p["on"] and p["host"] else ".")
         alert = {"key": f"ask:{r['sid']}:{r['id']}", "kind": "ask", "name": name, "detail": detail}
+        webpush.notify(alert["key"], name, detail.split(" Răspunde în")[0].split(" Answer in")[0], r["sid"])
         if s["notify"]:
             watch.toast(name, detail)
         url = watch.webhook(cfg)
@@ -2326,6 +2332,8 @@ def start_watch():
         out=state(1)
         out["profiles"]=routing.options()
         accounts.attach(out, CLAUDE)
+        asks.mark(a for p in out["projects"] for a in p["agents"])
+        webpush.watch([a for p in out["projects"] for a in p["agents"]], watch.settings(load_config())["lang"] == "ro")
         return out["projects"],out["profiles"]
 
     def remote_execute(a,dest,prompt=None):
@@ -2352,6 +2360,30 @@ def start_watch():
     accounts.restore()                          # before the first check: no alert from an old status line
     watch.start(remote_read, load_config, automation.record, automation.outgoing)
     asks.on_new = tell_ask
+
+
+STARTED = round(time.time(), 3)
+RESTART = None                                      # set by app.py: starts the app again, then ends this one
+_posts = set()                                      # requests in work: a restart must not cut them
+
+
+def restart():
+    """The new code is loaded once on the side first: if it is broken, this BuzzzHub stays."""
+    if not RESTART:
+        return False, "restart_no", {}
+    if asks.snapshot():
+        return False, "restart_asks", {}
+    if len(_posts) > 1 or any(c.get("state") == "running" for c in COMPACT.values()):
+        return False, "restart_busy", {}
+    try:
+        r = subprocess.run([sys.executable, "-c", "import server, app"], cwd=HERE, capture_output=True, timeout=60,
+                           creationflags=NO_WIN)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, "restart_bad", {"err": short(str(e), 200)}
+    if r.returncode:
+        return False, "restart_bad", {"err": short(r.stderr.decode("utf-8", "replace").strip().split("\n")[-1], 200)}
+    threading.Timer(0.8, RESTART).start()
+    return True, "restart_ok", {}
 
 
 # ---------------------------------------------------------------- HTTP
@@ -2450,7 +2482,7 @@ class H(BaseHTTPRequestHandler):
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
         if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css",
-                                           "/chat.js", "/chat.css"):
+                                           "/chat.js", "/chat.css", "/sw.js"):
             name = self.path.split("?")[0][1:]
             return self._send((HERE / name).read_bytes(),
                               ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
@@ -2472,6 +2504,7 @@ class H(BaseHTTPRequestHandler):
             out["asks"] = asks.snapshot()
             out["ask_windows"] = all(asks.installed(h) for h in [moving.MAIN] + moving.homes())
             asks.mark(a for p in out.get("projects", []) for a in p.get("agents", []))
+            out["started"] = STARTED
             if self.remote:
                 out["remote"] = True                # the page hides what a phone may not do
             else:
@@ -2486,6 +2519,16 @@ class H(BaseHTTPRequestHandler):
                 import demo
                 return self._json(demo.review(q))
             return self._json(agent_review(q))
+        if self.path == "/api/push_news":
+            return self._json({"news": webpush.news(phone.device(self.headers) if self.remote else None)})
+        if self.path.startswith("/api/search?"):
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.search(parse_qs(self.path.split("?", 1)[1])))
+            r = search.find(parse_qs(self.path.split("?", 1)[1]).get("q", [""])[0], roots_cached())
+            r["hits"] = [dict(h, title=_latest[h["sid"]]["title"], project=_latest[h["sid"]].get("project"))
+                         if h["sid"] in _latest else h for h in r.get("hits", [])]
+            return self._json(r)
         if self.path.startswith("/api/attachment?"):
             f = attachments.path(parse_qs(self.path.split("?", 1)[1]).get("f", [""])[0])
             if not f:
@@ -2537,6 +2580,15 @@ class H(BaseHTTPRequestHandler):
         return self._json({"ok": bool(ref), "ref": ref})
 
     def do_POST(self):
+        if self.path == "/api/ask":                     # these wait for you, some for hours
+            return self._do_post()
+        _posts.add(id(self))
+        try:
+            return self._do_post()
+        finally:
+            _posts.discard(id(self))
+
+    def _do_post(self):
         try:
             n = max(0, int(self.headers.get("Content-Length") or 0))
         except ValueError:
@@ -2608,6 +2660,11 @@ class H(BaseHTTPRequestHandler):
                     return self._json({"ok": demo.answer(d)})
                 return self._result((False, "demo", {}))
             op = str(d.get("op") or "")
+            if op == "restart" or op.startswith("push_"):
+                if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                return self._result(restart()) if op == "restart" else self._json(
+                    webpush.manage(d, phone.device(self.headers) if self.remote else None))
             if op in ("board", "refresh_limits", "mcp_toggle", "bridge_start", "sched_save", "sched_delete", "sched_run"):
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)

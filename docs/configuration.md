@@ -66,6 +66,8 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `gitinfo.py` | the Git state of a project's folders, only read |
 | `review.py` | what an agent changed, for you to check; only read |
 | `attachments.py` | the pictures and files you add to a message |
+| `webpush.py` / `sw.js` | notifications on the phone: the signed, empty push, and what the phone shows |
+| `search.py` | search in all conversations (SQLite, in `cache/search.db`) |
 | `signals.py` | the rule about two agents changing the same file |
 | `board.py` | the task board |
 | `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
