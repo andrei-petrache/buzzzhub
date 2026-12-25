@@ -27,6 +27,8 @@ See agents, usage, accounts, limits and tasks; read an agent's whole chat and wr
 
 **Dictation.** 🎤 in the chat turns speech into text in the box. It listens until you tap 🎤 again or send, also over pauses, and stops by itself after a minute of silence. RO / EN next to it is the language you speak, whatever the language of the page. The phone's browser does this, usually on Google's or Apple's servers.
 
+**Listen.** 🔊 in a chat, or on the Overview, plays the progress as a voice message, with big buttons, ±15 seconds and a faster speed. Start it before you drive.
+
 When an agent asks for permission or asks you a question, answer it in the Inbox (✋): allow once, allow always, or say no with a message. The tab title shows how many agents wait. For agents you open yourself in a terminal, first click once on the computer: Studio → Automations → Phone → **Approvals from terminals**.
 
 Everything else is refused by the server: opening windows on the computer, deleting agents, changing projects, accounts and sign-in, alerts, connections, and the phone settings themselves.

@@ -74,6 +74,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `webpush.py` / `sw.js` | notifications on the phone: the signed, empty push, and what the phone shows |
 | `search.py` | search in all conversations (SQLite, in `cache/search.db`) |
 | `signals.py` | the rule about two agents changing the same file |
+| `speech.py` | 🔊 Listen: turns the progress into words and, on Windows, into sound |
 | `board.py` | the task board |
 | `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
 | `schedules.py` | scheduled tasks: when they are due, which account starts them, what ran |

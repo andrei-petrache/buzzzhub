@@ -371,7 +371,7 @@
       <div class="c-offline">${rt('Fără legătură cu calculatorul. Încerc din nou…','No connection to the computer. Trying again…')}</div>
       <div class="c-list"><div class="c-line">${rt('Se încarcă…','Loading…')}</div></div>
       <footer class="c-foot"><button class="c-down" hidden aria-label="${rt('La ultimul mesaj','To the last message')}">↓</button><div class="c-asks"></div><div class="c-now"></div>
-        <div class="c-quick">${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
+        <div class="c-quick"><button class="psec c-hear" title="${rt('Ascultă unde a ajuns și ultimul lui răspuns','Listen to how it stands and its last answer')}">🔊 ${rt('Ascultă','Listen')}</button>${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
         <div class="c-tray"></div><div class="c-ear" role="status" hidden></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea>${VOICE && DATA.remote ? `<button class="ibtn c-lang"></button><button class="ibtn c-mic" aria-pressed="false" title="${rt('Dictează','Dictate')}" aria-label="${rt('Dictează','Dictate')}">🎤</button>` : ''}<button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
     document.body.appendChild(el);
     document.body.classList.add('chatting');
@@ -379,6 +379,7 @@
     C = {id, el, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:!!find, find, askKey:null};
     box.value = DRAFT[id] || '';
     paintHead(); paintAsks(); paintFiles(); grow(box); fit();
+    el.querySelector('.c-hear').onclick = () => { if (EAR) endEar(EAR); listenTo({sid: id}, agent(id)?.title || ''); };
     const mic = el.querySelector('.c-mic');
     if (mic){
       mic.onclick = () => dictate(box, mic);
@@ -415,6 +416,74 @@
   window.closeChat = () => { if (!C) return; if (EAR) endEar(EAR); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
   window.chatFollow = copied => { const to = C && copied[C.id]; if (to && !agent(C.id) && agent(to)) openChat(to); };
   window.chatMd = md;
+
+  // 🔊 the progress as a voice message: made on the computer, played here also with the screen off
+  const clip = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  window.listenTo = async (what, title) => {
+    const m = modal('🔊 ' + esc(title), `<div class="c-player"><div class="c-line">${rt('Pregătesc sunetul…','Preparing the sound…')}</div></div>`);
+    const body = m.querySelector('.c-player'), gone = () => !m.isConnected;
+    let d;
+    try{ d = await (await fetch('/api/listen?' + new URLSearchParams({...what, lang: LANG}), {cache:'no-store'})).json(); }catch{}
+    if (gone()) return;
+    if (!d?.ok){ body.innerHTML = `<div class="c-line">${rt('Nu am putut pregăti sumarul. Dacă ai actualizat BuzzzHub, repornește-l.','I could not prepare the summary. If you have just updated BuzzzHub, restart it.')}</div>`; return; }
+    let blob = null;
+    if (d.ref) try{
+      const r = await fetch('/api/sound?f=' + d.ref);
+      if (r.ok) blob = new Blob([await r.arrayBuffer()], {type: d.ref.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav'});
+    }catch{}
+    if (gone()) return;
+    const p = blob ? soundOf(blob) : voiceOf(d.text, d.lang);
+    body.innerHTML = `<div class="c-bar"><i></i></div><small class="c-at"></small>
+      <div class="c-keys"><button class="ibtn" data-by="-15" aria-label="${rt('Înapoi','Back')}">⏪</button><button class="send c-play"></button><button class="ibtn" data-by="15" aria-label="${rt('Înainte','Forward')}">⏩</button><button class="ibtn c-rate" aria-label="${rt('Viteză','Speed')}"></button></div>
+      ${!p ? `<p class="note">${rt('Nu am o voce pentru limba asta. Citește textul de mai jos.','I have no voice for this language. Read the text below.')}</p>` : p.spoken ? `<p class="note">${rt('Citește vocea acestui dispozitiv. Ține ecranul aprins.','Read by the voice of this device. Keep the screen on.')}</p>` : ''}
+      <div class="c-words"></div>`;
+    body.querySelector('.c-words').textContent = d.text;
+    if (!p){ body.querySelectorAll('.c-bar,.c-at,.c-keys').forEach(x => x.remove()); return; }
+    const play = body.querySelector('.c-play'), rate = body.querySelector('.c-rate'), bar = body.querySelector('.c-bar'), RATES = [1, 1.25, 1.5];
+    const speed = () => RATES.includes(+store.get('hearRate')) ? +store.get('hearRate') : 1;
+    const paint = () => {
+      if (gone()) return end();
+      play.textContent = p.on() ? '⏸' : '▶'; play.setAttribute('aria-label', p.on() ? rt('Pauză','Pause') : rt('Pornește','Play'));
+      bar.firstChild.style.width = 100 * p.at() + '%'; body.querySelector('.c-at').textContent = p.label();
+      rate.textContent = String(speed()).replace('.', LANG === 'ro' ? ',' : '.') + '×';
+    };
+    const timer = setInterval(paint, 300), out = new MutationObserver(() => { if (gone()) end(); });
+    const end = () => { clearInterval(timer); out.disconnect(); p.end(); if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; };
+    out.observe(document.body, {childList:true});
+    play.onclick = () => { p.on() ? p.pause() : p.play(); paint(); };
+    body.querySelectorAll('[data-by]').forEach(b => b.onclick = () => { p.by(+b.dataset.by); paint(); });
+    bar.onclick = e => { const r = bar.getBoundingClientRect(); p.to((e.clientX - r.left) / r.width); paint(); };
+    rate.onclick = () => { store.set('hearRate', RATES[(RATES.indexOf(speed()) + 1) % RATES.length]); p.rate(speed()); paint(); };
+    if ('mediaSession' in navigator && !p.spoken){        // the name on the car's screen, and its buttons
+      navigator.mediaSession.metadata = new MediaMetadata({title, artist: 'BuzzzHub'});
+      for (const [k, f] of [['seekbackward', () => p.by(-15)], ['seekforward', () => p.by(15)]]) try{ navigator.mediaSession.setActionHandler(k, f); }catch{}
+    }
+    p.rate(speed()); p.play(); paint();
+  };
+  function soundOf(blob){
+    const url = URL.createObjectURL(blob), a = new Audio(url), len = () => isFinite(a.duration) ? a.duration : 0;
+    const to = s => { a.currentTime = Math.max(0, Math.min(len(), s)); };
+    return {on: () => !a.paused, play: () => a.play().catch(() => {}), pause: () => a.pause(), by: s => to(a.currentTime + s), to: k => to(k * len()),
+      rate: r => { a.defaultPlaybackRate = a.playbackRate = r; }, at: () => len() ? a.currentTime / len() : 0, label: () => `${clip(a.currentTime)} / ${clip(len())}`,
+      end: () => { a.pause(); a.removeAttribute('src'); URL.revokeObjectURL(url); }};
+  }
+  function voiceOf(text, lang){                            // no voice on the computer: this device reads it, one sentence at a time
+    const S = window.speechSynthesis, parts = text.match(/[^.!?…\n]+[.!?…]*/g)?.map(x => x.trim()).filter(Boolean) || [];
+    if (!S || !parts.length) return null;
+    let n = 0, on = false, r = 1, turn = 0;
+    const go = () => {
+      const me = ++turn; S.cancel();
+      if (n >= parts.length){ on = false; n = 0; return; }
+      const u = new SpeechSynthesisUtterance(parts[n]);
+      u.lang = lang === 'ro' ? 'ro-RO' : 'en-US'; u.rate = r;
+      u.onend = () => { if (on && me === turn){ n++; go(); } };
+      u.onerror = () => { if (me === turn) on = false; };
+      S.speak(u);
+    };
+    const move = k => { n = Math.max(0, Math.min(parts.length - 1, k)); if (on) go(); };
+    return {spoken: true, on: () => on, play: () => { on = true; go(); }, pause: () => { on = false; turn++; S.cancel(); }, by: s => move(n + Math.sign(s)),
+      to: k => move(Math.floor(k * parts.length)), rate: x => { r = x; if (on) go(); }, at: () => n / parts.length, label: () => `${n + 1} / ${parts.length}`, end: () => { on = false; turn++; S.cancel(); }};
+  }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); else if (EAR) endEar(EAR); });
   document.addEventListener('keydown', e => {              // before the page's own Escape, which would close the panel under it
     if (e.key === 'Escape' && C && !document.querySelector('.modal-bg')){ e.stopImmediatePropagation(); closeChat(); render(); dropLayer(); }

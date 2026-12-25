@@ -292,7 +292,7 @@ function startStudio(){
     const headingText=PROJ?projName(PROJ):names[page];
     const sub=PROJ?names[page]+' · '+list.length+L(' agenți',' agents'):DATA.projects.length+L(' proiecte',' projects')+'  /  '+list.length+L(' agenți',' agents');
     const edit=PROJ&&PROJ!=='@other'?button('edit',i('edit'),'s-button',L('Editează proiect','Edit project'))+button('pmsg',i('chat')+L('Mesaj','Message'),'s-button',L('Mesaj către proiect','Message the project')):'';
-    const title=heading(headingText,sub,edit+(page==='home'||page==='inbox'?button('briefing',i('pulse')+L('Rezumat live','Live briefing'),'s-button'):newAgent)+newTask);
+    const title=heading(headingText,sub,edit+(['home','inbox','agents'].includes(page)?button('listen','🔊 '+L('Ascultă','Listen'),'s-button',L('Ascultă progresul agenților','Listen to the progress of the agents')):'')+(page==='home'||page==='inbox'?button('briefing',i('pulse')+L('Rezumat live','Live briefing'),'s-button'):newAgent)+newTask);
     const stats=`<div class="s-metrics">${metric('pulse',L('În lucru','Working'),c.working,'filter:working','var(--s-cyan)')}${metric('inbox',L('De verificat','Needs attention'),hits.length,'page:inbox','var(--s-gold)')}${metric('board',L('Sarcini deschise','Open tasks'),items.filter(t=>t.state!=='done').length,'page:board','var(--s-purple)')}${metric('bolt',L('Tokeni · 24 h','Tokens · 24h'),fmtTok(list.reduce((v,a)=>v+(a.usage?.day?.tok||0),0)),'page:chart','var(--s-blue)')}</div>`;
     if(page==='automation')return automations();
     const busy=list.filter(a=>a.status==='working');
@@ -429,6 +429,7 @@ function startStudio(){
     if(key==='dismiss'){SEL=null;$('#panel').classList.remove('open');dropLayer();return;}
     if(key==='back')return history.state?.depth>0?history.back():act('page:home');
     if(DATA.remote&&(['local','trash','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
+    if(key==='listen')return listenTo(PROJ?{project:PROJ}:{},PROJ?projName(PROJ):L('Progresul agenților','Progress of the agents'));
     if(key==='router')return DATA.remote?act('page:route'):$('#router').click();
     if(key==='me-add'){$('#router').click();return editProfile(null);}
     if(key==='me-programs')return programsModal();

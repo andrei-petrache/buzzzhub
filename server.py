@@ -62,6 +62,7 @@ import gitinfo  # noqa: E402
 import review  # noqa: E402
 import reviews  # noqa: E402
 import signals  # noqa: E402
+import speech  # noqa: E402
 import subscriptions  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
@@ -2411,6 +2412,23 @@ def agent_chat(sid, sig="", more=False):
         return {"ok": False}
 
 
+def listen(agents, waits, chat, q):
+    """🔊 The progress of one agent (sid), of a project or of all: the words, and the sound when this computer has a voice."""
+    lang, now, sid, project = _lang(q.get("lang")), time.time(), q.get("sid"), q.get("project")
+    if sid:
+        a = next((x for x in agents if x["id"] == sid), None)
+        if not a:
+            return {"ok": False}
+        last = next(((i["t"], i["text"]) for i in reversed(chat(sid).get("items") or []) if i["k"] == "agent"), None)
+        if not last and a.get("last_text"):
+            last = (a["mtime"], a["last_text"])
+        text, voice = speech.one(a, last, waits, now, lang)
+    else:
+        text, voice = speech.everyone([a for a in agents if not project or a.get("project") == project], waits, now, lang,
+                                      None if project == OTHER else project)
+    return {"ok": True, "text": text, "lang": voice, "ref": speech.make(text, voice)}
+
+
 def _edits():
     """{agent: {file: time}}: the files each agent, or its sub-agents, changed in the last day."""
     out = {}
@@ -3079,6 +3097,19 @@ class H(BaseHTTPRequestHandler):
                 f = demo.sent(q)
             else:
                 f = agent_file(q.get("sid", ""), q.get("id", ""), q.get("n", ""))
+            return self._file(f, f.name) if f else self.send_error(404)
+        if self.path.startswith("/api/listen?"):
+            q = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1]).items()}
+            if "--demo" in sys.argv:
+                import demo
+                d = demo.state()
+                return self._json(listen([a for p in d["projects"] for a in p["agents"]], d["asks"],
+                                         lambda sid: demo.chat({"sid": [sid]}), q))
+            waits, agents = asks.snapshot(), [dict(a) for a in list(_latest.values())]
+            asks.mark(agents)
+            return self._json(listen(agents, waits, agent_chat, q))
+        if self.path.startswith("/api/sound?"):
+            f = speech.path(parse_qs(self.path.split("?", 1)[1]).get("f", [""])[0])
             return self._file(f, f.name) if f else self.send_error(404)
         if self.path.startswith("/api/chat?"):
             q = parse_qs(self.path.split("?", 1)[1])
