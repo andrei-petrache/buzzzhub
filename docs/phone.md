@@ -25,7 +25,7 @@ See agents, usage, accounts, limits and tasks; read an agent's whole chat and wr
 
 **Notifications.** ⋯ Options → Notifications on this phone. You get one when an agent needs you and, if you want, when one finishes, even with BuzzzHub closed. On an iPhone, first add BuzzzHub to the Home Screen (Share → Add to Home Screen) and open it from there. The message that goes through your browser's notification service (Google, Apple, Mozilla or Microsoft) is empty: the phone asks your computer, over Tailscale, what happened. If the computer cannot be reached at that moment, the notification says only that there is something new.
 
-**Dictation.** 🎤 in the chat turns speech into text in the box. The phone's browser does this, usually on Google's or Apple's servers.
+**Dictation.** 🎤 in the chat turns speech into text in the box. It listens until you tap 🎤 again or send, also over pauses, and stops by itself after a minute of silence. RO / EN next to it is the language you speak, whatever the language of the page. The phone's browser does this, usually on Google's or Apple's servers.
 
 When an agent asks for permission or asks you a question, answer it in the Inbox (✋): allow once, allow always, or say no with a message. The tab title shows how many agents wait. For agents you open yourself in a terminal, first click once on the computer: Studio → Automations → Phone → **Approvals from terminals**.
 

@@ -255,6 +255,7 @@
   }
 
   async function send(){
+    if (EAR){ const at = C; await hush(); if (C !== at) return; }          // the last words go too
     const me = C, box = me.el.querySelector('.c-box textarea'), text = box.value.trim(), a = agent(me.id);
     const mine = FILES[me.id] || [], ready = mine.filter(f => f.ref);
     if (!text && !ready.length || !a || a.wsl) return;
@@ -282,22 +283,78 @@
     if (end) l.scrollTop = l.scrollHeight;
   }
 
-  // 🎤 you speak, the words appear in the box; nothing is sent until you press Send
-  const VOICE = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // 🎤 you speak, the words appear in the box; it listens until you tap again, and nothing is sent until you press Send.
+  // The browser ends a recognition by itself at a pause, or hangs: each one is only a piece, and the next starts at once.
+  const VOICE = window.SpeechRecognition || window.webkitSpeechRecognition, QUIET = 60000, STUCK = 20000;
   let EAR = null;
+  const earLang = () => store.get('voiceLang') || (LANG === 'ro' ? 'ro' : 'en');
+  const join = (a, b) => a && b ? a.replace(/\s*$/, ' ') + b : a || b;
+  // Chrome on Android can repeat in each result all it heard before
+  const heard = list => [...list].map(r => r[0].transcript.trim()).reduce((all, t) => t.toLowerCase().startsWith(all.toLowerCase()) ? t : join(all, t), '');
+
   function dictate(box, b){
-    if (EAR) return EAR.stop();
+    if (EAR) return hush();
     if (!store.get('voiceOk')){
       if (!confirm(rt('Vocea o transformă în text browserul telefonului, de obicei pe serverele Google sau Apple. BuzzzHub primește doar textul. Continui?','Your phone’s browser turns speech into text, usually on Google’s or Apple’s servers. BuzzzHub gets only the text. Continue?'))) return;
       store.set('voiceOk', '1');
     }
-    const ear = EAR = new VOICE(), before = box.value ? box.value.replace(/\s*$/, ' ') : '';
-    ear.lang = LANG === 'ro' ? 'ro-RO' : 'en-US'; ear.interimResults = true; ear.continuous = false;
-    ear.onresult = e => { box.value = before + [...e.results].map(r => r[0].transcript).join(''); box.oninput(); };
-    ear.onerror = e => { if (!['no-speech', 'aborted'].includes(e.error)) toast({ok:false, info:e.error === 'not-allowed' ? rt('Telefonul nu dă voie la microfon.','The phone does not allow the microphone.') : rt('Dictarea nu a mers.','Dictation did not work.')}); };
-    ear.onend = () => { EAR = null; b.setAttribute('aria-pressed', 'false'); };
+    const me = EAR = {box, b, base: box.value, piece:'', last: Date.now(), beat: Date.now(), bad:0, done:[]};
     b.setAttribute('aria-pressed', 'true');
-    try{ ear.start(); }catch{ ear.onend(); }
+    navigator.wakeLock?.request('screen').then(w => { if (EAR === me) me.wake = w; else w.release(); }).catch(() => {});
+    me.timer = setInterval(() => {
+      if (Date.now() - me.last > QUIET){ endEar(me); toast({ok:true, info:rt('Nu te-am mai auzit de un minut, așa că am oprit microfonul.','I have not heard you for a minute, so I turned the microphone off.')}); }
+      else if (Date.now() - me.beat > STUCK) again(me);
+    }, 1000);
+    hear(me); paintEar();
+  }
+  function hear(me){
+    const r = me.rec = new VOICE(), mine = () => EAR === me && me.rec === r, alive = () => { me.beat = Date.now(); };
+    r.lang = earLang() === 'ro' ? 'ro-RO' : 'en-US'; r.interimResults = true; r.continuous = !/Android/i.test(navigator.userAgent);
+    alive();
+    r.onstart = r.onspeechstart = alive;
+    r.onresult = e => {
+      const t = mine() && heard(e.results);
+      if (!t) return;                                      // an empty last result must not wipe the words
+      me.piece = t; me.bad = 0; me.last = Date.now(); alive(); write(me);
+    };
+    r.onerror = e => {
+      if (!mine() || e.error === 'no-speech') return;
+      if (['aborted', 'network', 'audio-capture'].includes(e.error) && ++me.bad < 4) return;     // onend tries again
+      endEar(me);
+      toast({ok:false, info: ['not-allowed', 'service-not-allowed'].includes(e.error) ? rt('Telefonul nu dă voie la microfon.','The phone does not allow the microphone.')
+        : e.error === 'language-not-supported' ? rt('Telefonul nu știe să dicteze în limba asta.','The phone cannot take dictation in this language.')
+        : rt('Dictarea s-a oprit. Textul de până acum e în căsuță.','Dictation stopped. The text so far is in the box.')});
+    };
+    r.onend = () => { if (!mine()) return; if (me.stopping) endEar(me); else { keep(me); setTimeout(() => { if (mine()) hear(me); }, 120 + me.bad * 400); } };
+    try{ r.start(); }catch{ r.onerror({error:'aborted'}); r.onend(); }
+  }
+  const write = me => { me.box.value = join(me.base, me.piece); me.box.oninput(); me.box.scrollTop = me.box.scrollHeight; };
+  const keep = me => { me.base = join(me.base, me.piece); me.piece = ''; };
+  const drop = me => { const r = me.rec; me.rec = null; try{ r?.abort(); }catch{} };
+  function again(me){ keep(me); drop(me); hear(me); }        // it hangs, or the language changed
+  function endEar(me){
+    if (EAR !== me) return;
+    EAR = null; keep(me); clearInterval(me.timer); drop(me);
+    me.wake?.release().catch(() => {});
+    me.b.setAttribute('aria-pressed', 'false'); paintEar();
+    me.done.forEach(f => f());
+  }
+  function hush(){                                         // a moment for the last words; a second tap ends it at once
+    const me = EAR;
+    if (me.stopping){ endEar(me); return Promise.resolve(); }
+    me.stopping = true; paintEar();
+    const p = new Promise(ok => me.done.push(ok));
+    setTimeout(() => endEar(me), 1500);
+    try{ me.rec.stop(); }catch{ endEar(me); }
+    return p;
+  }
+  function paintEar(){
+    const n = C?.el.querySelector('.c-ear'), l = C?.el.querySelector('.c-lang'), ro = earLang() === 'ro';
+    if (!l) return;
+    l.textContent = ro ? 'RO' : 'EN';
+    l.setAttribute('aria-label', ro ? rt('Dictezi în română. Schimbă în engleză','You dictate in Romanian. Change to English') : rt('Dictezi în engleză. Schimbă în română','You dictate in English. Change to Romanian'));
+    n.hidden = !EAR;
+    n.textContent = !EAR ? '' : EAR.stopping ? rt('Termin de scris…','Writing the last words…') : (ro ? rt('Ascult în română','Listening in Romanian') : rt('Ascult în engleză','Listening in English')) + rt('. Poți face pauze. Apasă 🎤 când ai terminat.','. Pauses are fine. Tap 🎤 when you are done.');
   }
 
   window.openChat = (id, find) => {
@@ -315,7 +372,7 @@
       <div class="c-list"><div class="c-line">${rt('Se încarcă…','Loading…')}</div></div>
       <footer class="c-foot"><button class="c-down" hidden aria-label="${rt('La ultimul mesaj','To the last message')}">↓</button><div class="c-asks"></div><div class="c-now"></div>
         <div class="c-quick">${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
-        <div class="c-tray"></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea>${VOICE && DATA.remote ? `<button class="ibtn c-mic" aria-pressed="false" title="${rt('Dictează','Dictate')}" aria-label="${rt('Dictează','Dictate')}">🎤</button>` : ''}<button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
+        <div class="c-tray"></div><div class="c-ear" role="status" hidden></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea>${VOICE && DATA.remote ? `<button class="ibtn c-lang"></button><button class="ibtn c-mic" aria-pressed="false" title="${rt('Dictează','Dictate')}" aria-label="${rt('Dictează','Dictate')}">🎤</button>` : ''}<button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
     document.body.appendChild(el);
     document.body.classList.add('chatting');
     const box = el.querySelector('.c-box textarea');
@@ -323,7 +380,11 @@
     box.value = DRAFT[id] || '';
     paintHead(); paintAsks(); paintFiles(); grow(box); fit();
     const mic = el.querySelector('.c-mic');
-    if (mic) mic.onclick = () => dictate(box, mic);
+    if (mic){
+      mic.onclick = () => dictate(box, mic);
+      el.querySelector('.c-lang').onclick = () => { store.set('voiceLang', earLang() === 'ro' ? 'en' : 'ro'); if (EAR && !EAR.stopping) again(EAR); paintEar(); };
+      paintEar();
+    }
     const pick = el.querySelector('input[type=file]'), clip = el.querySelector('.c-clip');
     clip.disabled = !!a.wsl;
     clip.onclick = () => pick.click();
@@ -331,7 +392,7 @@
     box.onpaste = e => { if (e.clipboardData?.files.length && !a.wsl){ e.preventDefault(); attach(e.clipboardData.files); } };
     el.ondragover = e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
     el.ondrop = e => { if (e.dataTransfer?.files.length && !a.wsl){ e.preventDefault(); attach(e.dataTransfer.files); } };
-    box.oninput = () => { DRAFT[id] = box.value; grow(box); };
+    box.oninput = e => { if (e && EAR){ EAR.base = box.value; EAR.piece = ''; if (!EAR.stopping){ drop(EAR); hear(EAR); } } DRAFT[id] = box.value; grow(box); };
     box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || !e.shiftKey && matchMedia('(pointer:fine)').matches)){ e.preventDefault(); send(); } };
     el.querySelector('.c-send').onclick = send;
     el.querySelector('.c-back').onclick = () => { closeChat(); render(); dropLayer(); };
@@ -351,10 +412,10 @@
     if (matchMedia('(pointer:fine)').matches) box.focus();
     pull();
   };
-  window.closeChat = () => { if (!C) return; EAR?.abort(); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
+  window.closeChat = () => { if (!C) return; if (EAR) endEar(EAR); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
   window.chatFollow = copied => { const to = C && copied[C.id]; if (to && !agent(C.id) && agent(to)) openChat(to); };
   window.chatMd = md;
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); else if (EAR) endEar(EAR); });
   document.addEventListener('keydown', e => {              // before the page's own Escape, which would close the panel under it
     if (e.key === 'Escape' && C && !document.querySelector('.modal-bg')){ e.stopImmediatePropagation(); closeChat(); render(); dropLayer(); }
   }, true);

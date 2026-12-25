@@ -9,6 +9,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - **🔀 Move** says in the question how many tokens the new account will load.
 - **🔀 Move an agent from the phone** to another account or program (ⓘ in its chat → 🔀 Move), as on the computer. It goes on in the background, with no window. If the other account does not trust the folder yet, nothing is stopped or moved, and you are told why.
 - **Folders that moved.** If the folder of an old agent is gone (you moved it, or unplugged its disk), tell BuzzzHub the new place in `moved_folders` in `config.json`, and the agent continues there.
+- **🎤 Dictation on the phone** no longer stops at the first pause: it listens until you tap 🎤 again or send, starts again by itself if the browser stops or hangs, and does not lose the last words. A new RO / EN button chooses the language you speak.
 
 ## 0.8.0 (2026-12-25): Any program, any model
 
