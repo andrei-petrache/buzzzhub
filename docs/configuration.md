@@ -11,6 +11,7 @@ On the first start the app creates `config.json` from `config.example.json`. It 
   "your_name": "Ana",
   "terminal": "auto",
   "shared_folders": [],
+  "moved_folders": {},
   "projects": [
     {
       "name": "My app",
@@ -30,6 +31,7 @@ On the first start the app creates `config.json` from `config.example.json`. It 
 - `keywords`: words looked up in the session name and its first requests (accents are ignored). The project's own name counts automatically.
 - `paths`: pieces of the session's working folder. What counts is the folder the session spent most time in; the home folder, Temp and `.claude` are ignored.
 - `shared_folders`: folders where you start sessions from several projects. They never decide the project, even when one lists them in its `paths`.
+- `moved_folders`: for folders that are gone because you moved them or unplugged a disk, as `{"D:/work": "C:/Users/you/work"}`. An agent whose folder no longer exists continues in the new place (its subfolders too). BuzzzHub moves no files.
 - `terminal`: `auto` (Git Bash, then Windows Terminal, then cmd), `gitbash`, `wt` or `cmd`.
 - `auto_compact` (per project): the automatic summary threshold in tokens (100000–1000000) for the agents BuzzzHub starts.
 - `prompt_suggestions` (per project): `false` turns prompt suggestions off for them. Both are set from the project's 📊 Usage tab.

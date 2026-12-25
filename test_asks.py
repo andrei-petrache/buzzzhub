@@ -336,6 +336,7 @@ class Notice(unittest.TestCase):
                 mock.patch.object(server.automation.remote, "visible", return_value=True), \
                 mock.patch.object(server.automation, "record"), \
                 mock.patch.object(server.phone, "snapshot", return_value={"on": True, "host": "pc.t.ts.net"}), \
+                mock.patch.object(server.webpush, "notify"), \
                 mock.patch.object(server.watch, "toast") as toast, mock.patch.object(server.watch, "push") as push:
             server.tell_ask(r)
         alert = push.call_args.args[1]

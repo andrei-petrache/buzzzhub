@@ -953,9 +953,30 @@ def _env(a):
     return dict(os.environ, **more) if more else None
 
 
+def moved_folder(folder, moved):
+    """Where a folder that is gone (an unplugged disk, a renamed folder) is now, by "moved_folders" in config.json:
+    {"old folder": "new folder"}. The longest old folder that fits wins. None: not there either."""
+    c = str(folder).replace("\\", "/").rstrip("/")
+    for old, new in sorted((moved or {}).items(), key=lambda kv: -len(kv[0])):
+        o = old.replace("\\", "/").rstrip("/")
+        if o and (c + "/").casefold().startswith(o.casefold() + "/"):
+            to = Path(new + c[len(o):])
+            return str(to) if to.is_dir() else None
+    return None
+
+
+def _there(*folders):
+    """The first of these folders that exists, or its new place."""
+    for c in folders:
+        if c and Path(c).is_dir():
+            return c
+        if c and (new := moved_folder(c, load_config().get("moved_folders"))):
+            return new
+    return None
+
+
 def _launch_dir(a):
-    c = a.get("cwd_start") or a.get("cwd")
-    return c if c and Path(c).is_dir() else str(Path.home())
+    return _there(a.get("cwd_start") or a.get("cwd")) or str(Path.home())
 
 
 def _trusted(folder, home=None):
@@ -1456,7 +1477,7 @@ def codex_send(a, text):
     g = _codex_guard(a)
     if g:
         return g
-    ok, code, params = codex.resume_bg(a["id"], text, a.get("cwd_start") or a.get("cwd") or str(Path.home()),
+    ok, code, params = codex.resume_bg(a["id"], text, _launch_dir(a),
                                        dict(_codex_choice(a["id"]), sandbox=bridge_start.sandbox_of(a["id"])))
     if ok:
         _pending_done(a["id"])
@@ -1473,8 +1494,7 @@ def codex_open(a, text, lang):
     cmd = ([codex.exe(), "resume", a["id"]] + codex.window_flags() + codex.flags(_codex_choice(a["id"]))
            + ([text] if text else []))
     ok, term = terminal.open_window(a["id"], a["title"], _banner(a, lang, b["codex"]), cmd,
-                                    a.get("cwd_start") or a.get("cwd") or str(Path.home()),
-                                    load_config().get("terminal", "auto"), b["left"])
+                                    _launch_dir(a), load_config().get("terminal", "auto"), b["left"])
     if not ok:
         return False, "term_failed", {"err": term}
     _pending_done(a["id"])
@@ -1608,7 +1628,7 @@ def _engine_guard(a):
 
 
 def _engine_cwd(a):
-    return next((c for c in (a.get("cwd_start"), a.get("cwd")) if c and Path(c).is_dir()), None)
+    return _there(a.get("cwd_start"), a.get("cwd"))
 
 
 def engine_send(a, text):
@@ -1808,7 +1828,7 @@ def review_agent(sid, d, lang="en", device=None):
         return False, "review_who", {}
     if a["wsl"]:
         return False, "review_wsl", {}
-    cwd = next((c for c in (a.get("cwd"), a.get("cwd_start")) if c and Path(c).is_dir()), None)
+    cwd = _there(a.get("cwd"), a.get("cwd_start"))
     if not cwd:
         return False, "no_folder", {"dir": a.get("cwd") or "?"}
     by, home = {"claude": "Claude", "codex": "Codex"}.get(who["engine"]) or engines.name(who["engine"]), None
@@ -1993,7 +2013,7 @@ def _move_summary(a, p, home, lang, text, window=True):
     sid, cx = a["id"], a.get("engine") == "codex"
     other = a.get("engine") in engines.ENGINES
     app = a.get("app") == "claude-desktop"
-    folder = a.get("cwd") if a.get("cwd") and Path(a["cwd"]).is_dir() else _launch_dir(a)
+    folder = _there(a.get("cwd")) or _launch_dir(a)
     if not window and p["engine"] == "claude" and (refused := _move_untrusted(p, home, folder)):
         return refused
     if other and engines.running(sid):

@@ -8,6 +8,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - **ChatGPT limits are read every few minutes**, as for Claude, not only after a Codex session. Plans with one 30-day limit now show it.
 - **🔀 Move** says in the question how many tokens the new account will load.
 - **🔀 Move an agent from the phone** to another account or program (ⓘ in its chat → 🔀 Move), as on the computer. It goes on in the background, with no window. If the other account does not trust the folder yet, nothing is stopped or moved, and you are told why.
+- **Folders that moved.** If the folder of an old agent is gone (you moved it, or unplugged its disk), tell BuzzzHub the new place in `moved_folders` in `config.json`, and the agent continues there.
 
 ## 0.8.0 (2026-12-25): Any program, any model
 

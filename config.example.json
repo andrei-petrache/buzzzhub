@@ -4,6 +4,7 @@
   "scan_wsl": true,
   "extra_roots": [],
   "shared_folders": [],
+  "moved_folders": {},
   "projects": [
     {
       "name": "My app",
