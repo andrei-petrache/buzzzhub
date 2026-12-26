@@ -174,6 +174,23 @@ def search(q):
     return {"ok": True, "hits": hits}
 
 
+def spent(project):
+    """Made-up tokens per project, for about four months."""
+    import spent as real
+    now, agents = time.time(), {}
+    for n, p in enumerate(state()["projects"]):
+        for k, a in enumerate(p["agents"]):
+            days = {}
+            for back in range(0, 110 - 30 * n, 1 + k % 3):
+                wave = (back * 7 + k * 5 + n * 3) % 11
+                if wave > 2:
+                    new = wave * 90_000 // (k + 1)
+                    days[time.strftime("%Y-%m-%d", time.localtime(now - back * 86400))] = [new, new * 16, round(new * 9e-6, 2)]
+            agents[a["id"]] = {"p": p["name"], "d": days}
+    names = {p["name"] for p in state()["projects"]}
+    return real.report(project, names, "@other", {a["id"]: a["title"] for p in state()["projects"] for a in p["agents"]}, kept=agents)
+
+
 def git():
     now = time.time()
     commit = lambda i, ago_, text: {"id": i, "t": now - ago_, "text": text}

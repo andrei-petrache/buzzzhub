@@ -11,6 +11,9 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - **Folders that moved.** If the folder of an old agent is gone (you moved it, or unplugged its disk), tell BuzzzHub the new place in `moved_folders` in `config.json`, and the agent continues there.
 - **🎤 Dictation on the phone** no longer stops at the first pause: it listens until you tap 🎤 again or send, starts again by itself if the browser stops or hangs, and does not lose the last words. A new RO / EN button chooses the language you speak.
 - **🔊 Listen to the progress.** In an agent's chat, 🔊 Listen plays how it stands, what it waits for and its last answer; on the Overview, the Inbox and Agents, who waits for you, who works and who finished. No tokens: a voice of Windows makes the sound on your computer. On a phone it should also go on with the screen off, or through the car.
+- **🧮 Tokens per project.** A project's overview shows what it used today, in 7 days, this month and in total, by day, week or month, and its biggest agents; the Usage page puts all projects side by side. An agent moved to another account or folder counts once, and the numbers stay after Claude Code deletes old transcripts.
+- Fixed: with two pages open at once (the computer and the phone), reading the usage could fail now and then.
+- Fixed: in the demo, moving an agent to another project was written to your real settings.
 
 ## 0.8.0 (2026-12-25): Any program, any model
 

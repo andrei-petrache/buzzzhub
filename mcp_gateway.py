@@ -43,7 +43,6 @@ def launch(server):
 
 def local_call(tool):
     import automation
-    import watch
     if tool=="health":
         cfg=json.loads((mgr.BASE/"config.json").read_text(encoding="utf-8"))
         automation.probe(cfg)

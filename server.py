@@ -9,7 +9,6 @@ The API is language-neutral: statuses, activities and action results are codes w
 and index.html turns them into English or Romanian text.
 """
 import gzip
-import hashlib
 import hmac
 import json
 import os
@@ -63,6 +62,7 @@ import review  # noqa: E402
 import reviews  # noqa: E402
 import signals  # noqa: E402
 import speech  # noqa: E402
+import spent  # noqa: E402
 import subscriptions  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
@@ -726,7 +726,7 @@ def engine_agents(cfg, since, now_t, rng=None):
     return out
 
 
-def state(days, rng=None):
+def state(days, rng=None, keep=True):
     import processes
     cfg = load_config()
     shared = cfg.get("shared_folders", [])
@@ -830,10 +830,11 @@ def state(days, rng=None):
     agents, moved = _hide_moved(agents, cfg)
     agents.sort(key=lambda a: a["age"])
     # the alerts look at one day, the page at more: whoever asks for less must not make the older agents unknown
-    now_there = {a["id"]: a for a in agents}
-    for sid in [s for s, a in list(_latest.items()) if s not in now_there and a.get("mtime", 0) >= since]:
-        _latest.pop(sid, None)
-    _latest.update(now_there)
+    if keep:
+        now_there = {a["id"]: a for a in agents}
+        for sid in [s for s, a in list(_latest.items()) if s not in now_there and a.get("mtime", 0) >= since]:
+            _latest.pop(sid, None)
+        _latest.update(now_there)
 
     # links: who wrote to whom (by name)
     links = {}
@@ -2192,6 +2193,8 @@ def manage_project(op, d):
             if pr == old:
                 asg[sid] = p["name"]
         save_config(cfg)
+        if p["name"] != old:
+            spent.rename(old, p["name"])
         return True, "proj_saved", {"name": p["name"]}
     if op == "proj_delete":
         projects.remove(cur)
@@ -2211,11 +2214,12 @@ def manage_project(op, d):
         for sid, pr in list(asg.items()):
             if pr == old:
                 asg[sid] = into
-        for a in _latest.values():                   # agents it found automatically stay together too
+        for a in list(_latest.values()):             # agents it found automatically stay together too
             if a.get("project") == old and a["id"] not in asg:
                 asg[a["id"]] = into
         projects.remove(cur)
         save_config(cfg)
+        spent.rename(old, into)
         return True, "proj_merged", {"name": old, "into": into}
     return False, "not_found", {}
 
@@ -2410,6 +2414,44 @@ def agent_chat(sid, sig="", more=False):
         return dict(out, same=True) if now == sig else dict(out, sig=now, **timeline.chat(f, a["engine"], more))
     except OSError:
         return {"ok": False}
+
+
+def _gone_project(cfg):
+    """The project of an agent whose transcript is no longer there: by its folder and the files it worked on."""
+    folders = [(moving.slug(w).strip("-").lower(), p["name"]) for p in cfg.get("projects", []) for w in p.get("paths") or [] if w]
+    shared = [moving.slug(s).strip("-").lower() for s in cfg.get("shared_folders", [])]
+
+    def guess(sid, paths):
+        dirs = {}
+        for path in paths:
+            for d, n in (usage.INDEX.files.get(path, {}).get("dirs") or {}).items():
+                dirs[d] = dirs.get(d, 0) + n
+        found = find_project(sid, {"title": "", "files": sorted(dirs.items(), key=lambda kv: -kv[1])}, cfg)
+        if found != OTHER:
+            return found
+        names = [part.lower() for path in paths for part in re.split(r"[\\/]", path)[:-1]]
+        hits = [(len(w), pr) for w, pr in folders for n in names if w not in shared and re.search(rf"(?:^|-){re.escape(w)}(?:-|$)", n)]
+        return max(hits)[1] if hits else None
+    return guess
+
+
+def refresh_spent():
+    """Brings the tokens per project up to date. Reads every transcript once, then only what is new."""
+    if not spent.due():
+        return
+    cfg = load_config()
+    listed = [a for p in state(36500, keep=False)["projects"] for a in p["agents"]]
+    parents = {signals.owner(k[0]): m["id"] for _, _, m, kids in codex.threads(0) for k in kids}
+    parents.update({k["sid"]: r["sid"] for r, kids in engines.threads(0) for k in kids})
+    parents.pop(None, None)
+    spent.TITLES.update({a["id"]: a["title"] for a in listed})
+    spent.update(usage.INDEX.snapshot(), parents, dict(cfg.get("assignments", {}), **{a["id"]: a["project"] for a in listed}),
+                 _gone_project(cfg), set(cfg.get("copied") or {}))
+
+
+def project_tokens(project):
+    refresh_spent()
+    return spent.report(project, {p["name"] for p in load_config().get("projects", [])}, OTHER, spent.TITLES)
 
 
 def listen(agents, waits, chat, q):
@@ -2889,6 +2931,16 @@ def start_watch():
     watch.start(remote_read, load_config, automation.record, automation.outgoing)
     asks.on_new = tell_ask
 
+    def remember_tokens():                      # also when nobody looks: Claude deletes its old transcripts
+        while True:
+            time.sleep(120)
+            try:
+                refresh_spent()
+            except Exception:                   # noqa: BLE001  tried again later; nothing else depends on it
+                pass
+            time.sleep(3600)
+    threading.Thread(target=remember_tokens, daemon=True).start()
+
 
 STARTED = round(time.time(), 3)
 RESTART = None                                      # set by app.py: starts the app again, then ends this one
@@ -3098,6 +3150,12 @@ class H(BaseHTTPRequestHandler):
             else:
                 f = agent_file(q.get("sid", ""), q.get("id", ""), q.get("n", ""))
             return self._file(f, f.name) if f else self.send_error(404)
+        if self.path.split("?")[0] == "/api/spent":
+            project = parse_qs(self.path.partition("?")[2]).get("project", [None])[0]
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.spent(project))
+            return self._json(project_tokens(project))
         if self.path.startswith("/api/listen?"):
             q = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1]).items()}
             if "--demo" in sys.argv:
@@ -3374,6 +3432,8 @@ class H(BaseHTTPRequestHandler):
             return self._result(put_to_sleep(sid, bool(d.get("compact"))))
         if self.path == "/api/compact":
             return self._result(compact(sid, lang))
+        if "--demo" in sys.argv:
+            return self._result((False, "demo", {}))
         cfg = load_config()
         cfg.setdefault("assignments", {})
         if self.path == "/api/project":             # new project + move the agent into it

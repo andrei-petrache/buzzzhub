@@ -218,6 +218,51 @@ function startStudio(){
   }
   function rows(list,fresh=false){
     return list.length?`<div class="s-rows">${list.map(a=>'<div class="s-arow">'+button('agent:'+a.id,`${brand(a)}<span class="s-copy"><b>${e(a.title)}</b><small>${e(projName(a.project))} · ${e(a.profile||a.engine)}</small>${modelLine(a)}</span>${tag(a)}${gauge(a)}<span class="s-rnum">${fresh?(a.usage?.day?.fresh==null?'—':fmtTok(a.usage.day.fresh)):fmtTok(a.usage?.day?.tok||0)}<small>${fresh?L('noi · 24 h','new · 24h'):'24 h'}</small></span>${i('right',14)}`,'s-agent',a.title+' · '+agentAccount(a).text+' · '+activity(a))+subs(a)+'</div>').join('')}</div>`:empty(L('Niciun agent în această selecție.','No agents in this selection.'));}
+  const spents={};                                       // project ('' = all side by side) -> {at, d}: asked only while its card is shown
+  let spanBy=['day','week','month'].includes(store.get('spentBy'))?store.get('spentBy'):'day';
+  const both=v=>v[0]+v[1];
+  function spentData(){
+    const key=PROJ||'',g=spents[key]||(spents[key]={at:0});
+    if(Date.now()-g.at>60000){
+      g.at=Date.now();
+      fetch('/api/spent'+(PROJ?'?project='+encodeURIComponent(PROJ):''),{cache:'no-store'}).then(r=>r.ok?r.json():null)
+        .then(r=>{if(r?.ok)g.d=r;else g.off=true;if((PROJ||'')===key&&(page==='home'||page==='chart'))paint();}).catch(()=>{g.off=true;});
+    }
+    return g;
+  }
+  const calendar=(day,opt)=>new Date(day+'T12:00:00').toLocaleDateString(LANG==='ro'?'ro-RO':'en-GB',opt);
+  function spentBins(d){                                 // the last 30 days, 12 weeks (from Monday) or 12 months, with the empty ones
+    const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;
+    const start=day=>{const x=new Date(day+'T12:00:00');if(spanBy==='week')x.setDate(x.getDate()-(x.getDay()+6)%7);if(spanBy==='month')x.setDate(1);return x;};
+    const bins=new Map(),at=start(d.today);
+    for(let n=spanBy==='day'?30:12;n--;){bins.set(iso(at),[0,0,0]);spanBy==='month'?at.setMonth(at.getMonth()-1):at.setDate(at.getDate()-(spanBy==='week'?7:1));}
+    for(const [day,v] of Object.entries(d.days)){const b=bins.get(iso(start(day)));if(b)v.forEach((x,k)=>b[k]+=x);}
+    return [...bins].reverse();
+  }
+  function spent(){
+    const g=spentData(),d=g.d,title=L('Tokeni consumați de proiect','Tokens used by the project');
+    if(!d)return `<section class="s-card">${head(title)}${empty(g.off?L('Nu am putut citi consumul. Dacă ai actualizat BuzzzHub, repornește-l.','The usage could not be read. If you have just updated BuzzzHub, restart it.'):L('Se adună…','Adding up…'))}</section>`;
+    if(!d.first)return `<section class="s-card">${head(title)}${empty(L('Încă nimic.','Nothing yet.'))}</section>`;
+    const bins=spentBins(d),max=Math.max(1,...bins.map(([,v])=>both(v))),every=spanBy==='day'?7:spanBy==='week'?3:2,all=both(d.total);
+    const name=day=>spanBy==='month'?calendar(day,{month:'short'}):calendar(day,{day:'numeric',month:'short'});
+    const tile=(label,v)=>`<div><small>${label}</small><strong>${fmtTok(both(v))}</strong><small>${fmtTok(v[0])} ${L('noi','new')}</small></div>`;
+    return `<section class="s-card s-spent">${head(title)}
+      <div class="s-sums">${tile(L('Azi','Today'),d.today_sum)}${tile(L('7 zile','7 days'),d.week)}${tile(L('Luna asta','This month'),d.month)}${tile('Total',d.total)}</div>
+      <div class="s-chips">${[['day',L('Zile','Days')],['week',L('Săptămâni','Weeks')],['month',L('Luni','Months')]].map(([k,v])=>button('spent-by:'+k,v,spanBy===k?'chosen':'')).join('')}</div>
+      <div class="s-plot">${[1,.5,0].map(n=>`<div class="s-gridline" style="top:${(1-n)*100}%"><span>${fmtTok(max===1?0:max*n)}</span></div>`).join('')}
+      ${bins.map(([day,v],k)=>`<button class="s-bar" aria-label="${name(day)} ${fmtTok(both(v))}"><div style="height:${100*both(v)/max}%"></div><span>${name(day)}<br>${fmtTok(both(v))} · ${fmtTok(v[0])} ${L('noi','new')}</span><small>${(bins.length-1-k)%every===0?name(day):''}</small></button>`).join('')}</div>
+      ${d.agents.map(a=>{const body=`<span class="s-copy"><b>${e(a.title||L('Agent care nu mai e pe disc','Agent no longer on disk')+' · '+a.sid.slice(0,6))}</b><small>${fmtTok(both(a.sum))} · ${all?Math.round(100*both(a.sum)/all):0}%</small></span>`;return agents().some(x=>x.id===a.sid)?button('agent:'+a.sid,body+i('right',14),'s-issue',a.title||''):`<div class="s-issue s-event">${body}</div>`;}).join('')}
+      <p class="s-foot">${L('Din ','Since ')}${calendar(d.first,{day:'numeric',month:'long',year:'numeric'})}, ${d.n} ${L(d.n===1?'agent':'agenți',d.n===1?'agent':'agents')}. ${L('Totalul include contextul recitit din cache la fiecare pas, care e mult mai ieftin; „noi” sunt restul.','The total includes the context read again from the cache at every step, which is much cheaper; “new” is the rest.')}
+      ${d.total[2]?L('La prețul public al API-ului, partea Claude ar fi cam ','At the public API price the Claude part would be about ')+fmtUsd(d.total[2])+L('. E doar o comparație: abonamentul nu se plătește pe tokeni.','. Only a comparison: a subscription is not paid per token.'):''}</p></section>`;
+  }
+  function spentAll(){
+    const g=spentData(),d=g.d;
+    if(!d?.projects?.length)return '';
+    return `<section class="s-card s-spent">${head(L('Tokeni pe proiect · din ','Tokens per project · since ')+calendar(d.first,{day:'numeric',month:'short',year:'numeric'}))}
+      <div class="s-table" role="table"><div role="row"><span role="columnheader">${L('Proiect','Project')}</span>${[L('7 zile','7 days'),L('Luna asta','This month'),'Total'].map(x=>`<span role="columnheader">${x}</span>`).join('')}</div>
+      ${d.projects.map(p=>{const k=projects().indexOf(p.name);return `<div role="row"><span role="cell">${k<0?e(projName(p.name)):button('project:'+k,e(projName(p.name)),'s-link')}</span>${[p.week,p.month,p.total].map(v=>`<span role="cell">${fmtTok(both(v))}</span>`).join('')}</div>`;}).join('')}</div>
+      <p class="s-foot">${L('Cu tot cu contextul recitit din cache. Apasă un proiect pentru zile, săptămâni și luni.','Including the context read again from the cache. Open a project for days, weeks and months.')}</p></section>`;
+  }
   function efficiency(){
     const projects=DATA.projects.map((p,k)=>{
       let fresh=0,cache=0,unknown=0,loops=0;
@@ -296,11 +341,11 @@ function startStudio(){
     const stats=`<div class="s-metrics">${metric('pulse',L('În lucru','Working'),c.working,'filter:working','var(--s-cyan)')}${metric('inbox',L('De verificat','Needs attention'),hits.length,'page:inbox','var(--s-gold)')}${metric('board',L('Sarcini deschise','Open tasks'),items.filter(t=>t.state!=='done').length,'page:board','var(--s-purple)')}${metric('bolt',L('Tokeni · 24 h','Tokens · 24h'),fmtTok(list.reduce((v,a)=>v+(a.usage?.day?.tok||0),0)),'page:chart','var(--s-blue)')}</div>`;
     if(page==='automation')return automations();
     const busy=list.filter(a=>a.status==='working');
-    if(page==='home')return title+stats+`<div class="s-stack"><div>${queue(hits,5)}${done(list)}${PROJ?repo():''}<section class="s-card">${head(L('Lucrează acum','Working now'),'page:agents',L('Toți agenții','All agents'))}${busy.length?rows(busy.slice(0,8)):empty(L('Niciun agent nu lucrează acum.','No agent is working now.'))}</section></div><div>${chart(list)}${capacity()}</div></div>`;
+    if(page==='home')return title+stats+`<div class="s-stack"><div>${queue(hits,5)}${done(list)}${PROJ?repo()+spent():''}<section class="s-card">${head(L('Lucrează acum','Working now'),'page:agents',L('Toți agenții','All agents'))}${busy.length?rows(busy.slice(0,8)):empty(L('Niciun agent nu lucrează acum.','No agent is working now.'))}</section></div><div>${chart(list)}${capacity()}</div></div>`;
     if(page==='board')return title+board(items);
     if(page==='route')return heading(names.route,L('Planuri, limite, costuri și plăți','Plans, limits, prices and payments'))+accounts();
     if(page==='inbox')return title+queue(hits)+`<section class="s-card">${head(L('Istoric global','Global history'),'router',L('Setări alerte','Alert settings'))}${(DATA.alerts?.history||[]).map(a=>`<div class="s-event">${time(a.at)} · ${e(alertText(a))}</div>`).join('')||empty(L('Nicio alertă recentă.','No recent alerts.'))}</section>`;
-    if(page==='chart')return title+stats+efficiency()+chart(list)+`<section class="s-card">${head(L('Tokeni noi pe agent · 24 h','Fresh tokens per agent · 24h'))}${rows(list.sort((a,b)=>(b.usage?.day?.fresh??-1)-(a.usage?.day?.fresh??-1)),true)}</section>`;
+    if(page==='chart')return title+stats+(PROJ?spent():spentAll())+efficiency()+chart(list)+`<section class="s-card">${head(L('Tokeni noi pe agent · 24 h','Fresh tokens per agent · 24h'))}${rows(list.sort((a,b)=>(b.usage?.day?.fresh??-1)-(a.usage?.day?.fresh??-1)),true)}</section>`;
     return title+`<section class="s-card"><div class="s-chips">${Object.entries({all:L('Toți','All'),...states()}).map(([k,v])=>button('filter:'+k,v+' '+(k==='all'?list.length:c[k]),filter===k?'chosen':'')).join('')}</div>${rows(list.filter(a=>filter==='all'||a.status===filter))}</section>`;
   }
 
@@ -429,6 +474,7 @@ function startStudio(){
     if(key==='dismiss'){SEL=null;$('#panel').classList.remove('open');dropLayer();return;}
     if(key==='back')return history.state?.depth>0?history.back():act('page:home');
     if(DATA.remote&&(['local','trash','edit'].includes(key)||key.startsWith('classic')))return toast({ok:false,msg:'phone_no',p:{}});
+    if(key==='spent-by'){spanBy=arg;store.set('spentBy',arg);return paint();}
     if(key==='listen')return listenTo(PROJ?{project:PROJ}:{},PROJ?projName(PROJ):L('Progresul agenților','Progress of the agents'));
     if(key==='router')return DATA.remote?act('page:route'):$('#router').click();
     if(key==='me-add'){$('#router').click();return editProfile(null);}

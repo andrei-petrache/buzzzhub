@@ -2485,7 +2485,7 @@ function sumUsage(agents){
   }
   return s;
 }
-function compactSaving(hist, w){   // same estimate as usage.compact_saving
+function compactSaving(hist, w){
   let saved = 0;
   hist.forEach(([n, t], i) => { if (n && i * 100000 >= w) saved += Math.max(0, t - n * w / 2); });
   return saved;

@@ -330,7 +330,7 @@ def _scan_codex(path: Path, st, s):
 # ---------------------------------------------------------------- the index
 class Index:
     def __init__(self):
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.files = {}
         self.ready = False
         try:
@@ -383,7 +383,7 @@ class Index:
                         subs.append((jl.stem, s))
             except OSError:
                 pass
-        return summarize(own, subs, rng)
+        return self.summary(own, subs, rng)
 
     def session_files(self, path: Path, st, sub_paths, rng=None):
         """Like session(), with the sub-agent files given (Codex keeps them as separate threads)."""
@@ -391,7 +391,18 @@ class Index:
         if own is None:
             return None
         subs = [(k.stem, s) for k in sub_paths for s in [self.file(k)] if s]
-        return summarize(own, subs, rng)
+        return self.summary(own, subs, rng)
+
+    def summary(self, own, subs, rng=None):
+        """summarize(), while no other request adds new bytes to the same transcripts."""
+        with self.lock:
+            return summarize(own, subs, rng)
+
+    def snapshot(self):
+        """{path: state} to read at leisure; only the states' day counters may be read from it."""
+        with self.lock:
+            return {k: {"off": s["off"], "slots": {t: dict(v) for t, v in (s.get("slots") or {}).items()},
+                        "dirs": dict(s.get("dirs") or {})} for k, s in self.files.items()}
 
     def save(self, force=False):
         if not self._dirty or (not force and time.time() - self._saved < 30):
@@ -407,19 +418,6 @@ class Index:
             tmp.replace(CACHE_FILE)
         except OSError:
             pass
-
-    def warm(self, roots):
-        """Background: index every transcript once, so the first screen doesn't wait."""
-        def run():
-            for root in roots:
-                try:
-                    for f in root.glob("*/*.jsonl"):
-                        self.session(f)
-                except OSError:
-                    pass
-            self.ready = True
-            self.save(force=True)
-        threading.Thread(target=run, daemon=True).start()
 
 
 def _merge_hours(dst, hours):
@@ -586,16 +584,6 @@ def _hist(own, subs):
             h[i][0] += n
             h[i][1] += t
     return h
-
-
-def compact_saving(hist, window):
-    """Context tokens saved if Claude compacted at `window` tokens. After a compaction the context
-    restarts small and grows again, so requests that went past the window would average ~window/2."""
-    saved = 0
-    for i, (n, t) in enumerate(hist):
-        if n and i * 100_000 >= window:
-            saved += max(0, t - n * window / 2)
-    return saved
 
 
 def tips(u, model=None):

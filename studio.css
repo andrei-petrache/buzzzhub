@@ -145,6 +145,11 @@
 [data-studio] .modal input,[data-studio] .modal select,[data-studio] .modal textarea{border-radius:8px}
 #studio #s-shade,#studio .s-menu{display:none}
 body:has(.panel.open) #studio #s-shade{display:block;position:fixed;inset:0;z-index:20;background:#02040c70;border-radius:0}
+.s-sums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:6px 0}
+.s-sums strong{display:block;font-size:21px;font-weight:630;letter-spacing:-.4px;margin:2px 0}.s-sums small{color:var(--muted);font-size:11.5px}
+.s-spent .s-plot{margin-top:14px}.s-spent .s-bar small{white-space:nowrap}
+.s-table>div{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:8px;align-items:center;border-top:1px solid var(--line);padding:9px 0;font-size:13px}
+.s-table>div:first-child{border:0;color:var(--muted);font-size:11.5px}.s-table span+span{text-align:right}.s-table span:first-child{overflow-wrap:anywhere}#studio .s-table button{padding:0;text-align:left}
 @media(min-width:1500px){.s-plot{height:184px}.s-stack{grid-template-columns:minmax(0,2fr) minmax(360px,1fr)}}
 @media(max-width:1180px){:root[data-studio]{--rail:196px}#s-body{padding:23px 19px}#s-top{padding:0 20px;gap:14px}.s-stack{gap:14px;grid-template-columns:minmax(0,1fr) 308px}.s-card{padding:0 14px}.s-metrics{gap:10px}#studio .s-metric{padding:14px}.s-agent>svg{display:none}}
 @media(max-width:1040px){:root[data-studio]{--rail:0px}#s-side{display:none;width:222px;box-shadow:var(--shadow)}#studio .s-menu{display:flex}#studio.menu #s-side{display:flex;z-index:19}#studio.menu #s-shade{display:block;position:fixed;inset:0;z-index:18;background:#0006}}

@@ -558,7 +558,7 @@ def usage_of(r, kids=(), rng=None):
     _load(r)
     own = usage.INDEX.files.get(f"{r['engine']}/{r['sid']}")
     subs = [(k["sid"], usage.INDEX.files[f"{k['engine']}/{k['sid']}"]) for k in kids if _load(k)]
-    return usage.summarize(own, subs, rng) if own else None
+    return usage.INDEX.summary(own, subs, rng) if own else None
 
 
 def threads(since):
