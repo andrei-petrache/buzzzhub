@@ -2224,6 +2224,32 @@ def manage_project(op, d):
     return False, "not_found", {}
 
 
+def projects_dir(cfg):
+    """Where the folder of a new project is made: `projects_dir` in config.json, else the first folder said to hold
+    several projects, else "projects" in the home folder."""
+    for d in [cfg.get("projects_dir"), *(cfg.get("shared_folders") or [])]:
+        if d and Path(d).is_absolute() and Path(d).is_dir():
+            return Path(d)
+    return Path.home() / "projects"
+
+
+def project_folder(name, cfg):
+    """The folder for a new agent of a project when none was given: where most of its agents work, else one named
+    after the project. The second value says whether BuzzzHub may create it."""
+    used = {}
+    for a in list(_latest.values()):
+        d = a.get("cwd_start") or a.get("cwd")
+        if a.get("project") == name and d and not a.get("wsl") and ".claude" not in re.split(r"[\\/]", d) and Path(d).is_dir():
+            used[d] = used.get(d, 0) + 1
+    if used:
+        return Path(max(used, key=used.get)), False
+    plain = "".join(c for c in unicodedata.normalize("NFKD", name.lower()) if not unicodedata.combining(c))
+    slug = re.sub(r"[\W_]+", "-", plain).strip("-") or "project"
+    if re.fullmatch(r"con|prn|aux|nul|com\d|lpt\d", slug):      # names that Windows keeps for itself
+        slug += "-project"
+    return projects_dir(cfg) / slug, True
+
+
 FIRST_MAX = 20000                                    # a first request; Windows allows about 32000 characters in a command
 
 
@@ -2354,6 +2380,18 @@ def agent_new(d, lang="en", window=True):
         if p.get("paused"):
             return False, "account_paused", {}
         home = None if p["home"] == moving.MAIN.resolve() else str(p["home"])
+    if not window and not str(d.get("text") or "").strip():      # in the background a session starts with a request
+        return False, "first_needed", {}
+    cfg, project = load_config(), str(d.get("project") or "")
+    if (short(d.get("name"), 60) and not str(d.get("folder") or "").strip().strip('"')
+            and project in [p["name"] for p in cfg.get("projects", [])]):
+        folder, new = project_folder(project, cfg)
+        try:
+            if new:
+                folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return False, "no_folder", {"dir": str(folder)}
+        d = dict(d, folder=str(folder))
     ok, code, params = new_agent(d, lang, home, **({} if window else {"window": False}))
     if code == "not_trusted" and not window:         # from the phone: nobody can confirm the folder there
         code, params = "phone_trust", {"dir": str(d.get("folder") or "").strip() or str(Path.home())}
@@ -3103,6 +3141,7 @@ class H(BaseHTTPRequestHandler):
             accounts.attach(out, CLAUDE)
             attach_subscriptions(out)
             out["bridge_start"] = bridge_start.snapshot(load_config())
+            out["projects_dir"] = str(projects_dir(load_config()))
             out["schedules"] = schedules.snapshot(load_config())
             out["asks"] = asks.snapshot()
             out["ask_windows"] = all(asks.installed(h) for h in [moving.MAIN] + moving.homes())

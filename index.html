@@ -574,7 +574,7 @@ en: {
   b_save:'Save', b_cancel:'Cancel', b_create:'Create', b_close:'Close', b_merge:'Merge', b_start:'Start',
   m_merge:'Merge “{p}” into…', merge_note:'Its agents, keywords and folders move into the project you pick, and “{p}” disappears. The conversations stay as they are.',
   proj_del_confirm:'Delete the project “{p}”?\n\nOnly the project goes. Its agents and their conversations stay and get placed automatically again (maybe in Other).',
-  m_new_agent:'New agent', f_folder:'Folder it works in', f_folder_note:'Empty = your home folder.', f_project:'Project',
+  m_new_agent:'New agent', f_folder:'Folder it works in', f_folder_note:'Empty = the folder of the project; a new project gets one in {dir}. Without a project: your home folder.', f_project:'Project',
   f_first:'First request (optional)', f_where:'Where it runs', w_term:'🖥️ In a terminal window (you see it and can answer)',
   w_bg:'🌙 In the background (needs a first request; if the folder is not trusted yet it opens in a terminal)',
   f_model:'Model', f_effort:'Effort', f_default:'(default)',
@@ -689,6 +689,7 @@ en: {
     relayed_asks:'Sent through the relay. Note: it has an open question, so it reads your message only after you answer (🖥️ Open in terminal).',
     bg_started:'The session started in the background.', bg_started_msg:'The session started in the background with your message.',
     text_long:'The text has {n} characters; the most is {max}. Put the rest in a file in the folder, or send it in a second message.',
+    first_needed:'Nothing started: write a first request. In the background an agent starts only with something to do.',
     phone_trust:"The folder {dir} is not marked as trusted for Claude, so nothing started. Choose a folder where your agents already work, or start the first agent there once from the computer, with 🖥️ Terminal, and confirm the folder.",
     not_trusted:"The folder {dir} is not marked as trusted for Claude, so I can't start the session in the background. Press 🖥️ Terminal: confirm there once and it works.",
     not_started:'The session did not start: {out}', start_failed:"Couldn't start the session: {err}",
@@ -789,7 +790,7 @@ ro: {
   b_save:'Salvează', b_cancel:'Renunță', b_create:'Creează', b_close:'Închide', b_merge:'Unește', b_start:'Pornește',
   m_merge:'Unește „{p}” cu…', merge_note:'Agenții, cuvintele-cheie și folderele lui trec în proiectul ales, iar „{p}” dispare. Conversațiile rămân neatinse.',
   proj_del_confirm:'Ștergi proiectul „{p}”?\n\nSe șterge doar proiectul. Agenții și conversațiile lor rămân și sunt puși din nou automat (poate la Diverse).',
-  m_new_agent:'Agent nou', f_folder:'Folderul în care lucrează', f_folder_note:'Gol = folderul tău personal (home).', f_project:'Proiect',
+  m_new_agent:'Agent nou', f_folder:'Folderul în care lucrează', f_folder_note:'Gol = folderul proiectului; un proiect nou primește unul în {dir}. Fără proiect: folderul tău personal (home).', f_project:'Proiect',
   f_first:'Prima cerere (opțional)', f_where:'Unde rulează', w_term:'🖥️ Într-o fereastră de terminal (îl vezi și îi poți răspunde)',
   w_bg:'🌙 În fundal (are nevoie de o primă cerere; dacă folderul nu e încă de încredere, se deschide în terminal)',
   f_model:'Model', f_effort:'Efort', f_default:'(implicit)',
@@ -904,6 +905,7 @@ ro: {
     relayed_asks:'Trimis prin releu. Atenție: are o întrebare deschisă, așa că îți citește mesajul abia după ce îi răspunzi (🖥️ Deschide în terminal).',
     bg_started:'Sesiunea a pornit în fundal.', bg_started_msg:'Sesiunea a pornit în fundal cu mesajul tău.',
     text_long:'Textul are {n} caractere; maximul e {max}. Pune restul într-un fișier din folder sau trimite-l într-un al doilea mesaj.',
+    first_needed:'Nu a pornit nimic: scrie o primă cerere. În fundal, un agent pornește doar dacă are ceva de făcut.',
     phone_trust:'Folderul {dir} nu e marcat ca sigur pentru Claude, așa că nu a pornit nimic. Alege un folder în care lucrează deja agenții tăi sau pornește o dată primul agent acolo de pe PC, cu 🖥️ Terminal, și confirmă folderul.',
     not_trusted:'Folderul {dir} nu e marcat ca sigur pentru Claude, așa că nu pot porni sesiunea în fundal. Apasă 🖥️ Terminal: acolo confirmi o dată și merge.',
     not_started:'Sesiunea nu a pornit: {out}', start_failed:'Nu am putut porni sesiunea: {err}',
@@ -3166,8 +3168,9 @@ function accountField(){
 function agentForm(projName){
   const all = DATA.projects.flatMap(p => p.agents);
   const mine = all.filter(a => a.project === projName && !a.wsl);
+  const usual = name => { const n = {}; all.forEach(a => { if (a.project === name && !a.wsl && a.cwd) n[a.cwd] = (n[a.cwd] || 0) + 1; });
+    return (Object.entries(n).sort((a, b) => b[1] - a[1])[0] || [''])[0]; };
   const folders = [...new Set(mine.concat(all).filter(a => !a.wsl).map(a => a.cwd).filter(Boolean))];
-  const popular = Object.entries(mine.reduce((o, a) => (o[a.cwd] = (o[a.cwd] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1]);
   const projOpts = DATA.projects.filter(p => p.name !== '@other').map(p => `<option value="${esc(p.name)}" ${p.name === projName ? 'selected' : ''}>${p.emoji} ${esc(p.name)}</option>`).join('')
     + `<option value="" ${!projName || projName === '@other' || projName === '*' ? 'selected' : ''}>${t('automatic')}</option>`;
   const cxOk = (DATA.codex || {}).available, progs = foundPrograms();
@@ -3180,8 +3183,8 @@ function agentForm(projName){
     ${accountField()}
     <div class="who" id="new-account"></div>
     <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>
-    <label>${t('f_folder')}</label><input id="f-folder" list="f-folders" value="${esc(popular.length ? popular[0][0] : '')}">
-      <datalist id="f-folders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist><p class="note">${t('f_folder_note')}</p>
+    <label>${t('f_folder')}</label><input id="f-folder" list="f-folders" value="${esc(usual(projName))}">
+      <datalist id="f-folders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist><p class="note">${esc(t('f_folder_note', {dir: DATA.projects_dir || '~/projects'}))}</p>
     <div class="row2" style="grid-template-columns:1fr 1fr;margin-top:12px">
       <div><label>${t('f_model')}</label><span id="f-model-box"><select id="f-model">${mOpts(false)}</select></span></div>
       <div id="f-effort-box"><label>${t('f_effort')}</label><select id="f-effort">${eOpts(false)}</select></div></div>
@@ -3192,6 +3195,9 @@ function agentForm(projName){
   const md = modal(t('m_new_agent'), body, m => manage({op: 'agent_new', engine: val(m, 'f-engine') || 'claude', account: val(m, 'f-account'), name: val(m, 'f-name'), project: val(m, 'f-proj'),
     folder: val(m, 'f-folder'), model: val(m, 'f-model'), effort: val(m, 'f-effort'), text: val(m, 'f-text'),
     background: (m.querySelector('input[name=f-where]:checked') || {}).value === 'bg'}), t('b_start'));
+  const pj = md && md.querySelector('#f-proj'), fo = md && md.querySelector('#f-folder');
+  let auto = usual(projName);                       // another project: its folder, unless one was typed
+  if (pj) pj.onchange = () => { if (fo.value === auto) fo.value = auto = usual(pj.value); };
   const eg = md && md.querySelector('#f-engine');
   showNewAccount();
   const ac = md && md.querySelector('#f-account');

@@ -91,6 +91,45 @@ class AgentAccount(unittest.TestCase):
     def test_a_long_request_is_refused_not_cut(self):
         self.assertEqual(server.new_agent(dict(name="N", folder=str(self.dir), text="x" * 20001))[1], "text_long")
 
+    def in_project(self, name="Știri & Café", window=True, latest=None, **d):
+        cfg = {"projects": [{"name": name}], "projects_dir": str(self.dir)}
+        self.patch(server, "load_config", lambda: cfg)
+        self.patch(server, "_latest", latest or {})
+        new = self.patch(server, "new_agent", mock.Mock(return_value=(True, "agent_term", {})))
+        r = server.agent_new(dict({"name": "N", "project": name, "text": "hi"}, **d), window=window)
+        return r, new.call_args.args[0].get("folder") if new.called else None
+
+    def test_a_new_project_gets_its_folder(self):
+        r, folder = self.in_project()
+        self.assertEqual((r[0], folder), (True, str(self.dir / "stiri-cafe")))
+        self.assertTrue(Path(folder).is_dir())
+
+    def test_a_name_windows_keeps_for_itself(self):
+        self.assertEqual(self.in_project("CON")[1], str(self.dir / "con-project"))
+
+    def test_later_agents_go_where_the_first_ones_work(self):
+        work, tree = self.dir / "work", self.dir / "work" / ".claude" / "worktrees" / "x"
+        tree.mkdir(parents=True)
+        latest = {str(n): {"project": p, "cwd": str(d)} for n, (p, d) in enumerate(
+            [("Shop", tree), ("Shop", tree), ("Shop", work), ("Shop", self.dir / "gone"), ("Else", self.dir)])}
+        self.assertEqual(self.in_project("Shop", latest=latest)[1], str(work))
+        self.assertFalse((self.dir / "shop").exists())
+
+    def test_a_typed_folder_or_no_project_stays_as_it_is(self):
+        self.assertEqual(self.in_project("Shop", folder=str(self.dir))[1], str(self.dir))
+        self.assertIsNone(self.in_project("Shop", project="")[1])
+        self.assertFalse((self.dir / "shop").exists())
+
+    def test_from_the_phone_a_first_request_is_needed(self):
+        self.assertEqual(self.in_project("Shop", window=False, text=" "), ((False, "first_needed", {}), None))
+        self.assertFalse((self.dir / "shop").exists())
+
+    def test_where_new_folders_are_made(self):
+        two = self.dir / "two"
+        two.mkdir()
+        self.assertEqual(server.projects_dir({"projects_dir": "relative", "shared_folders": [str(self.dir / "gone"), str(two)]}), two)
+        self.assertEqual(server.projects_dir({}), Path.home() / "projects")
+
 
 if __name__ == "__main__":
     unittest.main()
