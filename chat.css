@@ -61,3 +61,6 @@ body.chatting{overflow:hidden}
 .c-player{text-align:center}.c-bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;cursor:pointer;margin:6px 0}.c-bar i{display:block;height:100%;width:0;background:var(--orange)}
 .c-at{color:var(--muted)}.c-keys{display:flex;justify-content:center;align-items:center;gap:14px;margin:12px 0}.c-keys .ibtn{width:56px;height:56px;font-size:20px;padding:0}.c-keys .c-play{width:84px;height:84px;border-radius:50%;font-size:32px;padding:0}.c-keys .c-rate{font-size:15px;font-weight:700}
 .c-words{text-align:left;white-space:pre-line;max-height:34vh;overflow:auto;font-size:14px;line-height:1.5;border-top:1px solid var(--line);padding-top:10px}
+.c-asides{display:flex;flex-direction:column;gap:10px;max-height:46vh;overflow-y:auto;margin-bottom:12px}
+.c-asides>*{flex:none}.c-asides .c-ai{max-width:100%;overflow-wrap:anywhere}
+.c-asidego{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}

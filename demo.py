@@ -204,6 +204,15 @@ def git():
         repo("main", True, ["ops", "review"], [], 0, [commit("7aa0d52", 90000, "Checkout: new address form")])]}
 
 
+def btw(sid):
+    """Two made-up side questions, one still open."""
+    now = time.time()
+    return {"ok": True, "rows": [
+        {"id": "a1", "q": "Why did you keep the total in cents?", "t": now - 900, "end": now - 893, "state": "done", "new": 1240, "read": 118000,
+         "a": "Because the bank works in cents too. With **whole numbers** nothing is lost when a refund is split:\n\n- `refund(order, 40)` stays exact\n- the tests compare whole numbers"},
+        {"id": "a2", "q": "What is still open before this can go live?", "t": now - 4, "state": "running", "a": ""}]}
+
+
 def review(q):
     """The made-up changes of the agent "backend"."""
     f = lambda path, s, add, gone, mine: {"path": path, "old": None, "s": s, "add": add, "del": gone, "mine": mine, "hidden": False}

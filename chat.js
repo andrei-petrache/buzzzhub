@@ -259,6 +259,8 @@
     const me = C, box = me.el.querySelector('.c-box textarea'), text = box.value.trim(), a = agent(me.id);
     const mine = FILES[me.id] || [], ready = mine.filter(f => f.ref);
     if (!text && !ready.length || !a || a.wsl) return;
+    const by = text.match(/^\/(?:btw|side)(?:\s+([\s\S]*))?$/i);          // the same words as in the programs themselves
+    if (by && ['claude', 'codex'].includes(a.engine)){ box.value = ''; DRAFT[me.id] = ''; grow(box); return aside(me.id, (by[1] || '').trim()); }
     if (mine.some(f => !f.ref && !f.err)) return toast({ok:false, info:rt('Fișierele se încarcă încă. Așteaptă o clipă.','The files are still uploading. Wait a moment.')});
     if (text.length > 50000) return toast({ok:false, info:rt('Mesajul e prea lung (maximum 50.000 de caractere).','The message is too long (50,000 characters at most).')});
     const who = agentAccount(a);
@@ -371,7 +373,7 @@
       <div class="c-offline">${rt('Fără legătură cu calculatorul. Încerc din nou…','No connection to the computer. Trying again…')}</div>
       <div class="c-list"><div class="c-line">${rt('Se încarcă…','Loading…')}</div></div>
       <footer class="c-foot"><button class="c-down" hidden aria-label="${rt('La ultimul mesaj','To the last message')}">↓</button><div class="c-asks"></div><div class="c-now"></div>
-        <div class="c-quick"><button class="psec c-hear" title="${rt('Ascultă unde a ajuns și ultimul lui răspuns','Listen to how it stands and its last answer')}">🔊 ${rt('Ascultă','Listen')}</button>${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
+        <div class="c-quick"><button class="psec c-hear" title="${rt('Ascultă unde a ajuns și ultimul lui răspuns','Listen to how it stands and its last answer')}">🔊 ${rt('Ascultă','Listen')}</button>${!a.wsl && ['claude', 'codex'].includes(a.engine) ? `<button class="psec c-btw" title="${rt('Întreabă-l ceva fără să-l întrerupi. Nu intră în conversația lui.','Ask it something without interrupting. It does not go into its conversation.')}">💬 ${rt('Întreabă separat','Ask aside')}${a.btw?.n ? ' · ' + a.btw.n : ''}</button>` : ''}${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
         <div class="c-tray"></div><div class="c-ear" role="status" hidden></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea>${VOICE && DATA.remote ? `<button class="ibtn c-lang"></button><button class="ibtn c-mic" aria-pressed="false" title="${rt('Dictează','Dictate')}" aria-label="${rt('Dictează','Dictate')}">🎤</button>` : ''}<button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
     document.body.appendChild(el);
     document.body.classList.add('chatting');
@@ -380,6 +382,8 @@
     box.value = DRAFT[id] || '';
     paintHead(); paintAsks(); paintFiles(); grow(box); fit();
     el.querySelector('.c-hear').onclick = () => { if (EAR) endEar(EAR); listenTo({sid: id}, agent(id)?.title || ''); };
+    const by = el.querySelector('.c-btw');
+    if (by) by.onclick = () => { if (EAR) endEar(EAR); aside(id); };
     const mic = el.querySelector('.c-mic');
     if (mic){
       mic.onclick = () => dictate(box, mic);
@@ -416,6 +420,53 @@
   window.closeChat = () => { if (!C) return; if (EAR) endEar(EAR); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
   window.chatFollow = copied => { const to = C && copied[C.id]; if (to && !agent(C.id) && agent(to)) openChat(to); };
   window.chatMd = md;
+
+  // 💬 side questions (/btw): answered from a copy of the conversation, kept only by BuzzzHub
+  async function aside(id, now){
+    const a = agent(id);
+    if (!a) return;
+    const ctx = a.usage?.context, age = a.cache_age;
+    const m = modal('💬 ' + rt('Întrebări laterale','Side questions') + ' · ' + esc(a.title), `<div class="c-asides"><div class="c-line">${rt('Se încarcă…','Loading…')}</div></div>
+      <textarea id="btw-q" rows="2" maxlength="4000" placeholder="${rt('Ce vrei să știi despre munca lui?','What do you want to know about its work?')}" aria-label="${rt('Întrebarea','Question')}"></textarea>
+      <p class="note">${rt('Agentul lucrează mai departe și nu vede întrebarea. Răspunsul vine doar din ce e deja în conversație.','The agent goes on working and does not see the question. The answer comes only from what is already in the conversation.')}
+      ${ctx ? rt(`Conversația se recitește: cam ${fmtTok(ctx)} tokeni`,`The conversation is read again: about ${fmtTok(ctx)} tokens`) + (a.engine !== 'claude' ? '.' : age != null && age < 3300 ? rt(', de obicei în mare parte din cache, deci ieftin.',', usually mostly from the cache, so cheap.') : rt('. A trecut mult de la ultimul lui pas, deci nu mai sunt în cache și costă mai mult.','. Its last step was long ago, so they are no longer in the cache and cost more.')) : ''}</p>
+      <div class="c-asidego"><button class="sleep" data-wipe hidden>${rt('Șterge toate','Delete all')}</button><button class="term" data-ask>${rt('Întreabă','Ask')}</button></div>`);
+    const list = m.querySelector('.c-asides'), box = m.querySelector('#btw-q'), go = m.querySelector('[data-ask]'), wipe = m.querySelector('[data-wipe]');
+    let sig = '', timer;
+    const again = async () => {
+      clearTimeout(timer);
+      if (!m.isConnected) return;
+      let d;
+      try{ const r = await fetch('/api/btw?sid=' + encodeURIComponent(id), {cache:'no-store'}); d = r.ok ? await r.json() : {ok:false}; }catch{ timer = setTimeout(again, 4000); return; }
+      if (!m.isConnected) return;
+      if (!d.ok){ list.innerHTML = `<div class="c-line">${rt('Repornește BuzzzHub pe calculator: întrebările laterale au nevoie de versiunea nouă.','Restart BuzzzHub on the computer: side questions need the new version.')}</div>`; go.disabled = true; return; }
+      const busy = d.rows.some(r => r.state === 'running'), s = JSON.stringify(d.rows);
+      go.disabled = busy; wipe.hidden = !d.rows.some(r => r.state !== 'running');
+      if (s !== sig){
+        sig = s;
+        list.innerHTML = d.rows.map(r => `<div class="c-me">${esc(r.q)}<small class="c-tm">${clock(r.t)}</small></div>` + (r.state === 'running' ? `<div class="c-line"><i class="c-spin"></i> ${rt('Caută în conversație…','Looking through the conversation…')}</div>`
+          : r.state === 'done' ? `<div class="c-ai">${md(r.a)}${r.read || r.new ? `<small class="c-tm">${fmtTok(r.new || 0)} ${rt('tokeni noi','new tokens')} · ${fmtTok(r.read || 0)} ${rt('din cache','from the cache')}</small>` : ''}</div>`
+          : `<div class="c-line">⚠️ ${esc(r.a) || rt('S-a întrerupt. Întreabă din nou.','It was interrupted. Ask again.')}</div>`)).join('')
+          || `<div class="c-line">${rt('Încă nicio întrebare. Exemple: „De ce ai ales așa?”, „Ce a mai rămas?”','No questions yet. For example: “Why did you do it this way?”, “What is left?”')}</div>`;
+        list.scrollTop = list.scrollHeight;
+      }
+      if (busy) timer = setTimeout(again, 1500);
+    };
+    const ask = async text => {
+      if (go.disabled || !text) return box.focus();
+      const who = agentAccount(a);
+      if (who.warn && !confirm(who.text + '\n' + rt('Continui cu această sesiune?','Continue with this session?'))) return;
+      go.disabled = true; m.querySelector('.mres').innerHTML = '';
+      const r = await manage({op:'btw', id, text});
+      if (r.ok) box.value = ''; else { box.value = text; go.disabled = false; m.querySelector('.mres').innerHTML = `<div class="res err">⚠️ ${esc(resultText(r))}</div>`; }
+      again();
+    };
+    go.onclick = () => ask(box.value.trim());
+    box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || !e.shiftKey && matchMedia('(pointer:fine)').matches)){ e.preventDefault(); ask(box.value.trim()); } };
+    wipe.onclick = async () => { if (!confirm(rt('Ștergi întrebările laterale ale acestui agent? Conversația lui rămâne.','Delete the side questions of this agent? Its conversation stays.'))) return; await manage({op:'btw_forget', id}); again(); };
+    if (now){ box.value = now; ask(now); } else again();
+  }
+  window.askAside = aside;
 
   // 🔊 the progress as a voice message: made on the computer, played here also with the screen off
   const clip = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

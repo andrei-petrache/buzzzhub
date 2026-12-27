@@ -55,6 +55,7 @@ import phone  # noqa: E402
 import attachments  # noqa: E402
 import webpush  # noqa: E402
 import search  # noqa: E402
+import asides  # noqa: E402
 import asks  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
@@ -827,6 +828,7 @@ def state(days, rng=None, keep=True):
     for a in agents:
         a.setdefault("engine", "claude")
         a["review"] = reviews.shown(a["id"])
+        a["btw"] = asides.shown(a["id"])
     agents, moved = _hide_moved(agents, cfg)
     agents.sort(key=lambda a: a["age"])
     # the alerts look at one day, the page at more: whoever asks for less must not make the older agents unknown
@@ -1463,6 +1465,35 @@ def open_in_terminal(sid, text="", lang="en", a=None):
 # ---------------------------------------------------------------- Codex agents
 def _codex_choice(sid):
     return (load_config().get("choice") or {}).get(sid) or {}
+
+
+def ask_aside(sid, q):
+    """💬 A question about its work that the agent itself never sees (see asides.py)."""
+    a = _latest.get(sid)
+    if not a:
+        return False, "not_found", {}
+    if a.get("wsl") or a["engine"] not in ("claude", "codex"):
+        return False, "btw_engine", {}
+    if a["engine"] == "codex":
+        if not codex.exe():
+            return False, "no_codex", {}
+        ch = _codex_choice(sid)
+        model = ch.get("model") or a.get("model")
+        known = model in [m[0] for m in codex.models()]
+        return asides.start(sid, q, asides.codex_run(sid, codex.flags({"model": model if known else None, "effort": ch.get("effort")}), _launch_dir(a)))
+    if not CLAUDE:
+        return False, "no_claude", {}
+    flags = []
+    if str(a.get("model") or "").startswith("claude-"):
+        flags += ["--model", a["model"]]              # same model and effort, or the cache is lost
+    if a.get("effort") in EFFORTS:
+        flags += ["--effort", a["effort"]]
+    s = moving.inherited(_launch_dir(a)) if a.get("home") else {}
+    s["hooks"] = {"PreToolUse": [asides.NO_TOOLS]}
+    if a.get("home"):
+        flags += moving.bridge_flag()
+    flags += ["--settings", moving.scratch("settings", s)]
+    return asides.start(sid, q, asides.claude(CLAUDE, sid, flags, _launch_dir(a), _env(a)))
 
 
 def _codex_guard(a):
@@ -3160,6 +3191,14 @@ class H(BaseHTTPRequestHandler):
                 import demo
                 return self._json(demo.engines())
             return self._json({"ok": True, "engines": [dict(x, commands=engine_commands(x["id"])) for x in engines.listing(True)]})
+        if self.path.startswith("/api/btw?"):
+            sid = parse_qs(self.path.split("?", 1)[1]).get("sid", [""])[0]
+            if not re.fullmatch(r"[0-9a-f-]{36}", sid):
+                return self.send_error(400)
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.btw(sid))
+            return self._json({"ok": True, "rows": asides.rows(sid)})
         if self.path.startswith("/api/review?"):
             q = parse_qs(self.path.split("?", 1)[1])
             if "--demo" in sys.argv:
@@ -3428,6 +3467,11 @@ class H(BaseHTTPRequestHandler):
             if op == "review":
                 return self._result(review_agent(sid, d, str(d.get("lang", "en")),
                                                  (phone.device(self.headers) or {}).get("id") if self.remote else None))
+            if op == "btw":
+                return self._result(ask_aside(sid, str(d.get("text") or "")))
+            if op == "btw_forget":
+                asides.forget(sid, str(d.get("one") or "") or None)
+                return self._result((True, "", {}))
             if op == "review_send":
                 return self._result(review_to_agent(sid, str(d.get("lang", "en"))))
             if op == "review_close":
