@@ -981,7 +981,16 @@ def _there(*folders):
 
 
 def _launch_dir(a):
-    return _there(a.get("cwd_start") or a.get("cwd")) or str(Path.home())
+    """Where its client starts: where the session began, unless a move from the phone chose its project's folder."""
+    return _there((load_config().get("start_in") or {}).get(a.get("id")), a.get("cwd_start") or a.get("cwd")) or str(Path.home())
+
+
+def _project_dir(a):
+    """The project folder of an agent that began in the home folder, or None. Claude starts nothing in the background
+    in the home folder, but it finds a conversation by its id from any folder. For a worktree: its repository, which
+    stays when the worktree is removed."""
+    folder = _there(a.get("cwd"))
+    return None if not folder or trust.too_wide(folder) else str(trust.key(folder))
 
 
 def _trusted(folder, home=None):
@@ -1025,6 +1034,12 @@ def _project_settings(a, cfg=None):
     cfg = cfg or load_config()
     proj = next((x for x in cfg.get("projects", []) if x.get("name") == a.get("project")), {})
     s = moving.inherited(_launch_dir(a)) if a.get("home") else {}
+    if a.get("id") in (cfg.get("start_in") or {}):   # it goes on in another folder, with the memory and work folder it had
+        if memory := moving.memory(a.get("cwd_start") or a.get("cwd")):
+            s["autoMemoryDirectory"] = memory
+        if work := _there(a.get("cwd")):
+            may = s["permissions"] = dict(s.get("permissions") or {})
+            may["additionalDirectories"] = [*(may.get("additionalDirectories") or []), work]
     win = proj.get("auto_compact")
     if isinstance(win, int) and 100_000 <= win <= 1_000_000:
         s["env"] = {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(win)}
@@ -1201,6 +1216,8 @@ def start_background(a, text=""):
     if sid != a["id"]:                               # Claude made a copy: it takes the place of the old one
         cfg = load_config()
         cfg.setdefault("copied", {})[a["id"]] = sid
+        if a["id"] in (cfg.get("start_in") or {}):
+            cfg["start_in"][sid] = cfg["start_in"][a["id"]]
         if a.get("project") in [p["name"] for p in cfg.get("projects", [])]:
             cfg.setdefault("assignments", {})[sid] = a["project"]
         save_config(cfg)
@@ -1636,7 +1653,7 @@ def codex_delete(a):
     dest = TRASH / sid
     dest.mkdir(parents=True, exist_ok=True)
     cfg = load_config()
-    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved", "handed")}
+    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved", "handed", "start_in")}
     meta = {"id": sid, "title": a["title"], "project": a["project"], "engine": "codex", "t": time.time(),
             "config": {k: v for k, v in saved.items() if v is not None}}
     (dest / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
@@ -2009,7 +2026,10 @@ def _move_full(a, p, home, lang, text, window=True, accept=""):
     f = _transcript(sid)
     if not f:
         return False, "not_found", {}
-    if not window and (refused := _move_untrusted(p, home, _launch_dir(a), accept)):
+    folder, there = _launch_dir(a), None
+    if not window and trust.too_wide(folder) and (there := _project_dir(a)):
+        folder = there                               # from the phone: Claude cannot go on in the home folder
+    if not window and (refused := _move_untrusted(p, home, folder, accept)):
         return refused
     # stopped in the middle (by this move or by a limit): it goes on by itself. If it had finished, it waits for the
     # next message and costs nothing until then.
@@ -2017,7 +2037,10 @@ def _move_full(a, p, home, lang, text, window=True, accept=""):
         going = a["status"] == "working" or moving.unfinished(f)
     except OSError:
         going = False
-    text = text or (moving.TEXT[_lang(lang)]["on"] if going else "")
+    if going and not text:
+        text = moving.TEXT[_lang(lang)]["on"]
+        if there:
+            text += " " + moving.TEXT[_lang(lang)]["in"].format(there=there, work=a.get("cwd"))
     if refused := _stop_for_move(a):
         return refused
     _close_old_windows(sid)
@@ -2030,6 +2053,8 @@ def _move_full(a, p, home, lang, text, window=True, accept=""):
         return False, "mv_failed", {"err": str(e)}
     cfg = load_config()
     cfg.setdefault("moved", {})[sid] = p["name"]
+    if there:
+        cfg.setdefault("start_in", {})[sid] = there
     save_config(cfg)
     _roots_cache["t"] = _live["t"] = 0
     a = dict(a, home=home, running=False, mode=None, job=None, pid=None)
@@ -2658,7 +2683,7 @@ def delete_agent(sid):
     dest = TRASH / sid
     dest.mkdir(parents=True, exist_ok=True)
     cfg = load_config()
-    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved", "handed")}
+    saved = {k: (cfg.get(k) or {}).pop(sid, None) for k in ("assignments", "choice", "pending", "moved", "handed", "start_in")}
     meta = {"id": sid, "title": a["title"], "project": a["project"], "from": str(f), "t": time.time(),
             "config": {k: v for k, v in saved.items() if v is not None}}
     try:

@@ -72,10 +72,15 @@ def inherited(folder):
     win = (main.get("env") or {}).get("CLAUDE_CODE_AUTO_COMPACT_WINDOW")
     if win:
         s["env"] = {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(win)}
-    memory = MAIN / "projects" / slug(folder) / "memory"
-    if memory.is_dir():
-        s["autoMemoryDirectory"] = memory.as_posix()
+    if at := memory(folder):
+        s["autoMemoryDirectory"] = at
     return s
+
+
+def memory(folder):
+    """The memory folder that the main account keeps for the agents started in this folder, or None."""
+    d = MAIN / "projects" / slug(folder) / "memory"
+    return d.as_posix() if d.is_dir() else None
 
 
 def scratch(prefix, data):
@@ -278,6 +283,7 @@ TEXT = {
                   "from the start, and do not write me a recap. Open a file only when the next step needs it. "
                   "If it was waiting for my answer or approval, I have not given it: ask me again, short. "
                   "If nothing is left open, say so in one line.",
+               **{"in": "Claude now runs in the folder {there}, no longer in the home folder. Your work is still in {work}: use full paths."},
                on="You were moved to another account of mine in the middle of your work. Go on exactly from where you "
                   "stopped, without redoing or rechecking what is done. If you were waiting for my answer or approval, "
                   "I have not given it: ask me again, short."),
@@ -293,6 +299,7 @@ TEXT = {
                   "început și nu-mi scrie un rezumat. Deschide un fișier doar când îl cere pasul următor. Dacă aștepta "
                   "un răspuns sau un acord de la mine, nu l-am dat: întreabă-mă din nou, pe scurt. Dacă nu a rămas "
                   "nimic deschis, spune-o într-un rând.",
+               **{"in": "Claude rulează acum din folderul {there}, nu din folderul personal. Lucrul tău e tot în {work}: folosește căi complete."},
                on="Te-am mutat pe alt cont al meu, în mijlocul lucrului. Continuă exact de unde ai rămas, fără să refaci "
                   "sau să reverifici ce e gata. Dacă așteptai un răspuns sau un acord de la mine, nu l-am dat: "
                   "întreabă-mă din nou, pe scurt."),

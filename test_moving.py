@@ -164,6 +164,38 @@ class MovingTests(unittest.TestCase):
     def test_from_the_phone_one_that_did_not_start(self):
         self.assertEqual(self._move(window=False, began=(False, "not_started", {"out": "x"})), (True, "mv_done_off"))
 
+    def _from_home(self, **k):
+        """An agent that began in the home folder and works in a project; the home folder is never trusted."""
+        home = self.root / "me"
+        self.work = home / "shop"
+        self.work.mkdir(parents=True, exist_ok=True)
+        with patch.object(Path, "home", staticmethod(lambda: home)):
+            r = self._move(window=False, **dict(dict(cwd=str(self.work), cwd_start=str(home)), **k))
+            self.at = server._launch_dir({"id": self.sid, "cwd": str(home), "cwd_start": str(home)})
+        return r
+
+    def test_from_the_phone_one_started_in_the_home_folder_goes_on_in_its_project(self):
+        self.assertEqual(self._from_home(trusted=False, running=True), (False, "mv_untrusted"))
+        self.assertNotIn("start_in", server.load_config())
+        self.assertEqual(self._from_home(running=True), (True, "mv_done_bg"))
+        self.assertEqual((server.load_config()["start_in"], self.at), ({self.sid: str(self.work)}, str(self.work)))
+        self.assertIn(str(self.work), self.bg.call_args[0][1])
+
+    def test_from_the_phone_one_that_works_in_the_home_folder_stays(self):
+        self.assertEqual(self._from_home(trusted=False, running=True, cwd=str(self.root / "me")), (False, "mv_home"))
+        self.sleep.assert_not_called()
+
+    def test_it_keeps_its_memory_and_work_folder(self):
+        (self.main / "projects" / moving.slug(self.root) / "memory").mkdir(parents=True)
+        a = {"id": self.sid, "project": "@other", "home": None, "cwd": str(self.root), "cwd_start": str(self.root)}
+        for cfg, want in (({}, (None, None)), ({"start_in": {self.sid: str(self.root)}},
+                          ((self.main / "projects" / moving.slug(self.root) / "memory").as_posix(), [str(self.root)]))):
+            with patch.object(server.asks, "settings", return_value={}), patch.object(moving, "MAIN", self.main), \
+                    patch.object(moving, "scratch", side_effect=lambda n, s: s) as out:
+                server._project_settings(a, cfg)
+            s = out.call_args[0][1]
+            self.assertEqual((s.get("autoMemoryDirectory"), (s.get("permissions") or {}).get("additionalDirectories")), want)
+
     def test_from_the_phone_a_finished_agent_waits(self):
         self.file.write_text(user("go") + agent({"type": "text", "text": "ready"}, stop="end_turn"), encoding="utf-8")
         self.assertEqual(self._move(window=False), (True, "mv_done_wait"))
