@@ -12,9 +12,9 @@ body.chatting{overflow:hidden}
 .c-tm{display:block;font-size:11px;color:var(--muted);margin-top:3px}.c-me .c-tm{text-align:right}
 .c-ai{align-self:stretch;overflow-wrap:anywhere;padding:2px 2px}
 .c-ai p,.c-other p{margin:0 0 9px}.c-ai h5,.c-other h5{margin:12px 0 6px;font-size:16px}.c-ai hr{border:0;border-top:1px solid var(--line);margin:12px 0}
-.chat .li{display:flex;gap:8px;margin:0 0 5px}.chat .li>div{min-width:0}.chat .li+p{margin-top:9px}
+:is(.chat,.c-asides) .li{display:flex;gap:8px;margin:0 0 5px}:is(.chat,.c-asides) .li>div{min-width:0}:is(.chat,.c-asides) .li+p{margin-top:9px}
 .chat code{font:12.5px/1.45 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
-.chat .c-ai pre,.chat .c-other pre{font:12.5px/1.5 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto;margin:0 0 9px}
+:is(.chat,.c-asides) .c-ai pre,.chat .c-other pre{font:12.5px/1.5 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto;margin:0 0 9px}
 .chat a{color:var(--wait)}.tbl{overflow-x:auto;margin:0 0 9px}.tbl table{border-collapse:collapse;font-size:13.5px}.tbl th,.tbl td{border:1px solid var(--line);padding:5px 9px;text-align:left}
 .c-steps,.c-other,.c-asked{background:var(--card);border:1px solid var(--line);border-radius:12px;font-size:13.5px;min-width:0}
 .c-steps summary,.c-other summary{cursor:pointer;list-style:none;padding:9px 12px;min-height:40px;box-sizing:border-box}
