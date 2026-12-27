@@ -164,7 +164,7 @@ For WSL sessions the status is estimated from how recently the session wrote and
 - On macOS it is written to work, but it has not been tried on a real Mac yet. If something breaks, please open an issue.
 - WSL status is estimated, not exact.
 - WSL sessions can't get messages from the app, because a different `claude` runs there. You can still open them in a terminal (`wsl.exe … claude --resume`).
-- Claude starts background sessions only in folders you trusted. Otherwise the app opens the session interactively in a terminal so you can trust the folder once.
+- Claude starts background sessions only in folders you trusted. Otherwise the app opens the session interactively in a terminal so you can trust the folder once. From a paired phone, it asks you there instead.
 - A Codex thread that is working in the Codex app can't get a message until it finishes, and BuzzzHub can't stop it: only threads it started itself in the background can be put to sleep from here. The app does not show a thread's new turns live if they were added from outside; reopen the thread there.
 - OpenCode, Gemini CLI, Qwen Code and GitHub Copilot: in a window you answer their approvals there; in the background they come to BuzzzHub and your phone. They have been tested on Windows, with a pretend model instead of a paid account.
 - Gemini CLI: since 18 June 2026 Google [no longer serves it to personal accounts](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/). It works with a paid API key or a company plan.

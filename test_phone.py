@@ -138,7 +138,7 @@ class Requests(Base):
         h = dict(PAGE, Cookie=self.paired())
         with mock.patch.object(server, "move", return_value=(True, "mv_done_bg", {})) as move:
             self.assertTrue(json.loads(self.ask("POST", "/api/move", h, {"id": "a" * 36, "to": "B", "way": "full"}).text)["ok"])
-        self.assertEqual((move.call_args[0][:3], move.call_args[1]), (("a" * 36, "B", "full"), {"window": False}))
+        self.assertEqual((move.call_args[0][:3], move.call_args[1]), (("a" * 36, "B", "full"), {"window": False, "accept": ""}))
 
     def test_reviews_from_the_phone(self):
         h, sid = dict(PAGE, Cookie=self.paired()), "a" * 36

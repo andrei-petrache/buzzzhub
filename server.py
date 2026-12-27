@@ -57,6 +57,7 @@ import webpush  # noqa: E402
 import search  # noqa: E402
 import asides  # noqa: E402
 import asks  # noqa: E402
+import trust  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
 import review  # noqa: E402
@@ -987,14 +988,13 @@ def _trusted(folder, home=None):
     """False when Claude would refuse to start in the background in this folder. A Git repository has to be trusted
     itself: a trusted folder above it does not count. None: cannot tell."""
     try:
-        known = json.loads((Path(home or Path.home()) / ".claude.json").read_text(encoding="utf-8")).get("projects") or {}
-        ok = {k.replace("\\", "/").rstrip("/").casefold() for k, v in known.items() if v.get("hasTrustDialogAccepted")}
+        ok = trust.known(home)
         for c in (Path(folder), *Path(folder).parents):
             if c.as_posix().rstrip("/").casefold() in ok:
                 return True
             if (c / ".git").is_dir():                # the .git of a worktree is a file: its repository is above
                 break
-        return False
+        return trust.key(folder).as_posix().rstrip("/").casefold() in ok       # a worktree outside its repository
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -1919,11 +1919,12 @@ def review_to_agent(sid, lang="en"):
 _moving = threading.Lock()
 
 
-def move(sid, account, way, lang="en", text="", window=True):
+def move(sid, account, way, lang="en", text="", window=True, accept=""):
     """Moves an agent to another account, on the user's click. way "full": Claude to Claude, the same conversation
     goes on there. way "summary": a new agent on that account starts from a hand-over file made without tokens.
     text = what the user typed in the message box: it goes along.
-    window=False (from the phone): it goes on in the background, never in a window here."""
+    window=False (from the phone): it goes on in the background, never in a window here.
+    accept: the folder the user has just said they trust, on the phone."""
     text = text.strip()
     a = _latest.get(sid)
     if not a:
@@ -1963,7 +1964,7 @@ def move(sid, account, way, lang="en", text="", window=True):
         return False, "mv_busy", {}
     try:
         home = None if main else str(p["home"])
-        return (_move_full if way == "full" else _move_summary)(a, p, home, lang, text, window)
+        return (_move_full if way == "full" else _move_summary)(a, p, home, lang, text, window, accept)
     finally:
         _moving.release()
 
@@ -1989,17 +1990,26 @@ def _stop_for_move(a):
     return None if _wait_gone(a["id"]) else (False, "still_running", {})
 
 
-def _move_untrusted(p, home, folder):
+def _accept(folder, accept, home):
+    """Saves the user's "I trust this folder", said on the phone, only for the very folder they were shown."""
+    return bool(accept) and accept == str(trust.key(folder)) and trust.accept(folder, home)
+
+
+def _move_untrusted(p, home, folder, accept=""):
     """The refusal when nobody is at the computer to confirm the folder on the other account. Asked before anything stops."""
-    return (False, "mv_untrusted", {"to": p["name"], "dir": folder}) if _trusted(folder, home) is False else None
+    if _trusted(folder, home) is not False or _accept(folder, accept, home):
+        return None
+    if trust.too_wide(folder):
+        return False, "mv_home", {"dir": folder}
+    return False, "mv_trust_failed" if accept else "mv_untrusted", {"to": p["name"], "dir": str(trust.key(folder))}
 
 
-def _move_full(a, p, home, lang, text, window=True):
+def _move_full(a, p, home, lang, text, window=True, accept=""):
     sid = a["id"]
     f = _transcript(sid)
     if not f:
         return False, "not_found", {}
-    if not window and (refused := _move_untrusted(p, home, _launch_dir(a))):
+    if not window and (refused := _move_untrusted(p, home, _launch_dir(a), accept)):
         return refused
     # stopped in the middle (by this move or by a limit): it goes on by itself. If it had finished, it waits for the
     # next message and costs nothing until then.
@@ -2042,12 +2052,12 @@ def _move_full(a, p, home, lang, text, window=True):
     return True, "mv_done_on" if text else "mv_done", {"to": p["name"], "term": params.get("term", "")}
 
 
-def _move_summary(a, p, home, lang, text, window=True):
+def _move_summary(a, p, home, lang, text, window=True, accept=""):
     sid, cx = a["id"], a.get("engine") == "codex"
     other = a.get("engine") in engines.ENGINES
     app = a.get("app") == "claude-desktop"
     folder = _there(a.get("cwd")) or _launch_dir(a)
-    if not window and p["engine"] == "claude" and (refused := _move_untrusted(p, home, folder)):
+    if not window and p["engine"] == "claude" and (refused := _move_untrusted(p, home, folder, accept)):
         return refused
     if other and engines.running(sid):
         engines.stop(sid)
@@ -2086,7 +2096,7 @@ def _move_summary(a, p, home, lang, text, window=True):
         more["window"] = False
     ok, code, params = new_agent(d, lang, home, flags, **more)
     if code == "not_trusted" and not window:
-        code, params = "mv_untrusted", {"to": p["name"], "dir": folder}
+        code, params = "mv_untrusted", {"to": p["name"], "dir": str(trust.key(folder))}
     if not ok:
         return False, code, params
     if mode and p["engine"] in ("claude", "codex") and params.get("id"):
@@ -2267,9 +2277,9 @@ def projects_dir(cfg):
 def project_folder(name, cfg):
     """The folder for a new agent of a project when none was given: where most of its agents work, else one named
     after the project. The second value says whether BuzzzHub may create it."""
-    used = {}
-    for a in list(_latest.values()):
-        d = a.get("cwd_start") or a.get("cwd")
+    used, home = {}, str(Path.home()).casefold()
+    for a in list(_latest.values()):                 # not the home folder: Claude never keeps trust for it
+        d = next((x for x in (a.get("cwd_start"), a.get("cwd")) if x and str(Path(x)).casefold() != home), None)
         if a.get("project") == name and d and not a.get("wsl") and ".claude" not in re.split(r"[\\/]", d) and Path(d).is_dir():
             used[d] = used.get(d, 0) + 1
     if used:
@@ -2397,9 +2407,9 @@ def new_agent(d, lang="en", home=None, flags=(), window=True, sandbox="workspace
     return True, ("agent_term_msg" if text else "agent_term"), {"name": name, "id": sid}
 
 
-def agent_new(d, lang="en", window=True):
+def agent_new(d, lang="en", window=True, accept=""):
     """➕ New agent from the interface. d["account"]: a Claude profile name, "" = the default account.
-    Codex always uses its own account."""
+    Codex always uses its own account. accept: the folder the user has just said they trust, on the phone."""
     name, home = d.get("account") or "", None
     if name and d.get("engine") not in ("codex", *engines.ENGINES):
         try:
@@ -2423,9 +2433,12 @@ def agent_new(d, lang="en", window=True):
         except OSError:
             return False, "no_folder", {"dir": str(folder)}
         d = dict(d, folder=str(folder))
+    folder = str(d.get("folder") or "").strip().strip('"') or str(Path.home())
+    saved = not window and _accept(folder, accept, home)
     ok, code, params = new_agent(d, lang, home, **({} if window else {"window": False}))
-    if code == "not_trusted" and not window:         # from the phone: nobody can confirm the folder there
-        code, params = "phone_trust", {"dir": str(d.get("folder") or "").strip() or str(Path.home())}
+    if code == "not_trusted" and not window:         # from the phone: the user is asked there
+        code = "phone_home" if trust.too_wide(folder) else "phone_trust_failed" if accept and not saved else "phone_trust"
+        params = {"dir": str(trust.key(folder)), "to": name or "Claude"}
     if home and not ok:                              # raw client output may name the profile's folder
         params = {k: "" if k in ("out", "err") else v for k, v in params.items()}
     return ok, code, params
@@ -3452,7 +3465,8 @@ class H(BaseHTTPRequestHandler):
             if op == "agent_new":
                 if self.remote:                     # nobody is at the computer to see a window
                     d["background"] = True
-                return self._result(agent_new(d, str(d.get("lang", "en")), window=not self.remote))
+                return self._result(agent_new(d, str(d.get("lang", "en")), window=not self.remote,
+                                              accept=str(d.get("trust") or "") if self.remote else ""))
             sid = str(d.get("id", ""))
             if not re.fullmatch(r"[0-9a-f-]{36}", sid):
                 return self.send_error(400)
@@ -3510,7 +3524,8 @@ class H(BaseHTTPRequestHandler):
             if "--demo" in sys.argv:
                 return self._result((False, "demo", {}))
             return self._result(move(sid, str(d.get("to") or ""), "full" if d.get("way") == "full" else "summary", lang,
-                                     str(d.get("text") or "")[:6000], window=not self.remote))
+                                     str(d.get("text") or "")[:6000], window=not self.remote,
+                                     accept=str(d.get("trust") or "") if self.remote else ""))
         if self.path == "/api/sleep":
             return self._result(put_to_sleep(sid, bool(d.get("compact"))))
         if self.path == "/api/compact":

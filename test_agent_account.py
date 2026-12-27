@@ -84,7 +84,7 @@ class AgentAccount(unittest.TestCase):
 
     def test_nothing_stays_after_a_failed_start(self):
         r, placed = self.start(mock.Mock(return_value=SimpleNamespace(returncode=1, stdout=b"Folder not trusted", stderr=b"")))
-        self.assertEqual((r, placed), ((False, "phone_trust", {"dir": str(self.dir)}), {}))
+        self.assertEqual((r, placed), ((False, "phone_trust", {"dir": str(self.dir), "to": "Claude"}), {}))
         r, placed = self.start(mock.Mock(return_value=SimpleNamespace(returncode=1, stdout=b"bad", stderr=b"")))
         self.assertEqual((r[1], placed), ("not_started", {}))
 
