@@ -3,6 +3,8 @@ config.json
 config.tmp
 tasks.local.json
 tasks.local.tmp
+marks.local.json
+marks.local.tmp
 automation.local/
 automation.private.json
 profiles.json

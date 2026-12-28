@@ -81,6 +81,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `asides.py` | side questions to an agent (`/btw`), kept only by BuzzzHub |
 | `board.py` / `board.js` | the task board: the tasks and how they follow their agents / the board in Studio |
 | `gitwork.py` / `repo.js` | Git: the separate copy (worktree) of a task, commit, push, pull request, merge / the Git page |
+| `marks.py` / `roster.js` | pinned and archived agents, kept in `marks.local.json` / the Agents page |
 | `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
 | `schedules.py` | scheduled tasks: when they are due, which account starts them, what ran |
 | `local_chat.py` | the chat with a model in Ollama |

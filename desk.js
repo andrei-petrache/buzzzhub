@@ -1,6 +1,6 @@
 // The page of one agent on a wide screen: the other agents beside it, its conversation in the middle, and in tabs what it
 // changed, the files of its folder and its steps. Studio (studio.js) opens and paints it; a narrow screen keeps the chat.
-window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, finished, tasksOf}) => {
+window.createDesk = ({roster, i, L, button, brand, tag, agents, scope, fresh, see, act, finished, tasksOf}) => {
   const e = esc, el = document.createElement('div');
   el.id = 'desk'; el.hidden = true;
   el.innerHTML = `<aside class="d-list" aria-label="${L('Agenți','Agents')}"><div class="d-find">${i('search', 15)}<input type="search" autocomplete="off" aria-label="${L('Caută un agent','Find an agent')}" placeholder="${L('Caută un agent…','Find an agent…')}"></div><div class="d-rows"></div></aside>
@@ -17,27 +17,18 @@ window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, 
   };
   const clean = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-  function groups(){
-    const q = clean($$('.d-find input').value.trim()), all = scope().filter(a => !q || clean(a.title + ' ' + projName(a.project)).includes(q));
-    const done = new Set(finished(all).filter(fresh).map(a => a.id));
-    const kind = a => a.asks || a.status === 'stuck' ? 0 : a.status === 'working' ? 1 : done.has(a.id) && a.id !== id ? 2 : 3;
-    const out = [[], [], [], []];
-    all.forEach(a => out[kind(a)].push(a));
-    out[1].sort((a, b) => a.title.localeCompare(b.title));               // at work: they must not jump around
-    [0, 2, 3].forEach(k => out[k].sort((a, b) => a.age - b.age));
-    return out;
-  }
-  const order = () => groups().flat();
+  const groups = () => roster.groups(roster.here().filter(a => roster.match(a, $$('.d-find input').value)), id);
+  const order = () => groups().flatMap(g => g[2]);
   function paintList(){
-    const titles = [L('Te așteaptă','Need you'), L('Lucrează','Working'), L('Răspunsuri noi','New answers'), L('Ceilalți','Others')];
-    put($$('.d-rows'), groups().map((list, k) => list.length ? `<h4>${titles[k]} <span>${list.length}</span></h4>` + list.map(a =>
-      button('agent:' + a.id, `${brand(a)}<span class="s-copy"><b>${e(a.title)}</b><small>${e(projName(a.project))}</small></span><i class="d-mark m${k}"></i>${k === 1 ? '' : `<small class="d-ago">${ago(a.age)}</small>`}`, 'd-row' + (a.id === id ? ' chosen' : ''), a.title)).join('') : '').join('')
-      || `<p class="d-none">${L('Niciun agent cu numele ăsta.','No agent with that name.')}</p>`);
+    put($$('.d-rows'), groups().map(([k, name, list]) => `<h4>${name} <span>${list.length}</span></h4>` + list.map(a => {
+      const m = a.asks || a.status === 'stuck' ? 0 : a.status === 'working' ? 1 : k === 'new' || k === 'pin' && a.id !== id && fresh(a) && finished([a]).length ? 2 : 3;
+      return button('agent:' + a.id, `${brand(a)}<span class="s-copy"><b>${e(a.title)}</b><small>${e(projName(a.project))}</small></span><i class="d-mark m${m}"></i>${m === 1 ? '' : `<small class="d-ago">${ago(a.age)}</small>`}`, 'd-row' + (a.id === id ? ' chosen' : ''), a.title);
+    }).join('')).join('') || `<p class="d-none">${L('Niciun agent cu numele ăsta.','No agent with that name.')}</p>`);
   }
   function paintHead(a){
     const model = [modelName(a.model), a.effort].filter(Boolean).join(' · '), ctx = a.usage?.context, mine = tasksOf(a.id)[0];
     put($$('.d-head'), `${brand(a)}<div class="d-name"><h1>${e(a.title)}</h1><p><span>${e(projName(a.project))}</span>${model ? `<span>${e(model)}</span>` : ''}${a.profile ? `<span>${e(a.profile)}</span>` : ''}${ctx ? `<span title="${L('Cât recitește la fiecare mesaj','What it reads again with every message')}">${Math.round(ctx / 1000)}k context</span>` : ''}</p></div>${mine && mine.state !== 'review' ? button('task:' + mine.id, i('board', 14) + `<span>${e(mine.title)}</span>`, 'd-task', L('Sarcina lui: ','Its task: ') + mine.title) : ''}
-      ${tag(a)}<div class="d-do">${mine?.state === 'review' ? button('task-done:' + mine.id, i('check') + L('Sarcină finalizată','Task done'), 's-primary', mine.title) : ''}${DATA.remote || a.wsl ? '' : button('desk-term', i('terminal') + (a.running && a.mode === 'terminal' ? L('Arată fereastra','Show window') : 'Terminal'), 's-button', L('Deschide-l într-o fereastră de terminal','Open it in a terminal window'))}
+      ${tag(a)}<span class="ro-do">${button((a.pin ? 'ro-unpin:' : 'ro-pin:') + a.id, i('pin', 16), a.pin ? 'on' : '', a.pin ? L('Nu mai fixa','Unpin') : L('Fixează sus','Pin to the top'))}${a.away ? button('ro-back:' + a.id, i('back', 16), 'on', L('Scoate din arhivă','Take out of the archive')) : a.status === 'working' || a.asks ? '' : button('ro-away:' + a.id, i('archive', 16), '', L('Arhivează: dispare din listă până spune ceva nou','Archive: out of the list until it says something new'))}</span><div class="d-do">${mine?.state === 'review' ? button('task-done:' + mine.id, i('check') + L('Sarcină finalizată','Task done'), 's-primary', mine.title) : ''}${DATA.remote || a.wsl ? '' : button('desk-term', i('terminal') + (a.running && a.mode === 'terminal' ? L('Arată fereastra','Show window') : 'Terminal'), 's-button', L('Deschide-l într-o fereastră de terminal','Open it in a terminal window'))}
       ${a.running && !a.wsl && (a.engine === 'claude' || !a.engine || a.mode === 'background') ? button('desk-sleep', i('moon') + L('Culcă','Sleep'), 's-button', L('Oprește-l până îi scrii din nou. Conversația rămâne.','Stop it until you write again. The conversation stays.')) : ''}
       ${button('desk-more', i('sliders') + L('Setări','Settings'), 's-button', L('Model, cont, mutare, consum, detalii','Model, account, move, usage, details'))}</div>`);
     put($$('.d-tabs'), TABS.map((k, n) => `<button role="tab" data-act="desk-tab:${k}" aria-selected="${k === tab}" title="Alt+${n + 1}" class="${k === tab ? 'chosen' : ''}">${i({chat: 'chat', changes: 'diff', git: 'branch', files: 'folder', steps: 'clock'}[k], 15)}${names()[k]}</button>`).join(''));

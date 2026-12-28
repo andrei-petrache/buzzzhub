@@ -95,6 +95,19 @@ def answer(d):
     return True
 
 
+_marks = {"pin": {}, "away": {}}
+
+
+def mark(d):
+    """Pins and archives in memory."""
+    import marks
+    by = {a["id"]: a for p in state()["projects"] for a in p["agents"]}
+    if d.get("mark") not in ("pin", "unpin", "away", "back") or not isinstance(d.get("ids"), list):
+        return False, "demo", {}
+    n, left = marks.change(_marks, d["ids"], d["mark"], by)
+    return (False, "mark_busy", {"n": left}) if left and not n else (True, "mark_" + d["mark"] + ("_some" if left else ""), {"n": n, "left": left})
+
+
 def _review(project):
     done, use = _answered(), _usage(5, 22, 120, shape=(0, 1, 2, 3))
     start, ask = (650, "text", "Starting with PR #42 from backend.", None), (20, "tool", COMMAND, "Bash")
@@ -416,6 +429,10 @@ def state():
         p["sub"] = subscriptions.view(notes, p["name"], p["account"])
     for a in agents:
         a["profile"] = {"claude": "Personal", "codex": "Studio"}.get(a["engine"])
+    import marks
+    if not _marks["pin"]:
+        _marks["pin"][_id(3)] = [0, 0]
+    marks.show(_marks, [a for p in projects for a in p["agents"]])
     return {"now": time.time(), "profiles": profiles, "subs": {"@copilot": subscriptions.view(notes, "@copilot")}, "asks": asks, "projects": projects,
             "tasks": tasks(), "overlaps": [{"file": "C:/work/online-shop/tests/test_refunds.py", "t": time.time() - 40, "agents": [
                 {"sid": _id(10), "t": time.time() - 40}, {"sid": _id(2), "t": time.time() - 1500}]}], "links": link_list, "live_ok": True, "codex": codex, "trash": [],

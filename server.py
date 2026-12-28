@@ -61,6 +61,7 @@ import trust  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
 import gitwork  # noqa: E402
+import marks  # noqa: E402
 import review  # noqa: E402
 import browse  # noqa: E402
 import reviews  # noqa: E402
@@ -3328,7 +3329,7 @@ class H(BaseHTTPRequestHandler):
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
         if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css",
-                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/board.js", "/repo.js", "/sw.js"):
+                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/board.js", "/repo.js", "/roster.js", "/sw.js"):
             name = self.path.split("?")[0][1:]
             return self._send((HERE / name).read_bytes(),
                               ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
@@ -3356,6 +3357,7 @@ class H(BaseHTTPRequestHandler):
             out["ask_windows"] = all(asks.installed(h) for h in [moving.MAIN] + moving.homes())
             asks.mark(a for p in out.get("projects", []) for a in p.get("agents", []))
             out["tasks"] = board.follow([a for p in out.get("projects", []) for a in p.get("agents", [])], out.get("copied"))
+            marks.follow([a for p in out.get("projects", []) for a in p.get("agents", [])], out.get("copied"))
             out["started"] = STARTED
             if self.remote:
                 out["remote"] = True                # the page hides what a phone may not do
@@ -3568,6 +3570,9 @@ class H(BaseHTTPRequestHandler):
                 if d.get("op") == "ask_answer":
                     import demo
                     return self._json({"ok": demo.answer(d)})
+                if d.get("op") == "agent_mark":         # kept only while the demo runs
+                    import demo
+                    return self._result(demo.mark(d))
                 return self._result((False, "demo", {}))
             op = str(d.get("op") or "")
             if op == "restart" or op.startswith("push_"):
@@ -3654,6 +3659,9 @@ class H(BaseHTTPRequestHandler):
                     d["background"] = True
                 return self._result(agent_new(d, str(d.get("lang", "en")), window=not self.remote,
                                               accept=str(d.get("trust") or "") if self.remote else ""))
+            if op == "agent_mark":
+                r = marks.act(d, _latest)
+                return self._result(r) if r else self.send_error(400)
             if op in gitwork.OPS:
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)

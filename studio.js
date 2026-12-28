@@ -24,6 +24,7 @@ function startStudio(){
     play:'M7 4l13 8-13 8z', stop:'M5 5h14v14H5z',
     terminal:'M3 4h18v16H3z M7 9l3 3-3 3 M12 15h5', moon:'M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z',
     sliders:'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4', branch:'M7 4v16 M7 15c0-5 10-2 10-8 M17 4v3 M5 4h4 M15 4h4 M5 20h4', diff:'M6 3h9l4 4v14H6z M12.5 9v6 M9.5 12h6 M9.5 18h6',
+    pin:'M9 3h6l-1 7 4 4H6l4-4z M12 14v7', archive:'M3 4h18v5H3z M5 9v11h14V9 M10 13h4', back:'M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3', sound:'M4 9v6h4l5 5V4L8 9z M17 9a4 4 0 0 1 0 6',
     file:'M6 3h8l5 5v13H6z M14 3v5h5', copy:'M9 9h11v11H9z M5 15H4V4h11v1'
   };
   const i=(name,size=17)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
@@ -47,6 +48,7 @@ function startStudio(){
   function pages(){return {home:L('Panou general','Overview'),inbox:L('De verificat','Inbox'),board:L('Sarcini','Tasks'),agents:L('Agenți','Agents'),chart:L('Consum','Usage'),automation:L('Automatizări','Automations'),route:L('Conturi AI','AI accounts')};}
   const states=()=>({working:L('Lucrează','Working'),waiting:L('Așteaptă','Waiting'),stuck:L('Blocat','Blocked'),sleeping:L('În repaus','Idle')});
   const agents=()=>DATA.projects.flatMap(p=>p.agents), scope=()=>agents().filter(a=>!PROJ||a.project===PROJ);
+  const here=()=>scope().filter(a=>!a.away);              // without the archived ones; their tokens still count
   const projects=()=>DATA.projects.map(p=>p.name);
   const tasks=()=>Array.isArray(DATA.tasks)?DATA.tasks:[];
   const short=(s,n)=>s?.length>n?s.slice(0,n-1)+'…':s||'';
@@ -147,7 +149,7 @@ function startStudio(){
       <div class="s-mini s-project-head">${L('Proiecte','Projects')}${button('project-new',i('plus',15),'',L('Proiect nou','New project'))}</div>
       <div class="s-projects" data-scroll>
         ${button('all',i('folder')+L('Toate proiectele','All projects'),'s-nav '+(!PROJ?'scope':''))}
-        ${DATA.projects.map((p,k)=>button('project:'+k,`<i style="background:${/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#9188dd'}"></i><span>${e(projName(p.name))}</span><small>${p.agents.length}</small>`,'s-nav '+(p.name===PROJ?'scope':''),projName(p.name))).join('')}
+        ${DATA.projects.map((p,k)=>button('project:'+k,`<i style="background:${/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#9188dd'}"></i><span>${e(projName(p.name))}</span><small>${p.agents.filter(a=>!a.away).length}</small>`,'s-nav '+(p.name===PROJ?'scope':''),projName(p.name))).join('')}
       </div>
       <div class="s-base">${button('local',i('chat')+L('Asistent local','Local assistant')+'<small>Ollama</small>','s-nav','Ollama')}
       ${button('hive',i('classic')+L('Stupul · vedere 3D','The Hive · 3D view'),'s-nav','Hive')}
@@ -217,8 +219,11 @@ function startStudio(){
     return button('subs:'+a.id,`${on?'▾':'▸'} ${x.text}`,'s-subs',on?L('Ascunde sub-agenții','Hide the sub-agents'):L('Arată sub-agenții','Show the sub-agents'))+
       (on?`<div class="s-sublist">${subRows(top,true)}${x.n>top.length?button('allsubs:'+a.id,L('Vezi mai mulți','See more')+i('arrow',15),'s-link'):''}</div>`:'');
   }
+  function row(a,pick=null,more='',fresh=false){          // pick: {act, on} while you choose several
+    return `<div class="s-arow${pick?.on?' picked':''}">`+button(pick?pick.act:'agent:'+a.id,`${pick?`<span class="ro-box${pick.on?' on':''}">${pick.on?i('check',13):''}</span>`:''}${brand(a)}<span class="s-copy"><b>${e(a.title)}</b><small>${e(projName(a.project))} · ${e(a.profile||a.engine)}</small>${modelLine(a)}</span>${tag(a)}${gauge(a)}<span class="s-rnum">${fresh?(a.usage?.day?.fresh==null?'—':fmtTok(a.usage.day.fresh)):fmtTok(a.usage?.day?.tok||0)}<small>${fresh?L('noi · 24 h','new · 24h'):'24 h'}</small></span>${i('right',14)}`,'s-agent',a.title+' · '+agentAccount(a).text+' · '+activity(a))+more+(pick?'':subs(a))+'</div>';
+  }
   function rows(list,fresh=false){
-    return list.length?`<div class="s-rows">${list.map(a=>'<div class="s-arow">'+button('agent:'+a.id,`${brand(a)}<span class="s-copy"><b>${e(a.title)}</b><small>${e(projName(a.project))} · ${e(a.profile||a.engine)}</small>${modelLine(a)}</span>${tag(a)}${gauge(a)}<span class="s-rnum">${fresh?(a.usage?.day?.fresh==null?'—':fmtTok(a.usage.day.fresh)):fmtTok(a.usage?.day?.tok||0)}<small>${fresh?L('noi · 24 h','new · 24h'):'24 h'}</small></span>${i('right',14)}`,'s-agent',a.title+' · '+agentAccount(a).text+' · '+activity(a))+subs(a)+'</div>').join('')}</div>`:empty(L('Niciun agent în această selecție.','No agents in this selection.'));}
+    return list.length?`<div class="s-rows">${list.map(a=>row(a,null,'',fresh)).join('')}</div>`:empty(L('Niciun agent în această selecție.','No agents in this selection.'));}
   const spents={};                                       // project ('' = all side by side) -> {at, d}: asked only while its card is shown
   let spanBy=['day','week','month'].includes(store.get('spentBy'))?store.get('spentBy'):'day';
   const both=v=>v[0]+v[1];
@@ -329,7 +334,7 @@ function startStudio(){
     ${events.map(r=>`<div class="s-auto-row"><b>${e(names[r.kind]||'/'+r.kind)}</b><span>${stamp(r.at)}</span><span>${dot(r.ok?'var(--s-cyan)':'var(--s-red)')} ${r.ok?(names[r.kind]?L('Acceptată de n8n','Accepted by n8n'):L('Procesată','Processed')):L('Eșuată','Failed')}</span></div>`).join('')||empty(L('Nu există încă evenimente înregistrate.','No events recorded yet.'))}</section>`:'');
   }
   function content(){
-    const list=scope(), hits=issues(list), items=tasks().filter(t=>!PROJ||t.project===PROJ);
+    const list=page==='chart'?scope():here(), hits=issues(list), items=tasks().filter(t=>!PROJ||t.project===PROJ);
     const order=['stuck','working','waiting','sleeping'];
     list.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||a.age-b.age);
     const c=counts(list),names=pages();
@@ -339,16 +344,16 @@ function startStudio(){
     const headingText=PROJ?projName(PROJ):names[page];
     const sub=PROJ?names[page]+' · '+list.length+L(' agenți',' agents'):DATA.projects.length+L(' proiecte',' projects')+'  /  '+list.length+L(' agenți',' agents');
     const edit=PROJ&&PROJ!=='@other'?button('edit',i('edit'),'s-button',L('Editează proiect','Edit project'))+button('pmsg',i('chat')+L('Mesaj','Message'),'s-button',L('Mesaj către proiect','Message the project')):'';
-    const title=heading(headingText,sub,edit+(['home','inbox','agents'].includes(page)?button('listen','🔊 '+L('Ascultă','Listen'),'s-button',L('Ascultă progresul agenților','Listen to the progress of the agents')):'')+(page==='home'||page==='inbox'?button('briefing',i('pulse')+L('Rezumat live','Live briefing'),'s-button'):newAgent)+newTask);
-    const stats=`<div class="s-metrics">${metric('pulse',L('În lucru','Working'),c.working,'filter:working','var(--s-cyan)')}${metric('inbox',L('De verificat','Needs attention'),hits.length,'page:inbox','var(--s-gold)')}${metric('board',L('Sarcini deschise','Open tasks'),items.filter(t=>t.state!=='done').length,'page:board','var(--s-purple)')}${metric('bolt',L('Tokeni · 24 h','Tokens · 24h'),fmtTok(list.reduce((v,a)=>v+(a.usage?.day?.tok||0),0)),'page:chart','var(--s-blue)')}</div>`;
+    const title=heading(headingText,sub,edit+(['home','inbox','agents'].includes(page)?button('listen',i('sound')+L('Ascultă','Listen'),'s-button',L('Ascultă progresul agenților','Listen to the progress of the agents')):'')+(page==='home'||page==='inbox'?button('briefing',i('pulse')+L('Rezumat live','Live briefing'),'s-button'):newAgent)+newTask);
+    const stats=`<div class="s-metrics">${metric('pulse',L('În lucru','Working'),c.working,'filter:working','var(--s-cyan)')}${metric('inbox',L('De verificat','Needs attention'),hits.length,'page:inbox','var(--s-gold)')}${metric('board',L('Sarcini deschise','Open tasks'),items.filter(t=>t.state!=='done').length,'page:board','var(--s-purple)')}${metric('bolt',L('Tokeni · 24 h','Tokens · 24h'),fmtTok(scope().reduce((v,a)=>v+(a.usage?.day?.tok||0),0)),'page:chart','var(--s-blue)')}</div>`;
     if(page==='automation')return automations();
     const busy=list.filter(a=>a.status==='working');
-    if(page==='home')return title+stats+`<div class="s-stack"><div>${queue(hits,5)}${done(list)}${PROJ?repo()+spent():''}<section class="s-card">${head(L('Lucrează acum','Working now'),'page:agents',L('Toți agenții','All agents'))}${busy.length?rows(busy.slice(0,8)):empty(L('Niciun agent nu lucrează acum.','No agent is working now.'))}</section></div><div>${chart(list)}${capacity()}</div></div>`;
+    if(page==='home')return title+stats+`<div class="s-stack"><div>${queue(hits,5)}${done(list)}${PROJ?repo()+spent():''}<section class="s-card">${head(L('Lucrează acum','Working now'),'page:agents',L('Toți agenții','All agents'))}${busy.length?rows(busy.slice(0,8)):empty(L('Niciun agent nu lucrează acum.','No agent is working now.'))}</section></div><div>${chart(scope())}${capacity()}</div></div>`;
     if(page==='board')return title+board.html(items);
     if(page==='route')return heading(names.route,L('Planuri, limite, costuri și plăți','Plans, limits, prices and payments'))+accounts();
     if(page==='inbox')return title+queue(hits)+`<section class="s-card">${head(L('Istoric global','Global history'),'router',L('Setări alerte','Alert settings'))}${(DATA.alerts?.history||[]).map(a=>`<div class="s-event">${time(a.at)} · ${e(alertText(a))}</div>`).join('')||empty(L('Nicio alertă recentă.','No recent alerts.'))}</section>`;
     if(page==='chart')return title+stats+(PROJ?spent():spentAll())+efficiency()+chart(list)+`<section class="s-card">${head(L('Tokeni noi pe agent · 24 h','Fresh tokens per agent · 24h'))}${rows(list.sort((a,b)=>(b.usage?.day?.fresh??-1)-(a.usage?.day?.fresh??-1)),true)}</section>`;
-    return title+`<section class="s-card"><div class="s-chips">${Object.entries({all:L('Toți','All'),...states()}).map(([k,v])=>button('filter:'+k,v+' '+(k==='all'?list.length:c[k]),filter===k?'chosen':'')).join('')}</div>${rows(list.filter(a=>filter==='all'||a.status===filter))}</section>`;
+    return title;                                        // the agents: roster.js draws the list under it
   }
 
   function openAgent(id,at){
@@ -504,17 +509,18 @@ function startStudio(){
   },true);
   const changes=id=>{if(!wide())return reviewModal(id);act('agent:'+id);desk.go('changes');};
   const board=createBoard({i,L,button,brand,tag,agents,tasks,projects,dot,short,empty,paint:()=>paint(),see,changes});
-  const desk=createDesk({i,L,button,brand,tag,agents,scope,fresh,see,act,finished,tasksOf:id=>board.of(id)});
+  const roster=createRoster({i,L,button,brand,tag,scope,states,fresh,see,finished,row,field,projects,paint:()=>paint()});
+  const desk=createDesk({roster,i,L,button,brand,tag,agents,scope,fresh,see,act,finished,tasksOf:id=>board.of(id)});
   board.drag(shell);
   shell.appendChild(desk.el);
-  shell.onclick=ev=>{const b=ev.target.closest('[data-act]');if(b&&DATA)act(b.dataset.act);};
+  shell.onclick=ev=>{const b=ev.target.closest('[data-act]');if(b&&DATA){const k=b.dataset.act;if(k.startsWith('ro-'))roster.act(k.split(':')[0],k.slice(k.indexOf(':')+1),ev,filter);else act(k);}};
   document.addEventListener('keydown',ev=>{
     if(ev.key==='Escape')shell.classList.remove('menu');
     if(!DATA||document.querySelector('.modal-bg'))return;
     if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();return search();}      // also while you write
     if(page==='agent'&&ev.altKey&&!ev.ctrlKey&&!ev.metaKey){
       if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();desk.move(ev.key==='ArrowDown'?1:-1);}
-      else if(/^Digit[1-4]$/.test(ev.code)){ev.preventDefault();desk.go(desk.tabs[ev.code.slice(5)-1]);}
+      else if(/^Digit[1-5]$/.test(ev.code)){ev.preventDefault();desk.go(desk.tabs[ev.code.slice(5)-1]);}
     }
   });
   function paint(){
@@ -525,7 +531,7 @@ function startStudio(){
     if(at){navigation(issues(scope()).length);if(desk.id!==AGENT)desk.open(AGENT);else desk.paint();return;}
     if(desk.id)desk.close();
     if(board.held)return;                                // a card is in your hand: the columns stay as they are
-    field('#s-body',content());
+    if(page==='agents')roster.draw('#s-body',content(),filter);else field('#s-body',content());
     if(page==='route')updateMe();
   }
   $('#s-body').innerHTML='<div class="s-empty">BuzzzHub · '+L('Se încarcă…','Loading…')+'</div>';

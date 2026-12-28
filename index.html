@@ -455,6 +455,7 @@ input.free{flex:1;min-width:180px;padding:8px 10px;border-radius:9px;border:1px 
 <script src="desk.js"></script>
 <script src="board.js"></script>
 <script src="repo.js"></script>
+<script src="roster.js"></script>
 <script src="studio.js"></script>
 <link rel="stylesheet" href="chat.css">
 <script src="chat.js"></script>
@@ -716,6 +717,8 @@ en: {
     woke_opened_msg:'Woke it in the background and opened it in {term}. Your message has already reached it.',
     opened:'Opened it in {term}.', term_failed:"Couldn't open the terminal: {err}", demo:'Demo mode: nothing is sent.',
     name_needed:'Write a name first.', proj_exists:'There is already a project called “{name}”.',
+    mark_pin:'Pinned: {n}.', mark_unpin:'Unpinned: {n}.', mark_away:'Archived: {n}. They come back by themselves when they say something new.', mark_away_some:'Archived: {n}. Left in the list, because they work or wait for you: {left}.',
+    mark_back:'Back in the list: {n}.', mark_busy:'Not archived: it works or waits for you.', mark_failed:'Could not be saved.', many_done:'Done for {n}.', many_failed:'Done for {n}. Did not work: {list}',
     git_changed:'Something has changed since you looked. Nothing was done: read again and look once more.', git_busy:'Another Git action runs in this repository. Try again in a moment.',
     git_doing:'A {what} was begun there and is not finished. Ask the agent to finish it.', git_no_text:'Write a title first.', git_no_files:'Tick at least one file.',
     git_who:'Git does not know your name yet. Set user.name and user.email once, in a terminal.', git_failed:'Git refused: {err}', git_auth:'The server did not accept the sign-in. Push once from a terminal on the computer and sign in there.',
@@ -950,6 +953,8 @@ ro: {
     woke_opened_msg:'Am trezit-o în fundal și am deschis-o în {term}. Mesajul tău a ajuns deja la ea.',
     opened:'Am deschis-o în {term}.', term_failed:'Nu am putut deschide terminalul: {err}', demo:'În modul demo nu trimit nimic.',
     name_needed:'Scrie întâi un nume.', proj_exists:'Există deja un proiect „{name}”.',
+    mark_pin:'Fixați: {n}.', mark_unpin:'Nu mai sunt fixați: {n}.', mark_away:'Arhivați: {n}. Revin singuri când spun ceva nou.', mark_away_some:'Arhivați: {n}. Rămași în listă, pentru că lucrează sau te așteaptă: {left}.',
+    mark_back:'Înapoi în listă: {n}.', mark_busy:'Nu l-am arhivat: lucrează sau te așteaptă.', mark_failed:'Nu am putut salva.', many_done:'Gata pentru {n}.', many_failed:'Gata pentru {n}. Nu a mers: {list}',
     git_changed:'S-a schimbat ceva de când te-ai uitat. Nu am făcut nimic: recitește și mai uită-te o dată.', git_busy:'Altă acțiune Git rulează în acest repository. Încearcă din nou imediat.',
     git_doing:'Acolo e un {what} început și neterminat. Cere-i agentului să-l termine.', git_no_text:'Scrie întâi un titlu.', git_no_files:'Bifează cel puțin un fișier.',
     git_who:'Git nu îți știe încă numele. Setează o dată user.name și user.email, într-un terminal.', git_failed:'Git a refuzat: {err}', git_auth:'Serverul nu a acceptat autentificarea. Trimite o dată dintr-un terminal de pe calculator și autentifică-te acolo.',
