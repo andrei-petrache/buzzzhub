@@ -1,0 +1,83 @@
+/* the page of one agent (desk.js), and the colours of code everywhere */
+:root{--k-word:#a43fb0;--k-text:#2c7a4b;--k-num:#9a5b0a;--k-note:#7a8094}
+[data-theme=night],:root[data-studio=dark]{--k-word:#c7a6ff;--k-text:#8fd6a8;--k-num:#ffbf70;--k-note:#7e859b}
+@media(prefers-color-scheme:dark){:root:not([data-theme]):not([data-studio]){--k-word:#c7a6ff;--k-text:#8fd6a8;--k-num:#ffbf70;--k-note:#8d93a8}}
+.kw{color:var(--k-word)}.ks{color:var(--k-text)}.kn{color:var(--k-num)}.kc{color:var(--k-note);font-style:italic}
+pre .add{color:#3d9a5b}pre .del{color:#e46565}
+.k-box{position:relative}.k-copy{position:absolute;top:6px;right:6px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:7px;font:11.5px "Segoe UI",system-ui,sans-serif;padding:4px 9px;cursor:pointer;opacity:0;transition:opacity .12s}
+.k-box:hover .k-copy,.k-copy:focus-visible{opacity:1}.k-copy:hover{color:var(--ink)}@media(hover:none){.k-copy{opacity:.75}}
+.chat .k-box code{all:unset;font:inherit}
+
+#studio.desk #s-body{display:none}
+#desk[hidden]{display:none}
+#desk{position:fixed;inset:67px 0 0 var(--rail);display:grid;grid-template-columns:272px minmax(0,1fr);background:var(--bg)}
+.d-list{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding:12px 10px 0}
+.d-find{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:0 10px;color:var(--muted);flex:none}
+.d-find:focus-within{border-color:var(--s-purple)}
+.d-find input{all:unset;flex:1;min-width:0;font-size:12.5px;padding:8px 0;color:var(--ink)}.d-find input::-webkit-search-cancel-button{display:none}
+.d-rows{overflow-y:auto;scrollbar-width:thin;padding:2px 0 16px;flex:1;min-height:0}
+.d-rows h4{margin:16px 8px 6px;font-size:11.5px;font-weight:600;color:var(--muted);display:flex;gap:6px}.d-rows h4 span{opacity:.7}
+#studio .d-row{position:relative;width:100%;justify-content:flex-start;gap:10px;padding:8px;margin:1px 0;border-radius:9px}
+#studio .d-row.chosen{background:color-mix(in srgb,var(--s-purple) 15%,transparent)}
+.d-row .s-engine{width:26px;height:26px;border-radius:8px}.d-row .s-copy{gap:1px}.d-row .s-copy b{font-size:12.5px}.d-row .s-copy small{font-size:11px}
+.d-ago{font-size:10.5px;color:var(--muted);white-space:nowrap;font-weight:450}
+.d-mark{width:7px;height:7px;border-radius:50%;flex:none;background:transparent}.d-mark.m0{background:var(--s-gold)}.d-mark.m1{background:var(--s-ok)}.d-mark.m2{background:var(--s-purple)}.d-mark.m3{display:none}
+@media(prefers-reduced-motion:no-preference){.d-mark.m1{animation:d-live 1.8s ease-in-out infinite}@keyframes d-live{50%{opacity:.35}}}
+.d-none{color:var(--muted);font-size:12.5px;padding:18px 10px;margin:0;text-align:center}
+
+.d-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.d-head{display:flex;align-items:center;gap:13px;padding:14px 22px 10px;min-width:0;position:static;background:none;border:0}
+.d-name{flex:1;min-width:0}.d-name h1{font-size:17px;font-weight:640;letter-spacing:-.3px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-name p{margin:2px 0 0;font-size:12px;color:var(--muted);display:flex;overflow:hidden;white-space:nowrap}.d-name p span+span::before{content:"·";margin:0 7px}
+.d-do{display:flex;gap:7px}#studio .d-do .s-button{padding:7px 11px;font-size:12.5px}
+.d-tabs{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid var(--line);flex:none}
+#studio .d-tabs button{padding:9px 11px 10px;font-size:13px;color:var(--muted);border-radius:8px 8px 0 0;gap:7px;position:relative}
+#studio .d-tabs .chosen{color:var(--ink)}#studio .d-tabs .chosen::after{content:"";position:absolute;inset:auto 8px -1px;height:2px;border-radius:2px;background:var(--s-purple)}
+.d-body{flex:1;min-height:0;position:relative}
+.d-pane{position:absolute;inset:0;overflow:auto;scrollbar-width:thin}#desk{scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent}#desk *{scrollbar-color:inherit}.d-pane[hidden]{display:none}
+
+/* the conversation inside the page: no window of its own, a readable width */
+.chat.in{position:absolute;inset:0;width:auto;height:auto;border:0;box-shadow:none;z-index:auto}
+.chat.in .c-head{display:none}
+.chat.in .c-list{padding:22px max(24px,calc((100% - 820px)/2)) 26px;gap:14px;font-size:14px;line-height:1.6;scrollbar-width:thin}
+.chat.in .c-foot{background:var(--bg);border:0;padding:6px max(24px,calc((100% - 820px)/2)) 16px}
+.chat.in .c-box{border:1px solid var(--line);border-radius:15px;background:var(--card);padding:5px 6px;align-items:flex-end}.chat.in .c-box:focus-within{border-color:var(--s-purple)}
+.chat.in .c-box textarea{border:0;background:none;outline:0;font-size:14px}.chat.in .c-box textarea:focus{outline:0;box-shadow:none}
+.chat.in .c-send{background:#b9a7ff;color:#1a1230;border-color:transparent;width:36px;height:36px;font-size:17px;margin:3px}.chat.in .c-clip{width:38px;height:42px;font-size:17px}
+.chat.in .c-me{border-radius:15px 15px 4px 15px;max-width:78%}
+.chat.in .c-quick .psec{border-radius:8px;font-size:12px;font-weight:550;background:none}.chat.in .c-down{right:26px}
+
+/* what it changed and its steps: the windows of before, on the whole page */
+.pane{padding:18px max(24px,calc((100% - 1060px)/2)) 40px}
+.pane h3{display:none}.pane .note{color:var(--muted);font-size:12.5px}
+.pane .mbtns{position:sticky;bottom:0;padding:12px 0;margin:0;background:linear-gradient(transparent,var(--bg) 35%)}.pane .mbtns [data-x]{display:none}
+.pane button{border-radius:8px}.pane .mbtns .term{background:#b9a7ff;color:#1a1230;border-color:transparent}
+.pane #rw-f{max-height:none;border:0;padding:0;overflow:visible}.pane #tl{max-height:none;overflow:visible;padding:0}.pane #tl h4{background:var(--bg);top:0;z-index:2;padding:8px 0}
+.pane select,.pane textarea{font:inherit;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%;box-sizing:border-box}
+.pane select{width:100%;margin:6px 0 10px}.pane .rwf summary{background:var(--bg)}
+.pane .rwf{border:1px solid var(--line);border-radius:11px;margin:0 0 8px;background:var(--card);overflow:clip}.pane .rwf:first-child{border-top:1px solid var(--line)}.pane .rwf summary{background:var(--card);padding:10px 14px}
+.pane .rwd{margin:0;border-top:1px solid var(--line)}.pane .rwd .note{padding:0 14px}
+.pane .psec{font-size:12px}.pane .psecs .on{color:var(--s-purple);border-color:currentColor;background:color-mix(in srgb,var(--s-purple) 12%,transparent)}
+
+.d-files{display:grid;grid-template-columns:270px minmax(0,1fr);overflow:hidden}
+.f-side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding:12px 10px 0}
+.f-top{padding:0 4px 10px;font-size:13px;display:flex;gap:8px;align-items:baseline;min-width:0}.f-top small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-top select{width:100%;font:inherit;font-size:12.5px;padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.f-tree{overflow:auto;scrollbar-width:thin;flex:1;min-height:0;padding:8px 0 16px}
+#studio .f-tree button{width:100%;justify-content:flex-start;gap:7px;padding:4px 8px 4px calc(8px + var(--n,0)*14px);font-size:12.5px;font-weight:450;border-radius:7px}
+.f-tree button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.f-tree svg{color:var(--muted)}.f-dir[aria-expanded=true] svg{transform:rotate(90deg)}
+#studio .f-tree .chosen{background:color-mix(in srgb,var(--s-purple) 15%,transparent)}
+#studio .f-tree .f-hit{display:block;overflow-wrap:anywhere}.f-hit b{font-weight:600}.f-hit small{display:block;color:var(--muted);font-size:11px}
+.f-view{display:flex;flex-direction:column;min-width:0;min-height:0}
+.f-view header{display:flex;align-items:center;gap:8px;padding:9px 16px;border-bottom:1px solid var(--line);position:static;background:none}.f-view header b{flex:1;font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
+#studio .f-view .s-button{padding:5px 10px;font-size:12px}
+.f-code{flex:1;overflow:auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;font:12.5px/1.6 ui-monospace,Consolas,monospace}
+.f-code pre{margin:0;padding:12px 0;font:inherit}.f-code .k-code{padding-right:20px;overflow-x:auto;tab-size:4}
+.f-num{user-select:none;text-align:right;color:var(--muted);position:sticky;left:0;background:var(--bg);padding:12px 14px 12px 16px!important}.f-num i{display:block;font-style:normal;opacity:.65;cursor:pointer}.f-num i:hover{opacity:1;color:var(--s-purple)}
+.f-pic{flex:1;overflow:auto;display:grid;place-items:center;padding:20px}.f-pic img{max-width:100%;max-height:100%;border-radius:8px}
+
+/* the settings of the agent, opened from its page: the conversation is already there */
+body.at-desk .panel :is(#chat-open,.compose>textarea,.compose .hint,.quick,#send,#term,#sleep,#tl-open,#rw-open),body.at-desk .panel h4:has(+.compose){display:none!important}
+@media(max-width:1240px){#desk{grid-template-columns:232px minmax(0,1fr)}.d-files{grid-template-columns:220px minmax(0,1fr)}#studio .d-do .s-button{font-size:0;gap:0}.d-head .s-tag{display:none}}
+@media(max-width:1040px){#desk{left:0}}
+@media(max-width:860px){#desk{grid-template-columns:minmax(0,1fr)}.d-list{display:none}}

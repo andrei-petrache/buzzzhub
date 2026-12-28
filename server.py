@@ -61,6 +61,7 @@ import trust  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
 import review  # noqa: E402
+import browse  # noqa: E402
 import reviews  # noqa: E402
 import signals  # noqa: E402
 import speech  # noqa: E402
@@ -2589,14 +2590,34 @@ def _edits():
     return out
 
 
+def _with_dirs(a, edits):
+    """An agent with the folders where it changed files, the last one first."""
+    mine = edits.get(a["id"], {})
+    return dict(a, dirs=list(dict.fromkeys(re.sub(r"[\\/][^\\/]*$", "", f) for f in sorted(mine, key=lambda f: -mine[f])))[:6])
+
+
 def project_git(name):
-    edits, agents = _edits(), []
-    for a in list(_latest.values()):
-        if a["project"] == name:
-            mine = edits.get(a["id"], {})
-            dirs = dict.fromkeys(re.sub(r"[\\/][^\\/]*$", "", f) for f in sorted(mine, key=lambda f: -mine[f]))
-            agents.append(dict(a, dirs=list(dirs)[:6]))
-    return {"ok": True, "repos": gitinfo.project(agents)}
+    edits = _edits()
+    return {"ok": True, "repos": gitinfo.project([_with_dirs(a, edits) for a in list(_latest.values()) if a["project"] == name])}
+
+
+def agent_files(q):
+    """The folders of an agent, the files of one of them, or what is in one file."""
+    sid, folder, path = (q.get(k, [""])[0] for k in ("sid", "folder", "file"))
+    a = _latest.get(sid)
+    if not a:
+        return {"ok": False}
+    if not folder:
+        cfg = load_config()                             # where it works now, even if the folder has moved meanwhile
+        b = _with_dirs(a, _edits()) if a.get("wsl") else dict(a, cwd=_there(cfg.get("start_in", {}).get(sid), a.get("cwd"), a.get("cwd_start")), dirs=[
+            d for d in map(_there, _with_dirs(a, _edits())["dirs"]) if d])
+        found = browse.roots(sid, b, gitinfo.project([b]))
+        home = None if found or a.get("wsl") or a["project"] == OTHER else project_folder(a["project"], cfg)[0]      # it began in your home folder: its project's own
+        if home and (home := _there(str(home))):
+            found = browse.roots(sid, dict(b, cwd=home, dirs=[]), gitinfo.project([dict(b, cwd=home, dirs=[])]))
+        return {"ok": True, "roots": found}
+    got = browse.look(sid, folder, path) if path else browse.files(sid, folder)
+    return dict(got, ok=True) if got else {"ok": False}
 
 
 def agent_review(q):
@@ -3191,10 +3212,14 @@ class H(BaseHTTPRequestHandler):
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
         if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css",
-                                           "/chat.js", "/chat.css", "/sw.js"):
+                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/sw.js"):
             name = self.path.split("?")[0][1:]
             return self._send((HERE / name).read_bytes(),
                               ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
+        if self.path == "/manifest.json":               # the browser on the computer can keep it as an app too
+            return self._send(json.dumps(phone.MANIFEST).encode("utf-8"), "application/manifest+json")
+        if self.path == "/buzzzhub.png":
+            return self._send((HERE / "buzzzhub.png").read_bytes(), "image/png")
         if self.path.startswith("/api/state"):
             m = re.search(r"days=(\d+(?:\.\d+)?)", self.path)
             if "--demo" in sys.argv:
@@ -3243,6 +3268,16 @@ class H(BaseHTTPRequestHandler):
                 import demo
                 return self._json(demo.review(q))
             return self._json(agent_review(q))
+        if self.path.startswith("/api/files?"):
+            q = parse_qs(self.path.split("?", 1)[1])
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.files(q))
+            return self._json(agent_files(q))
+        if self.path.startswith("/api/picture?"):       # a listed picture of the agent's folder
+            q = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1]).items()}
+            f = None if "--demo" in sys.argv else browse.place(q.get("sid", ""), q.get("folder", ""), q.get("file", ""))
+            return self._file(f, Path(f).name) if f and Path(f).suffix.lower() in attachments.PICTURES else self.send_error(404)
         if self.path == "/api/push_news":
             return self._json({"news": webpush.news(phone.device(self.headers) if self.remote else None)})
         if self.path.startswith("/api/search?"):

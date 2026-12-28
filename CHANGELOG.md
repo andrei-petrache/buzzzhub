@@ -4,6 +4,13 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 ## Unreleased
 
+- **A page for each agent.** On a wide screen, an agent in Studio now opens on its own page instead of a side panel: the other agents beside it (who needs you, who works, who has a new answer), and tabs for its **Conversation**, **Changes**, **Files** and **Steps**. The model, the account, moving and usage are under **Settings**. The browser's Back button and a reload keep your place; `Alt+↑ / ↓` goes to the next agent, `Alt+1…4` changes the tab, and `Ctrl+K` now works while you write too. On a narrow screen an agent opens as a conversation.
+- **📁 Files.** See the files of the folder where an agent works, without leaving BuzzzHub: a tree, a search, coloured code, pictures. Click a line number to put that line in your message. Only to look at: nothing can be changed there, files that Git ignores are left out, and what is in files with passwords or keys is not shown.
+- **Coloured code** in conversations, changes and files, with a Copy button on code blocks.
+- **n8n and Telegram** cards show only while n8n runs. Options → Show n8n and Telegram brings them back.
+- **Trust from the chat.** When a message sent from the phone is refused because the account does not trust the folder, the button to trust it is now in the conversation as well.
+- Fixed: the conversation stays at its end when pictures finish loading.
+- Fixed: the page's app manifest and icon were missing on the computer, so the browser could not keep BuzzzHub as an app.
 - **👤 AI accounts** is now a profile of everything you use, one card per account: email, plan (with its size, such as Max 5x), the 5-hour and weekly limits with the time left until each reset, a model's own weekly limit, when you subscribed, and how much its agents used. Write the price and a payment date once and it shows the next payment and what you pay a month in total. For Claude the next payment is estimated until you write it. The data comes from the official programs, with no tokens. OpenCode, Gemini CLI, Qwen Code and GitHub Copilot have a card too, filled in by you.
 - **ChatGPT limits are read every few minutes**, as for Claude, not only after a Codex session. Plans with one 30-day limit now show it.
 - **🔀 Move** says in the question how many tokens the new account will load.

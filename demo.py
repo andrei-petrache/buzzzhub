@@ -234,6 +234,25 @@ def review(q):
             "tests": {"t": time.time() - 30, "text": "Run the refund tests", "ok": True, "error": "", "changed_after": False}}
 
 
+def files(q):
+    """Made-up files of a made-up shop."""
+    texts = {
+        "README.md": "# Online shop\n\nA small shop, used only to show BuzzzHub.\n",
+        "payments.py": "from bank import charge, send_back\n\n\ndef pay(order, card):\n    \"\"\"Takes the money once.\"\"\"\n    return charge(card, order.total)\n\n\n"
+                       "def refund(order, amount):\n    left = order.total - order.refunded      # what can still go back\n    if amount > left:\n"
+                       "        raise RefundTooLarge(left)\n    order.refunded += amount\n    return send_back(order.payment_id, amount)\n",
+        "orders.py": "class Order:\n    def __init__(self, total):\n        self.total, self.refunded = total, 0\n",
+        "tests/test_refunds.py": "from payments import refund\n\ndef test_partial_refund():\n    assert refund(order(100), 40).left == 60\n",
+        "web/cart.js": "// the cart of the visitor\nexport const total = items => items.reduce((sum, x) => sum + x.price * x.n, 0);\n"}
+    if "file" in q:
+        name = q["file"][0]
+        return {"ok": True, "hidden": True} if name == ".env" else {"ok": name in texts, "text": texts.get(name, ""), "cut": False, "size": len(texts.get(name, ""))}
+    if "folder" in q:
+        return {"ok": True, "files": sorted([".env", *texts], key=str.lower), "cut": False}
+    r = git()["repos"][0]
+    return {"ok": True, "roots": [{k: r[k] for k in ("folder", "name", "branch", "main")}]}
+
+
 def state():
     P = "Online shop"
     tool = lambda name, text: {"k": "tool", "tool": name, "text": text}

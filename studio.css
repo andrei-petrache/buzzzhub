@@ -12,8 +12,8 @@
 [data-studio] body>header,[data-studio] #main{display:none}
 [data-studio] :focus-visible{outline:2px solid var(--s-purple);outline-offset:2px}
 #studio{margin-left:var(--rail);min-height:100vh}
-#studio button,#s-list button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;background:transparent;border:0;border-radius:8px;color:inherit;padding:0;line-height:1.35;font-weight:550;transition:background .12s,color .12s;text-align:left}
-#studio button:hover,#s-list button:hover,#s-list button.focus{background:var(--s-soft);color:var(--ink)}
+#studio button:not(:where(.d-chat *,.d-changes *,.d-steps *)),#s-list button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;background:transparent;border:0;border-radius:8px;color:inherit;padding:0;line-height:1.35;font-weight:550;transition:background .12s,color .12s;text-align:left}
+#studio button:hover:not(:where(.d-chat *,.d-changes *,.d-steps *)),#s-list button:hover,#s-list button.focus{background:var(--s-soft);color:var(--ink)}
 #studio svg,#s-list svg{flex:none}
 #studio .s-dot{display:inline-block;width:7px;height:7px;flex-shrink:0;border-radius:50%}
 #s-side{position:fixed;inset:0 auto 0 0;width:var(--rail);border-right:1px solid var(--line);background:var(--s-side);padding:0 13px 15px;z-index:7;display:flex;flex-direction:column;overflow:auto}
@@ -29,7 +29,8 @@
 #studio .s-nav small{margin-left:auto;font-size:11px;color:var(--muted)}
 #studio .s-nav i{height:9px;width:9px;border-radius:3px;flex:none;margin:0 4px}
 #studio .s-project-head button,#studio .s-bottom button,#studio .s-menu{padding:5px;color:var(--muted)}
-.s-projects{flex:1;min-height:120px;overflow:auto;scrollbar-width:thin}
+.s-projects{flex:1;min-height:120px;overflow:auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 40%,transparent) transparent}
+@media(max-height:860px){#studio .s-nav{padding-top:7px;padding-bottom:7px}.s-base{margin-top:6px;padding-top:6px}}
 .s-base{padding-top:12px;margin-top:12px;border-top:1px solid var(--line)}
 .s-bottom{display:flex;justify-content:space-between;align-items:center;margin:10px 6px 0;font-size:12px}
 #s-top{height:67px;display:flex;align-items:center;gap:22px;border-bottom:1px solid var(--line);padding:0 32px;position:sticky;top:0;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);z-index:5}

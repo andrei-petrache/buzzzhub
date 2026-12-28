@@ -1,5 +1,6 @@
 """Offline Studio checks using fabricated sessions and a temporary task board."""
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -87,7 +88,7 @@ class Tasks(unittest.TestCase):
             worker.start()
             conn=HTTPConnection(*srv.server_address,timeout=4)
             try:
-                for asset in ["studio.js","studio.css","hive.js","hive-gl.js","hive.css","chat.js","chat.css"]:
+                for asset in ["studio.js","studio.css","hive.js","hive-gl.js","hive.css","chat.js","chat.css","code.js","desk.js","desk.css"]:
                     conn.request("GET","/"+asset)
                     self.assertEqual(conn.getresponse().read(),(BASE/asset).read_bytes())
                 for origin,status in [("https://example.org",403),(f"http://127.0.0.1:{srv.server_port}",200)]:
@@ -147,6 +148,9 @@ def preview():
     html=html.replace('<link rel="stylesheet" href="hive.css">\n<script src="hive-gl.js"></script>\n<script src="hive.js"></script>\n','')
     html=html.replace('<link rel="stylesheet" href="chat.css">','<style>'+(BASE/'chat.css').read_text(encoding='utf-8')+'</style>')
     html=html.replace('<script src="chat.js"></script>','<script>'+(BASE/'chat.js').read_text(encoding='utf-8')+'</script>')
+    html=html.replace('<link rel="stylesheet" href="desk.css">','<style>'+(BASE/'desk.css').read_text(encoding='utf-8')+'</style>')
+    for f in ("code.js","desk.js"):
+        html=html.replace(f'<script src="{f}"></script>','<script>'+(BASE/f).read_text(encoding='utf-8')+'</script>')
     html=html.replace('<head>',"""<head><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">""")
     html=html.replace('let LANG = store.get', "let LANG = 'ro' || store.get")
     return html+"\nDATA="+json.dumps(fixture()).replace("</","<\\/")+";"+"""
@@ -178,7 +182,7 @@ def run_chrome(test, width=1320, screenshot=None, height=860, offline=False):
     html=(BASE/"index.html").read_text(encoding="utf-8").split("load(); setInterval(")[0]
     html=html.replace('href="studio.css"', 'href="'+(BASE/"studio.css").as_uri()+'"')
     html=html.replace('src="studio.js"', 'src="'+(BASE/"studio.js").as_uri()+'"')
-    for f in ("hive.js","hive-gl.js","hive.css","chat.js","chat.css"):
+    for f in ("hive.js","hive-gl.js","hive.css","chat.js","chat.css","code.js","desk.js","desk.css"):
         html=html.replace('"'+f+'"', '"'+(BASE/f).as_uri()+'"')
     html=html.replace('let LANG = store.get', "let LANG = 'ro' || store.get")
     html+="\ntry{DATA="+json.dumps(fixture())+";render();"+test+"}catch(e){document.body.textContent='FAIL '+e.stack}</script></body></html>"
@@ -193,7 +197,7 @@ def run_chrome(test, width=1320, screenshot=None, height=860, offline=False):
         r=subprocess.run(args+[page.as_uri()],capture_output=True,timeout=50)
         if screenshot:
             assert screenshot.is_file(),r.stderr[-350:]
-        return r.stdout.decode("utf-8","replace").split("<body>")[-1][:350]
+        return re.split(r"<body[^>]*>",r.stdout.decode("utf-8","replace"))[-1][:350]
 
 
 class Studio(unittest.TestCase):
@@ -225,6 +229,7 @@ class Studio(unittest.TestCase):
         for width in [1320,780]:
             body=run_chrome("""
             const click=k=>document.querySelector('[data-act="'+k+'"]').click();
+            const act_n8n=()=>{click('options');$('.modal [data-act=n8n]').click();};
             const check=()=>{if(document.body.scrollWidth>innerWidth+3)throw Error('overflow')};
             if(!$('.s-chart')||!$('.s-gauge'))throw Error('home');
             if(!$('.s-refresh')||!$('.s-agent .s-model'))throw Error('overview controls');
@@ -233,8 +238,19 @@ class Studio(unittest.TestCase):
             if(!$('#st-body').value)throw Error('briefing');
             $('[data-x]').click();click('page:agents');click('filter:working');check();
             if(!$('.s-agent'))throw Error('missing agent');
-            $('.s-agent').click();if(!$('#panel.open'))throw Error('panel');
-            $('#close').click();
+            $('.s-agent').click();
+            if(innerWidth>=1000){
+              if($('#desk').hidden||!$('.d-chat .chat.in')||layersOpen())throw Error('agent page');
+              check();for(const k of ['changes','files','steps','chat'])click('desk-tab:'+k);
+              if($('.d-chat').hidden||document.querySelectorAll('.d-pane').length!==4)throw Error('tabs');
+              const first=$('.d-name h1').textContent;
+              document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',altKey:true,bubbles:true}));
+              if($('.d-name h1').textContent===first)throw Error('next agent');
+              click('desk-more');if(!$('#panel.open'))throw Error('settings');$('#close').click();
+            }else{
+              if(!$('body>.chat'))throw Error('chat');closeChat();
+            }
+            if(paintCode('a<b # <i>','x.py')!=='a&lt;b <span class="kc"># &lt;i&gt;</span>')throw Error('code colours');
             click('page:board');check();click('task-new');
             if(!$('#st-title'))throw Error('task');
             $('[data-x]').click();
@@ -243,6 +259,7 @@ class Studio(unittest.TestCase):
             $('[data-x]').click();
             click('page:automation');check();
             if(!$('#s-body').textContent.includes('/status'))throw Error('automation');
+            act_n8n();if($('#s-body').textContent.includes('/status'))throw Error('n8n hidden');act_n8n();
             click('page:inbox');click('page:route');click('page:chart');check();
             click('focus:0');click('theme');click('lang');check();
             click('project:0');click('all');click('page:home');check();

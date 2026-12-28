@@ -71,6 +71,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `timeline.py` | one agent's timeline, read from its transcript when you open it |
 | `gitinfo.py` | the Git state of a project's folders, only read |
 | `review.py` | what an agent changed, for you to check; only read |
+| `browse.py` | the files of the folder where an agent works; only read |
 | `attachments.py` | the pictures and files you add to a message |
 | `webpush.py` / `sw.js` | notifications on the phone: the signed, empty push, and what the phone shows |
 | `search.py` | search in all conversations (SQLite, in `cache/search.db`) |
@@ -85,6 +86,8 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `mcp_gateway.py` / `mcp_manager.py` | the MCP gateway: which tools your agents get, the switches and the call counts (never the content). For Windows; the MCP servers themselves are installed separately |
 | `studio.js` / `studio.css` | Studio, the home page |
 | `chat.js` / `chat.css` | the chat with one agent |
+| `desk.js` / `desk.css` | the page of one agent in Studio |
+| `code.js` | the colours of code |
 | `hive.js` / `hive-gl.js` / `hive.css` | the Hive, the 3D view, and the small WebGL2 engine that draws it (no libraries) |
 | `index.html` | the detailed usage report, the simple rooms for computers without WebGL2, and the parts Studio shares with it (no dependencies, SVG mascots, English and Romanian texts) |
 | `demo.py` | made-up data for `--demo` |

@@ -12,6 +12,7 @@ Evaluarea este o inspecție a interfeței și a fluxurilor din cod. Nu am măsur
 | Cine a generat vârful de consum? | Totalul pe zi ascunde distribuția între agenți. | Selectezi o oră în grafic și vezi contribuția fiecărei sesiuni. Deschizi agentul din listă. |
 | Pot folosi contul următor? | Identitatea, rezerva și intervalele de resetare erau greu de comparat. | Profilul apare lângă agent. În „Conturi AI” compari consumul la 5 ore și 7 zile. Un asterisc semnalează date vechi, iar o linie indică lipsa lor. |
 | Ce mai rămâne după ce închid chatul? | O recomandare utilă se putea pierde în conversație. | Creezi o sarcină din răspunsul Ollama sau din rezumat. Adaugi obiectivul, criteriile de verificare și responsabilul. |
+| Cum lucrez cu un singur agent? | Panoul lateral avea multe butoane, iar chatul era la încă un clic. | Agentul are pagina lui: conversația, modificările, fișierele și pașii sunt taburi, iar ceilalți agenți rămân alături. |
 | Cum găsesc repede proiectul? | Mai multe comenzi concurau pentru același spațiu. | Bara laterală păstrează proiectele la îndemână. Ctrl+K caută agenți, proiecte, sarcini și comenzi. |
 
 ## Un flux de lucru recomandat

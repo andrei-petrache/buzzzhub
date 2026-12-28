@@ -7,11 +7,12 @@
   const day = t => new Date(t * 1000).toLocaleDateString(LANG === 'ro' ? 'ro-RO' : 'en-GB', {weekday:'long', day:'numeric', month:'long'});
   const clock = t => hhmm(t * 1000);
 
+  const plain = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');       // esc() undone: paintCode escapes again
   // A small part of Markdown. Everything is escaped first, so a message can never become a page.
   function md(src){
     const codes = [], keepCode = html => `\u0001${codes.push(html) - 1}\u0002`;
     const s = esc(String(src).replace(/[\u0001\u0002]/g, ''))
-      .replace(/^[ \t]*```[^\n]*\n([\s\S]*?)(?:^[ \t]*```[ \t]*$|$(?![\s\S]))/gm, (_, c) => '\n' + keepCode(`<pre>${c.replace(/\n$/, '')}</pre>`) + '\n')
+      .replace(/^[ \t]*```[ \t]*([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:^[ \t]*```[ \t]*$|$(?![\s\S]))/gm, (_, lang, c) => '\n' + keepCode(`<pre class="k-box"><code>${paintCode(plain(c.replace(/\n$/, '')), lang)}</code><button class="k-copy">${rt('Copiază','Copy')}</button></pre>`) + '\n')
       .replace(/`([^`\n]+)`/g, (_, c) => keepCode(`<code>${c}</code>`));
     const inline = x => x
       .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => keepCode(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`))
@@ -23,7 +24,7 @@
     for (let i = 0; i < lines.length; i++){
       const l = lines[i], h = l.match(/^#{1,6}\s+(.*)/), li = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)/);
       if (!l.trim()) flush();
-      else if (/^\u0001\d+\u0002$/.test(l.trim()) && codes[+l.trim().slice(1, -1)].startsWith('<pre>')){ flush(); out.push(l.trim()); }
+      else if (/^\u0001\d+\u0002$/.test(l.trim()) && codes[+l.trim().slice(1, -1)].startsWith('<pre')){ flush(); out.push(l.trim()); }
       else if (h){ flush(); out.push(`<h5>${inline(h[1])}</h5>`); }
       else if (/^\s*([-*_])\1{2,}\s*$/.test(l)){ flush(); out.push('<hr>'); }
       else if (li){ flush(); out.push(`<div class="li" style="margin-left:${Math.min(li[1].length, 8) * 7}px"><span>${/\d/.test(li[2]) ? li[2] : '•'}</span><div>${inline(li[3])}</div></div>`); }
@@ -179,9 +180,10 @@
     list.innerHTML = (C.cut && !C.more ? `<button class="sleep c-more">${rt('Arată mesajele mai vechi','Show older messages')}</button>` : C.cut ? `<div class="c-line">${rt('Mesajele și mai vechi rămân în fișierul conversației','Even older messages stay in the conversation file')}</div>` : '')
       + C.items.map((it, n) => { const now = day(it.t), sep = now !== d ? `<div class="c-line">${now}</div>` : ''; d = now; return sep + itemHtml(it, n === C.items.length - 1); }).join('')
       + (C.items.length || !C.loaded ? '' : `<div class="c-line">${rt('Nicio conversație încă. Scrie primul mesaj.','No conversation yet. Write the first message.')}</div>`)
-      + C.sent.map(s => `<div class="c-me c-wait ${s.err ? 'c-err' : ''}">${filesHtml(s.files)}${esc(s.text)}<small class="c-tm">${s.err ? '⚠️ ' + esc(s.err) : s.ok ? '✓ ' + rt('trimis; îl citește la pasul următor','sent; it reads it at the next step') : rt('se trimite…','sending…')}</small></div>`).join('');
+      + C.sent.map(s => `<div class="c-me c-wait ${s.err ? 'c-err' : ''}">${filesHtml(s.files)}${esc(s.text)}<small class="c-tm">${s.err ? '⚠️ ' + esc(s.err) + (s.dir ? `<br><button class="send c-trust" style="margin-top:8px">${rt('Am încredere, trimite','I trust it, send')}</button>` : '') : s.ok ? '✓ ' + rt('trimis; îl citește la pasul următor','sent; it reads it at the next step') : rt('se trimite…','sending…')}</small></div>`).join('');
     list.querySelectorAll('details').forEach(x => { if (open.has(x.dataset.k)) x.open = true; });
-    const more = list.querySelector('.c-more');
+    const more = list.querySelector('.c-more'), dir = C.sent.find(s => s.dir)?.dir;
+    list.querySelectorAll('.c-trust').forEach(b => b.onclick = () => { C.trust = dir; send(); });
     if (more) more.onclick = () => { C.more = true; C.sig = ''; more.disabled = true; more.textContent = '…'; pull(); };
     if (first || end) list.scrollTop = list.scrollHeight;
     else if (C.grew){ list.scrollTop = list.scrollHeight - fromEnd; C.grew = false; }
@@ -198,8 +200,12 @@
   }
   function jump(){
     const l = C.el.querySelector('.c-list');
-    C.el.querySelector('.c-down').hidden = l.scrollHeight - l.scrollTop - l.clientHeight < 250;
+    if (!l.clientHeight) return;
+    const under = l.scrollHeight - l.scrollTop - l.clientHeight;
+    C.stick = under < 90;
+    C.el.querySelector('.c-down').hidden = under < 250;
   }
+  function toEnd(){ const l = C.el.querySelector('.c-list'); l.scrollTop = l.scrollHeight; }
 
   function paintHead(){
     const a = agent(C.id);
@@ -270,15 +276,17 @@
     me.sent = me.sent.filter(x => !x.err); me.sent.push(s); box.value = ''; DRAFT[me.id] = ''; grow(box);
     paintList();
     const l = me.el.querySelector('.c-list'); l.scrollTop = l.scrollHeight;
-    const r = await post('/api/send', {id: me.id, text, ...(s.files.length ? {files: s.files} : {})});
+    const r = await post('/api/send', {id: me.id, text, ...(s.files.length ? {files: s.files} : {}), ...(me.trust ? {trust: me.trust} : {})});
+    me.trust = '';
     if (r.ok) s.ok = true;
-    else { FILES[me.id] = ready.concat(FILES[me.id]); if (C === me) paintFiles(); s.err = resultText(r) || rt('Nu s-a trimis','Not sent'); if (!DRAFT[me.id]){ DRAFT[me.id] = text; if (C === me && !box.value){ box.value = text; grow(box); } } }
+    else { FILES[me.id] = ready.concat(FILES[me.id]); if (C === me) paintFiles(); s.err = resultText(r) || rt('Nu s-a trimis','Not sent'); s.dir = trustDir(r); if (!DRAFT[me.id]){ DRAFT[me.id] = text; if (C === me && !box.value){ box.value = text; grow(box); } } }
     if (C === me){ paintList(); pull(); } else if (!r.ok) toast(r);
   }
-  const grow = box => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 160) + 'px'; };
+  const grow = box => { if (!box.offsetParent){ box.style.height = ''; return; } box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 160) + 'px'; };
 
   function fit(){                                         // above the phone's keyboard
     const v = window.visualViewport;
+    if (C?.host) return;
     if (!C || !v || !matchMedia('(max-width:720px)').matches) return C && (C.el.style.cssText = '');
     const l = C.el.querySelector('.c-list'), end = l.scrollHeight - l.scrollTop - l.clientHeight < 90;
     C.el.style.height = v.height + 'px'; C.el.style.top = v.offsetTop + 'px';
@@ -359,14 +367,14 @@
     n.textContent = !EAR ? '' : EAR.stopping ? rt('Termin de scris…','Writing the last words…') : (ro ? rt('Ascult în română','Listening in Romanian') : rt('Ascult în engleză','Listening in English')) + rt('. Poți face pauze. Apasă 🎤 când ai terminat.','. Pauses are fine. Tap 🎤 when you are done.');
   }
 
-  window.openChat = (id, find) => {
+  window.openChat = (id, find, host) => {                 // host: a place inside a page, instead of a window of its own
     const a = agent(id);
     if (!a) return;
     if (C) closeChat();
-    pushLayer();
+    if (!host) pushLayer();
     const el = document.createElement('section');
-    el.className = 'chat';
-    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', rt('Chat cu agentul','Chat with the agent'));
+    el.className = host ? 'chat in' : 'chat';
+    el.setAttribute('role', host ? 'region' : 'dialog'); el.setAttribute('aria-label', rt('Chat cu agentul','Chat with the agent'));
     el.innerHTML = `<header class="c-head"><button class="ibtn c-back" aria-label="${rt('Înapoi','Back')}">←</button><div class="c-name"></div><span class="c-pill"></span>
         <button class="ibtn c-rw" title="${rt('Verifică munca','Check the work')}" aria-label="${rt('Verifică munca','Check the work')}">🔍</button>
         <button class="ibtn c-info" title="${rt('Detaliile agentului','Agent details')}" aria-label="${rt('Detaliile agentului','Agent details')}">ⓘ</button></header>
@@ -375,10 +383,10 @@
       <footer class="c-foot"><button class="c-down" hidden aria-label="${rt('La ultimul mesaj','To the last message')}">↓</button><div class="c-asks"></div><div class="c-now"></div>
         <div class="c-quick"><button class="psec c-hear" title="${rt('Ascultă unde a ajuns și ultimul lui răspuns','Listen to how it stands and its last answer')}">🔊 ${rt('Ascultă','Listen')}</button>${!a.wsl && ['claude', 'codex'].includes(a.engine) ? `<button class="psec c-btw" title="${rt('Întreabă-l ceva fără să-l întrerupi. Nu intră în conversația lui.','Ask it something without interrupting. It does not go into its conversation.')}">💬 ${rt('Întreabă separat','Ask aside')}${a.btw?.n ? ' · ' + a.btw.n : ''}</button>` : ''}${quickCommands().map(([label, text], n) => `<button class="psec" data-q="${n}" title="${esc(text)}">${label}</button>`).join('')}</div>
         <div class="c-tray"></div><div class="c-ear" role="status" hidden></div><div class="c-box"><input type="file" multiple hidden><button class="ibtn c-clip" title="${rt('Atașează poze sau fișiere','Attach pictures or files')}" aria-label="${rt('Atașează poze sau fișiere','Attach pictures or files')}">📎</button><textarea rows="1"></textarea>${VOICE && DATA.remote ? `<button class="ibtn c-lang"></button><button class="ibtn c-mic" aria-pressed="false" title="${rt('Dictează','Dictate')}" aria-label="${rt('Dictează','Dictate')}">🎤</button>` : ''}<button class="send c-send" aria-label="${rt('Trimite','Send')}">↑</button></div></footer>`;
-    document.body.appendChild(el);
-    document.body.classList.add('chatting');
+    (host || document.body).appendChild(el);
+    if (!host) document.body.classList.add('chatting');
     const box = el.querySelector('.c-box textarea');
-    C = {id, el, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:!!find, find, askKey:null};
+    C = {id, el, host, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:!!find, find, askKey:null};
     box.value = DRAFT[id] || '';
     paintHead(); paintAsks(); paintFiles(); grow(box); fit();
     el.querySelector('.c-hear').onclick = () => { if (EAR) endEar(EAR); listenTo({sid: id}, agent(id)?.title || ''); };
@@ -404,6 +412,7 @@
     el.querySelector('.c-rw').onclick = () => reviewModal(id);
     el.querySelector('.c-info').onclick = () => { SEL = id; LASTRES = null; closeChat(); renderPanel(); };
     el.querySelector('.c-list').onscroll = jump;
+    el.querySelector('.c-list').addEventListener('load', () => { if (C?.el === el && C.stick) toEnd(); }, true);      // a picture arrived: the end moved
     el.querySelector('.c-list').onclick = e => {
       const a = e.target.closest('a[data-pic]');
       if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -413,12 +422,13 @@
     };
     el.querySelector('.c-down').onclick = () => { const l = el.querySelector('.c-list'); l.scrollTop = l.scrollHeight; };
     el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { box.value = quickCommands()[b.dataset.q][1]; DRAFT[id] = box.value; grow(box); });
-    C.timer = setInterval(() => { if (!document.hidden) pull(); }, 3000);
+    C.timer = setInterval(() => { if (!document.hidden && !host?.hidden) pull(); }, 3000);
     if (matchMedia('(pointer:fine)').matches) box.focus();
     pull();
   };
   window.closeChat = () => { if (!C) return; if (EAR) endEar(EAR); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
-  window.chatFollow = copied => { const to = C && copied[C.id]; if (to && !agent(C.id) && agent(to)) openChat(to); };
+  window.chatFollow = copied => { const to = C && copied[C.id]; if (to && !agent(C.id) && agent(to)) C.host ? window.studio?.open(to) : openChat(to); };
+  window.chatShown = () => { if (!C?.host) return; grow(C.el.querySelector('.c-box textarea')); if (C.stick) toEnd(); pull(); };
   window.chatMd = md;
 
   // 💬 side questions (/btw): answered from a copy of the conversation, kept only by BuzzzHub
@@ -537,7 +547,7 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); else if (EAR) endEar(EAR); });
   document.addEventListener('keydown', e => {              // before the page's own Escape, which would close the panel under it
-    if (e.key === 'Escape' && C && !document.querySelector('.modal-bg')){ e.stopImmediatePropagation(); closeChat(); render(); dropLayer(); }
+    if (e.key === 'Escape' && C && !C.host && !document.querySelector('.modal-bg')){ e.stopImmediatePropagation(); closeChat(); render(); dropLayer(); }
   }, true);
   window.visualViewport?.addEventListener('resize', fit);
   window.visualViewport?.addEventListener('scroll', fit);

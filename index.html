@@ -450,6 +450,9 @@ input.free{flex:1;min-width:180px;padding:8px 10px;border-radius:9px;border:1px 
 @media(max-width:720px){#local-chat{grid-template-columns:minmax(0,1fr)}#local-chat aside{border:0}#local-chat aside button{width:auto;display:inline-block}}
 </style>
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="desk.css">
+<script src="code.js"></script>
+<script src="desk.js"></script>
 <script src="studio.js"></script>
 <link rel="stylesheet" href="chat.css">
 <script src="chat.js"></script>
@@ -1379,7 +1382,7 @@ const TL_KINDS = {
   bad: e => e.ok === false,
 };
 let TL_SHOW = 'key';
-async function timelineModal(id){          // what the agent really did, from its own transcript
+async function timelineModal(id, host){          // what the agent really did, from its own transcript
   const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === id);
   if (!a) return;
   const icon = {start:'🌱', you:'🙋', in:'📩', out:'✈️', sub:'🐝', edit:'✏️', read:'📖', test:'🧪', git:'🌿', cmd:'⌨️', tool:'🔧', text:'💬', done:'🏁', compact:'📝', ask:'✋'};
@@ -1388,7 +1391,7 @@ async function timelineModal(id){          // what the agent really did, from it
     text:rt('A spus','Said'), done:rt('Răspuns final','Finished its turn'), compact:rt('Conversație rezumată','Conversation summarised'), ask:rt('A cerut permisiunea','Asked for permission')};
   const names = {key:rt('Important','Key moments'), all:rt('Tot','Everything'), talk:rt('Mesaje','Messages'), files:rt('Fișiere și Git','Files and Git'), run:rt('Comenzi și teste','Commands and tests'), bad:rt('Erori','Errors')};
   const m = modal('🕒 ' + rt('Cronologie','Timeline') + ' · ' + esc(a.title), `<div id="tl-chips" class="psecs" style="margin-top:0"></div><div id="tl" aria-live="polite"><p class="note">${rt('Se citește…','Reading…')}</p></div>
-    <p class="note" id="tl-note"></p>`);
+    <p class="note" id="tl-note"></p>`, null, '', host);
   let data;
   try { data = await (await fetch('/api/timeline?sid=' + encodeURIComponent(id), {cache:'no-store'})).json(); } catch(e){ data = {}; }
   if (!m.isConnected) return;
@@ -1416,7 +1419,7 @@ async function timelineModal(id){          // what the agent really did, from it
     + (data.cut ? ' ' + rt('Evenimentele mai vechi nu apar aici.','Older events are not shown.') : '');
 }
 const REVIEW = {};                          // agent -> {notes, text}: kept if you close the window before sending
-async function reviewModal(id, at){         // what the agent changed, line by line, and your notes to it
+async function reviewModal(id, at, host){         // what the agent changed, line by line, and your notes to it
   const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === id);
   if (!a) return;
   const mem = REVIEW[id] = REVIEW[id] || {notes: [], text: ''};
@@ -1432,9 +1435,9 @@ async function reviewModal(id, at){         // what the agent changed, line by l
       const who = agentAccount(a);
       if (who.warn && !confirm(who.text + '\n' + rt('Continui cu această sesiune?','Continue with this session?'))) return null;
       const r = await post('/api/send', {id, text});
-      if (r.ok) delete REVIEW[id];
+      if (r.ok){ delete REVIEW[id]; if (host){ host.replaceChildren(); reviewModal(id, at, host); } }
       return r;
-    }, '📨 ' + rt('Trimite observațiile','Send the notes'));
+    }, '📨 ' + rt('Trimite observațiile','Send the notes'), host);
   const box = m.querySelector('#rw'), list = m.querySelector('#rw-notes'), general = m.querySelector('#rw-text');
   general.oninput = () => mem.text = general.value;
   const message = () => {
@@ -1512,7 +1515,7 @@ async function reviewModal(id, at){         // what the agent changed, line by l
         : x.hidden ? rt('Conținutul e ascuns: după nume, fișierul poate conține parole sau chei.','The content is hidden: by its name, the file may hold passwords or keys.')
         : x.binary ? rt('Fișier care nu e text.','Not a text file.') : !x.rows.length ? rt('Conținutul nu s-a schimbat.','The content did not change.') : '';
       out.innerHTML = say ? `<p class="note">${say}</p>` : x.rows.map(([k, o, n, s], i) => k === '@' ? `<div class="dl at">${i ? '⋯ ' : ''}${esc(s)}</div>`
-        : `<div class="dl ${k === '+' ? 'add' : k === '-' ? 'del' : ''}" data-i="${i}"><button aria-label="${rt('Observație la linia','Note on line')} ${n || o}">${n || o}</button><i>${k}</i><span>${esc(s) || ' '}</span></div>`).join('')
+        : `<div class="dl ${k === '+' ? 'add' : k === '-' ? 'del' : ''}" data-i="${i}"><button aria-label="${rt('Observație la linia','Note on line')} ${n || o}">${n || o}</button><i>${k}</i><span>${paintCode(s, f.path) || ' '}</span></div>`).join('')
         + (x.cut ? `<p class="note">${rt('Fișierul e lung: vezi doar primele linii schimbate.','A long file: only the first changed lines are shown.')}</p>` : '');
       out.onclick = e => {
         const row = e.target.closest('[data-i]');
@@ -1664,7 +1667,7 @@ async function pushSettings(){
   on('#pu-test', async () => { const r = await manage({op:'push_test'}); say(r.ok, r.ok ? rt('Trimis. Apare în câteva secunde.','Sent. It shows up in a few seconds.') : rt('Serviciul de notificări nu l-a primit.','The notification service did not take it.')); });
   on('#pu-off', async () => { await manage({op:'push_off'}); try{ await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe(); }catch{ /* it is off here anyway */ } m.remove(); toast({ok:true, info:rt('Oprite.','Turned off.')}); });
 }
-navigator.serviceWorker?.addEventListener('message', ev => { if (ev.data?.chat) load().then(() => openChat(ev.data.chat)); });
+navigator.serviceWorker?.addEventListener('message', ev => { if (ev.data?.chat) load().then(() => window.studio?.open ? studio.open(ev.data.chat) : openChat(ev.data.chat)); });
 async function restartApp(){
   if (!confirm(rt('Repornești BuzzzHub pe calculator? Agenții merg mai departe. Pagina revine în câteva secunde.','Restart BuzzzHub on the computer? The agents go on. The page comes back in a few seconds.'))) return;
   toast({ok:true, info:rt('Verific întâi că pornește…','First checking that it starts…')});
@@ -1818,9 +1821,9 @@ async function load(){
     DATA = await r.json();
     if (DATA.copied?.[SEL]) SEL = DATA.copied[SEL];       // the agent goes on under another id
     window.chatFollow?.(DATA.copied || {});
-    if (window.STARTED && DATA.started && window.STARTED !== DATA.started && !document.querySelector('.chat') && !document.querySelector('.modal-bg')) return location.reload();   // restarted: the page may be newer too
+    if (window.STARTED && DATA.started && window.STARTED !== DATA.started && !document.querySelector('.chat:not(.in)') && !document.querySelector('.modal-bg')) return location.reload();   // restarted: the page may be newer too
     window.STARTED = window.STARTED || DATA.started;
-    if (location.hash.startsWith('#chat=')){ const id = location.hash.slice(6); history.replaceState(history.state, '', location.pathname + location.search); setTimeout(() => openChat(id), 0); }
+    if (location.hash.startsWith('#chat=')){ const id = location.hash.slice(6); history.replaceState(history.state, '', location.pathname + location.search); setTimeout(() => window.studio?.open ? studio.open(id) : openChat(id), 0); }
     document.body.classList.toggle('on-phone', !!DATA.remote);
     const waiting = (DATA.asks || []).length;          // seen in the tab, and on the phone's tab list
     document.title = (waiting ? `(${waiting}) ✋ ` : '') + 'BuzzzHub';
@@ -3083,28 +3086,27 @@ function toast(r){
 // While something is open, one extra "guard" entry sits on top of the history; Back removes it.
 let SKIP_POP = false;
 function keep(state, replace){ try { history[replace ? 'replaceState' : 'pushState'](state, ''); } catch { /* a file:// page */ } }
-const layersOpen = () => !!document.querySelector('.modal-bg,.chat') || !!SEL;
+const layersOpen = () => !!document.querySelector('.modal-bg,.chat:not(.in)') || !!SEL;
 function pushLayer(){ if (!history.state?.layer) keep({...(history.state || {}), layer: true, depth: (history.state?.depth || 0) + 1}); }
 function dropLayer(){ if (!layersOpen() && history.state?.layer && !SKIP_POP){ SKIP_POP = true; history.back(); } }
 window.addEventListener('popstate', ev => {
   if (SKIP_POP){ SKIP_POP = false; if (layersOpen()) pushLayer(); return; }      // our own back, after a window closed
   if (document.querySelector('.modal-bg')) document.querySelectorAll('.modal-bg').forEach(x => x.remove());
-  else if (document.querySelector('.chat')) closeChat();
+  else if (document.querySelector('.chat:not(.in)')) closeChat();
   else if (SEL){ SEL = null; $('#panel').classList.remove('open'); render(); }
   else return window.studioPop?.(ev.state);
   if (layersOpen()) pushLayer();
 });
-function modal(title, body, onOk, okLabel){
-  document.querySelectorAll('.modal-bg').forEach(x => x.remove());
-  pushLayer();
+function modal(title, body, onOk, okLabel, host){       // host: a place inside a page, instead of a window over it
+  if (!host){ document.querySelectorAll('.modal-bg').forEach(x => x.remove()); pushLayer(); }
   const m = document.createElement('div');
-  m.className = 'modal-bg';
-  m.innerHTML = `<div class="modal"><h3>${title}</h3><div class="mbody">${body}</div><div class="mres"></div>
+  m.className = host ? 'in-page' : 'modal-bg';
+  m.innerHTML = `<div class="${host ? 'pane' : 'modal'}"><h3>${title}</h3><div class="mbody">${body}</div><div class="mres"></div>
     <div class="mbtns"><button class="sleep" data-x>${t(onOk ? 'b_cancel' : 'b_close')}</button>${onOk ? `<button class="term" data-ok>${okLabel || t('b_save')}</button>` : ''}</div></div>`;
-  document.body.appendChild(m);
-  const close = () => { m.remove(); document.removeEventListener('keydown', esc_); dropLayer(); };
+  (host || document.body).appendChild(m);
+  const close = () => { if (host) return; m.remove(); document.removeEventListener('keydown', esc_); dropLayer(); };
   const esc_ = e => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', esc_);
+  if (!host) document.addEventListener('keydown', esc_);
   m.querySelector('[data-x]').onclick = close;
   m.onmousedown = e => { if (e.target === m) close(); };
   const go = async trust => {
@@ -3122,7 +3124,7 @@ function modal(title, body, onOk, okLabel){
   };
   if (onOk) m.querySelector('[data-ok]').onclick = () => go('');
   const first = m.querySelector('input:not([type=radio]),textarea,select');
-  if (first) first.focus();
+  if (first && !host) first.focus();
   return m;
 }
 
