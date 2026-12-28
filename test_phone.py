@@ -214,6 +214,14 @@ class Requests(Base):
                 self.assertEqual(self.ask("GET", sent + "0", VIA).status, 401)
                 r = self.ask("GET", sent + "0", ok)
                 self.assertEqual((r.status, r.getheader("Content-Type"), r.getheader("Content-Length")), (200, "image/png", str(len(data))))
+                little = Path(td) / "little.jpg"
+                little.write_bytes(b"little")
+                with mock.patch.object(server.thumbs, "small", return_value=little) as small:
+                    r = self.ask("GET", sent + "0&small=1", ok)
+                    self.assertEqual((r.status, r.getheader("Content-Type"), r.getheader("Content-Length")), (200, "image/jpeg", "6"))
+                    small.assert_called_once()
+                    self.assertEqual(self.ask("GET", sent + "0&small=1", VIA).status, 401)
+                    self.assertEqual(self.ask("GET", sent + "9&small=1", ok).status, 404)
                 r = self.ask("GET", sent + "1", ok)
                 self.assertEqual((r.getheader("Content-Type"), r.getheader("X-Content-Type-Options")), ("application/octet-stream", "nosniff"))
                 self.assertTrue(r.getheader("Content-Disposition").startswith("attachment"))

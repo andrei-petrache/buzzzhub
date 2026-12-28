@@ -69,6 +69,7 @@ import signals  # noqa: E402
 import speech  # noqa: E402
 import spent  # noqa: E402
 import subscriptions  # noqa: E402
+import thumbs  # noqa: E402
 CONFIG = HERE / "config.json"
 EXAMPLE_CONFIG = HERE / "config.example.json"
 OLD_CONFIG = HERE / "proiecte.json"    # pre-1.0 Romanian config, migrated once
@@ -3232,8 +3233,11 @@ class H(BaseHTTPRequestHandler):
         for k, v in headers:
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
+        try:
+            self.end_headers()
+            self.wfile.write(b)
+        except ConnectionError:                          # the page no longer wants it: another chat was opened
+            self.close_connection = True
 
     def _file(self, f, name):
         """One file as it is: a known picture to look at, anything else only to save. The page asks for it again every
@@ -3256,6 +3260,11 @@ class H(BaseHTTPRequestHandler):
                     self.close_connection = True        # it became shorter meanwhile
         except ConnectionError:
             self.close_connection = True
+
+    def _picture(self, f, name, q):
+        """The same, or its small copy when the page asks for one."""
+        got = thumbs.small(f) if q.get("small") == "1" else f
+        self._file(got, name if got == f else Path(name).stem + ".jpg")
 
     def _json(self, obj, code=200, headers=()):
         self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", code, headers)
@@ -3418,10 +3427,11 @@ class H(BaseHTTPRequestHandler):
                          if h["sid"] in _latest else h for h in r.get("hits", [])]
             return self._json(r)
         if self.path.startswith("/api/attachment?"):
-            f = attachments.path(parse_qs(self.path.split("?", 1)[1]).get("f", [""])[0])
+            q = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1]).items()}
+            f = attachments.path(q.get("f", ""))
             if not f:
                 return self.send_error(404)
-            return self._file(f, f.name[13:])
+            return self._picture(f, f.name[13:], q)
         if self.path.startswith("/api/sent?"):          # a file an agent sent you, named by its call, never by a path
             q = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1]).items()}
             if "--demo" in sys.argv:
@@ -3429,7 +3439,7 @@ class H(BaseHTTPRequestHandler):
                 f = demo.sent(q)
             else:
                 f = agent_file(q.get("sid", ""), q.get("id", ""), q.get("n", ""))
-            return self._file(f, f.name) if f else self.send_error(404)
+            return self._picture(f, f.name, q) if f else self.send_error(404)
         if self.path.split("?")[0] == "/api/spent":
             project = parse_qs(self.path.partition("?")[2]).get("project", [None])[0]
             if "--demo" in sys.argv:

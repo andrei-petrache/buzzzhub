@@ -2,6 +2,15 @@
 // Read from the agent's own transcript; looking at it uses no tokens.
 (() => {
   let C = null;                                          // the open chat: {id, sig, items, asks, sent, more, el, timer}
+  // the last conversations, kept in this page only: going back to one shows it at once, then only what is new is asked
+  const KEPT = new Map(), KEEP = 12;
+  function keepChat(me){
+    KEPT.delete(me.id);
+    if (me.more) return;                                 // the long version is asked again
+    KEPT.set(me.id, {sig: me.sig, items: me.items, cut: me.cut, loaded: true});
+    if (KEPT.size > KEEP) KEPT.delete(KEPT.keys().next().value);
+  }
+  const smallPic = url => DATA?.remote ? url + '&small=1' : url;      // the phone gets small pictures; a tap opens the original
   const agent = id => (DATA?.projects || []).flatMap(p => p.agents).find(a => a.id === id);
   const ICON = {read:'📖', edit:'✏️', test:'🧪', git:'🌿', cmd:'💻', sub:'🐝', out:'📨', tool:'🔧', ask:'✋'};
   const day = t => new Date(t * 1000).toLocaleDateString(LANG === 'ro' ? 'ro-RO' : 'en-GB', {weekday:'long', day:'numeric', month:'long'});
@@ -78,15 +87,15 @@
     return {text: text.slice(0, m.index).trim(), files: m[1].trim().split('\n').map(l => l.trim().split(/[\\/]/).slice(-2).join('/'))};
   }
   const filesHtml = refs => refs.length ? `<div class="c-files">${refs.map(r => { const url = '/api/attachment?f=' + encodeURIComponent(r), name = r.split('/')[1].slice(13);
-    return `<a href="${esc(url)}" ${PIC.test(name) ? `data-pic="${esc(name)}" ` : ''}target="_blank" rel="noopener">${PIC.test(name) ? `<img loading="lazy" src="${esc(url)}" alt="${esc(name)}">` : `📄 ${esc(name)}`}</a>`; }).join('')}</div>` : '';
+    return `<a href="${esc(url)}" ${PIC.test(name) ? `data-pic="${esc(name)}" ` : ''}target="_blank" rel="noopener">${PIC.test(name) ? `<img loading="lazy" src="${esc(smallPic(url))}" alt="${esc(name)}">` : `📄 ${esc(name)}`}</a>`; }).join('')}</div>` : '';
 
   // 🖼️ what the agent sent you: pictures in the conversation, other files to save
   const size = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', LANG === 'ro' ? ',' : '.') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   function sentHtml(it){
-    const url = (f, n) => esc(`/api/sent?sid=${encodeURIComponent(C.id)}&id=${encodeURIComponent(it.id)}&n=${n}&v=${f.v}`);
+    const raw = (f, n) => `/api/sent?sid=${encodeURIComponent(C.id)}&id=${encodeURIComponent(it.id)}&n=${n}&v=${f.v}`, url = (f, n) => esc(raw(f, n));
     const all = it.files.map((f, n) => ({f, n})), pics = all.filter(x => !x.f.gone && PIC.test(x.f.name)), rest = all.filter(x => !pics.includes(x));
     return `<div class="c-sent" data-t="${it.t}">${pics.length ? `<div class="c-pics${pics.length === 1 ? ' one' : ''}">${pics.map(({f, n}) =>
-        `<a href="${url(f, n)}" data-pic="${esc(f.name)}" target="_blank" rel="noopener"><img loading="lazy" src="${url(f, n)}" alt="${esc(f.name)}"></a>`).join('')}</div>` : ''}
+        `<a href="${url(f, n)}" data-pic="${esc(f.name)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(smallPic(raw(f, n)))}" alt="${esc(f.name)}"></a>`).join('')}</div>` : ''}
       ${rest.map(({f, n}) => f.gone ? `<div class="c-file">📄 <span>${esc(f.name)}</span><small>${rt('nu mai e pe calculator','no longer on the computer')}</small></div>`
         : `<a class="c-file" href="${url(f, n)}" download="${esc(f.name)}">📄 <span>${esc(f.name)}</span><small>${size(f.size)} ⬇</small></a>`).join('')}
       ${it.text ? md(it.text) : ''}<small class="c-tm">${clock(it.t)}</small></div>`;
@@ -240,8 +249,9 @@
     const me = C;
     if (!me || me.busy) return;
     me.busy = true;
+    me.stop = new AbortController();
     try{
-      const more = me.more, r = await fetch(`/api/chat?sid=${encodeURIComponent(me.id)}&sig=${encodeURIComponent(me.sig)}${more ? '&more=1' : ''}`, {cache:'no-store'});
+      const more = me.more, r = await fetch(`/api/chat?sid=${encodeURIComponent(me.id)}&sig=${encodeURIComponent(me.sig)}${more ? '&more=1' : ''}`, {cache:'no-store', signal: me.stop.signal});
       if (r.status === 401) return location.reload();     // this phone was disconnected: the pairing page
       const d = r.ok ? await r.json() : {ok:false, old:r.status === 404};
       if (C !== me) return;
@@ -252,7 +262,7 @@
       }
       me.asks = d.asks || [];
       const first = !me.loaded;
-      if (!d.same && more === me.more){ me.grew = more && !me.hadMore; me.hadMore = more; me.sig = d.sig; me.items = d.items; me.cut = d.cut; me.loaded = true; }
+      if (!d.same && more === me.more){ me.grew = more && !me.hadMore; me.hadMore = more; me.sig = d.sig; me.items = d.items; me.cut = d.cut; me.loaded = true; keepChat(me); }
       const st = agent(me.id)?.status;
       if (!d.same || first || st !== me.st){ me.st = st; paintList(); }
       paintHead(); paintAsks();
@@ -386,9 +396,10 @@
     (host || document.body).appendChild(el);
     if (!host) document.body.classList.add('chatting');
     const box = el.querySelector('.c-box textarea');
-    C = {id, el, host, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:!!find, find, askKey:null};
+    C = {id, el, host, sig:'', items:[], asks:(DATA.asks || []).filter(r => r.sid === id), sent:[], more:!!find, find, askKey:null, ...(find ? {} : KEPT.get(id))};
     box.value = DRAFT[id] || '';
     paintHead(); paintAsks(); paintFiles(); grow(box); fit();
+    if (C.loaded){ C.st = a.status; paintList(); }
     el.querySelector('.c-hear').onclick = () => { if (EAR) endEar(EAR); listenTo({sid: id}, agent(id)?.title || ''); };
     const by = el.querySelector('.c-btw');
     if (by) by.onclick = () => { if (EAR) endEar(EAR); aside(id); };
@@ -426,7 +437,7 @@
     if (matchMedia('(pointer:fine)').matches) box.focus();
     pull();
   };
-  window.closeChat = () => { if (!C) return; if (EAR) endEar(EAR); clearInterval(C.timer); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
+  window.closeChat = () => { if (!C) return; if (EAR) endEar(EAR); clearInterval(C.timer); C.stop?.abort(); C.el.remove(); C = null; document.body.classList.remove('chatting'); };
   window.chatFollow = copied => { const to = C && copied[C.id]; if (to && !agent(C.id) && agent(to)) C.host ? window.studio?.open(to) : openChat(to); };
   window.chatShown = () => { if (!C?.host) return; grow(C.el.querySelector('.c-box textarea')); if (C.stick) toEnd(); pull(); };
   window.chatMd = md;

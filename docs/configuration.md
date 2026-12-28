@@ -74,6 +74,7 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `browse.py` | the files of the folder where an agent works; only read |
 | `attachments.py` | the pictures and files you add to a message |
 | `webpush.py` / `sw.js` | notifications on the phone: the signed, empty push, and what the phone shows |
+| `thumbs.py` | small copies of big pictures for the phone, made by Windows, in `cache/small` |
 | `search.py` | search in all conversations (SQLite, in `cache/search.db`) |
 | `signals.py` | the rule about two agents changing the same file |
 | `speech.py` | 🔊 Listen: turns the progress into words and, on Windows, into sound |

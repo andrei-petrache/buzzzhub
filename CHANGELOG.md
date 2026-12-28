@@ -2,6 +2,11 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
+## Unreleased
+
+- **Faster chats, above all on the phone.** A conversation you opened recently shows at once, and only what is new is loaded. When you go to another chat, the loading of the old one stops.
+- **Small pictures on the phone.** Big pictures in a chat are loaded as small copies, made on your computer (Windows) and kept in `cache/small` for 30 days; a tap opens the original.
+
 ## 0.9.0 (2026-12-28): Studio, from task to pull request
 
 - **A page for each agent.** On a wide screen, an agent in Studio now opens on its own page instead of a side panel: the other agents beside it (who needs you, who works, who has a new answer), and tabs for its **Conversation**, **Changes**, **Files** and **Steps**. The model, the account, moving and usage are under **Settings**. The browser's Back button and a reload keep your place; `Alt+↑ / ↓` goes to the next agent, `Alt+1…4` changes the tab, and `Ctrl+K` now works while you write too. On a narrow screen an agent opens as a conversation.
