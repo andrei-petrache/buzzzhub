@@ -119,6 +119,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - ⚠️ **Same file, two agents**: a warning when two agents change one file less than an hour apart.
 - 📁 **Projects**: agents are grouped by folder, name and files; each project can hold notes that its new agents get from the first turn.
 - ✅ **A task board**: start an agent from a task, also in its own Git worktree; the task moves to Review when the agent has finished.
+- ⑂ **Git from the page**: commit, push and pull request, each push and pull request only after you see exactly what goes and where.
 - ⏰ **Scheduled agents** at set times and days, on the account with the most limit left. By default they only read and plan.
 
 **Keep the cost down**

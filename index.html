@@ -454,6 +454,7 @@ input.free{flex:1;min-width:180px;padding:8px 10px;border-radius:9px;border:1px 
 <script src="code.js"></script>
 <script src="desk.js"></script>
 <script src="board.js"></script>
+<script src="repo.js"></script>
 <script src="studio.js"></script>
 <link rel="stylesheet" href="chat.css">
 <script src="chat.js"></script>
@@ -715,6 +716,15 @@ en: {
     woke_opened_msg:'Woke it in the background and opened it in {term}. Your message has already reached it.',
     opened:'Opened it in {term}.', term_failed:"Couldn't open the terminal: {err}", demo:'Demo mode: nothing is sent.',
     name_needed:'Write a name first.', proj_exists:'There is already a project called “{name}”.',
+    git_changed:'Something has changed since you looked. Nothing was done: read again and look once more.', git_busy:'Another Git action runs in this repository. Try again in a moment.',
+    git_doing:'A {what} was begun there and is not finished. Ask the agent to finish it.', git_no_text:'Write a title first.', git_no_files:'Tick at least one file.',
+    git_who:'Git does not know your name yet. Set user.name and user.email once, in a terminal.', git_failed:'Git refused: {err}', git_auth:'The server did not accept the sign-in. Push once from a terminal on the computer and sign in there.',
+    git_behind:'The server has commits that you do not have. Nothing was sent. Get what is new first.', git_diverged:'You and the server both have new commits ({n} there). Ask the agent to bring them together.',
+    git_no_remote:'This repository has no server.', git_no_news:'Nothing new on the server.', git_pulled:'New commits from the server: {n}.', git_committed:'Commit {id} made. Files: {n}.', git_pushed:'Sent. Commits: {n}, branch {branch}.',
+    git_no_github:'A pull request can be opened only for a repository on GitHub.', git_push_first:'Push the branch first.', git_no_base:'The branch to merge into is not on the server.', git_no_gh:'The GitHub CLI (gh) is not on this computer.', git_pr:'Pull request opened: {url}',
+    git_conflict:'They do not fit together, so nothing was changed. Conflicts in: {files}. Ask the agent to bring the project branch into its own and solve them.', git_merged:'Brought into {into}. Commits: {n}.',
+    git_unsaved:'The copy has files that are not committed: {n}. Commit them or throw them away first.', git_link:'The copy has a folder that is a link to another place. Remove the link first, so that nothing is deleted there.',
+    git_inuse:'An agent runs there: {who}. Put it to sleep first.', git_removed:'The copy and its branch {branch} were removed.', git_removed_kept:'The copy was removed. The branch {branch} stays, because its commits are nowhere else.',
     task_changed:'The task has changed meanwhile. Open it again and retry.', task_twice:'This task is already starting.', task_project:'Choose a project first.',
     task_no_repo:'The project folder has no Git, so it cannot have a separate copy.', task_copy:'Git could not make the separate copy: {err}',
     task_copy_ok:'“{name}” started in its own copy, on the branch {branch}.',
@@ -940,6 +950,15 @@ ro: {
     woke_opened_msg:'Am trezit-o în fundal și am deschis-o în {term}. Mesajul tău a ajuns deja la ea.',
     opened:'Am deschis-o în {term}.', term_failed:'Nu am putut deschide terminalul: {err}', demo:'În modul demo nu trimit nimic.',
     name_needed:'Scrie întâi un nume.', proj_exists:'Există deja un proiect „{name}”.',
+    git_changed:'S-a schimbat ceva de când te-ai uitat. Nu am făcut nimic: recitește și mai uită-te o dată.', git_busy:'Altă acțiune Git rulează în acest repository. Încearcă din nou imediat.',
+    git_doing:'Acolo e un {what} început și neterminat. Cere-i agentului să-l termine.', git_no_text:'Scrie întâi un titlu.', git_no_files:'Bifează cel puțin un fișier.',
+    git_who:'Git nu îți știe încă numele. Setează o dată user.name și user.email, într-un terminal.', git_failed:'Git a refuzat: {err}', git_auth:'Serverul nu a acceptat autentificarea. Trimite o dată dintr-un terminal de pe calculator și autentifică-te acolo.',
+    git_behind:'Serverul are commituri pe care nu le ai. Nu am trimis nimic. Adu întâi noutățile.', git_diverged:'Și tu, și serverul aveți commituri noi ({n} acolo). Cere-i agentului să le unească.',
+    git_no_remote:'Repository-ul nu are un server.', git_no_news:'Nimic nou pe server.', git_pulled:'Commituri noi de pe server: {n}.', git_committed:'Commit {id} făcut. Fișiere: {n}.', git_pushed:'Trimis. Commituri: {n}, ramura {branch}.',
+    git_no_github:'Un pull request se poate deschide doar pentru un repository de pe GitHub.', git_push_first:'Trimite întâi ramura.', git_no_base:'Ramura în care vrei să unești nu e pe server.', git_no_gh:'GitHub CLI (gh) nu e pe acest calculator.', git_pr:'Pull request deschis: {url}',
+    git_conflict:'Nu se potrivesc, deci nu am schimbat nimic. Conflicte în: {files}. Cere-i agentului să aducă ramura proiectului în a lui și să le rezolve.', git_merged:'Adus în {into}. Commituri: {n}.',
+    git_unsaved:'Copia are fișiere care nu sunt într-un commit: {n}. Fă întâi commit sau renunță la ele.', git_link:'Copia are un folder care e legătură spre alt loc. Scoate întâi legătura, ca să nu se șteargă ceva acolo.',
+    git_inuse:'Acolo rulează un agent: {who}. Culcă-l întâi.', git_removed:'Copia și ramura ei {branch} au fost șterse.', git_removed_kept:'Copia a fost ștearsă. Ramura {branch} rămâne, pentru că are commituri care nu sunt în altă parte.',
     task_changed:'Sarcina s-a schimbat între timp. Redeschide-o și încearcă din nou.', task_twice:'Sarcina asta pornește deja.', task_project:'Alege întâi un proiect.',
     task_no_repo:'Folderul proiectului nu are Git, deci nu poate avea o copie separată.', task_copy:'Git nu a putut face copia separată: {err}',
     task_copy_ok:'„{name}” a pornit în copia lui, pe ramura {branch}.',
@@ -1426,13 +1445,21 @@ async function timelineModal(id, host){          // what the agent really did, f
     + (data.cut ? ' ' + rt('Evenimentele mai vechi nu apar aici.','Older events are not shown.') : '');
 }
 const REVIEW = {};                          // agent -> {notes, text}: kept if you close the window before sending
+function diffRows(x, path, notes){          // the changed lines of a file; notes: a click on a line writes about it
+  const say = !x.ok ? rt('Fișierul nu poate fi citit acum. Poate s-a schimbat între timp: deschide din nou fereastra.','This file cannot be read right now. It may have changed: open the window again.')
+    : x.hidden ? rt('Conținutul e ascuns: după nume, fișierul poate conține parole sau chei.','The content is hidden: by its name, the file may hold passwords or keys.')
+    : x.binary ? rt('Fișier care nu e text.','Not a text file.') : !x.rows.length ? rt('Conținutul nu s-a schimbat.','The content did not change.') : '';
+  return say ? `<p class="note">${say}</p>` : x.rows.map(([k, o, n, s], i) => k === '@' ? `<div class="dl at">${i ? '⋯ ' : ''}${esc(s)}</div>`
+    : `<div class="dl ${k === '+' ? 'add' : k === '-' ? 'del' : ''}" ${notes ? `data-i="${i}"` : 'style="cursor:auto"'}>${notes ? `<button aria-label="${rt('Observație la linia','Note on line')} ${n || o}">${n || o}</button>` : `<small>${n || o}</small>`}<i>${k}</i><span>${paintCode(s, path) || ' '}</span></div>`).join('')
+    + (x.cut ? `<p class="note">${rt('Fișierul e lung: vezi doar primele linii schimbate.','A long file: only the first changed lines are shown.')}</p>` : '');
+}
 async function reviewModal(id, at, host){         // what the agent changed, line by line, and your notes to it
   const a = DATA.projects.flatMap(p => p.agents).find(x => x.id === id);
   if (!a) return;
   const mem = REVIEW[id] = REVIEW[id] || {notes: [], text: ''};
   const ask = q => fetch('/api/review?' + new URLSearchParams({sid: id, ...q}), {cache:'no-store'}).then(r => r.json()).catch(() => ({ok:false}));
   const files = n => n + ' ' + (LANG === 'ro' ? (n === 1 ? 'fișier' : n % 100 > 19 || n && !(n % 100) ? 'de fișiere' : 'fișiere') : n === 1 ? 'file' : 'files');
-  const m = modal('🔍 ' + rt('Verifică munca','Check the work') + ' · ' + esc(a.title), `<div id="rw-ai"></div><div id="rw"><p class="note">${rt('Se citește…','Reading…')}</p></div>
+  const m = modal('🔍 ' + rt('Verifică munca','Check the work') + ' · ' + esc(a.title), `${host ? '' : `<button class="psec" id="rw-git" style="margin:0 0 10px">⑂ ${rt('Git: commit, trimitere, pull request','Git: commit, push, pull request')}</button>`}<div id="rw-ai"></div><div id="rw"><p class="note">${rt('Se citește…','Reading…')}</p></div>
     <div id="rw-notes"></div><textarea id="rw-text" rows="2" placeholder="${rt('Observații generale (opțional)','General notes (optional)')}">${esc(mem.text)}</textarea>
     <p class="note">${rt('Apasă pe o linie ca să scrii o observație despre ea. Toate pleacă într-un singur mesaj, care consumă tokeni ca orice mesaj.','Click a line to write a note about it. All of them go in one message, which uses tokens like any message.')}</p>`,
     async () => {
@@ -1445,6 +1472,7 @@ async function reviewModal(id, at, host){         // what the agent changed, lin
       if (r.ok){ delete REVIEW[id]; if (host){ host.replaceChildren(); reviewModal(id, at, host); } }
       return r;
     }, '📨 ' + rt('Trimite observațiile','Send the notes'), host);
+  if (!host) m.querySelector('#rw-git').onclick = () => gitModal({sid: id});
   const box = m.querySelector('#rw'), list = m.querySelector('#rw-notes'), general = m.querySelector('#rw-text');
   general.oninput = () => mem.text = general.value;
   const message = () => {
@@ -1518,12 +1546,7 @@ async function reviewModal(id, at, host){         // what the agent changed, lin
       out.dataset.done = 1;
       out.innerHTML = `<p class="note">${rt('Se citește…','Reading…')}</p>`;
       const x = await ask({folder: r.folder, file: f.path, ...(C ? {commit: C} : {})});
-      const say = !x.ok ? rt('Fișierul nu poate fi citit acum. Poate s-a schimbat între timp: deschide din nou fereastra.','This file cannot be read right now. It may have changed: open the window again.')
-        : x.hidden ? rt('Conținutul e ascuns: după nume, fișierul poate conține parole sau chei.','The content is hidden: by its name, the file may hold passwords or keys.')
-        : x.binary ? rt('Fișier care nu e text.','Not a text file.') : !x.rows.length ? rt('Conținutul nu s-a schimbat.','The content did not change.') : '';
-      out.innerHTML = say ? `<p class="note">${say}</p>` : x.rows.map(([k, o, n, s], i) => k === '@' ? `<div class="dl at">${i ? '⋯ ' : ''}${esc(s)}</div>`
-        : `<div class="dl ${k === '+' ? 'add' : k === '-' ? 'del' : ''}" data-i="${i}"><button aria-label="${rt('Observație la linia','Note on line')} ${n || o}">${n || o}</button><i>${k}</i><span>${paintCode(s, f.path) || ' '}</span></div>`).join('')
-        + (x.cut ? `<p class="note">${rt('Fișierul e lung: vezi doar primele linii schimbate.','A long file: only the first changed lines are shown.')}</p>` : '');
+      out.innerHTML = diffRows(x, f.path, true);
       out.onclick = e => {
         const row = e.target.closest('[data-i]');
         if (!row || String(getSelection())) return;        // selecting text to copy is not a click
@@ -2903,7 +2926,7 @@ function renderPanel(){
           : `<div class="usage-mini" style="margin:0 0 10px">🐝 ${rt('Fără sub-agenți','No sub-agents')}</div>`}`; })()}
       ${agentAccount(a).warn?'':quotaBars((DATA.profiles||[]).find(p=>p.name===a.profile))}
       ${aiReview(a)}
-      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}${window.openChat ? `<button class="send" id="chat-open" style="display:block;width:100%;margin:10px 0 2px">💬 ${rt('Deschide chatul','Open the chat')}</button>` : ''}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button> <button class="psec" id="rw-open" style="margin:8px 0 0">🔍 ${rt('Verifică munca: ce a schimbat','Check the work: what it changed')}</button>
+      ${a.asks ? '' : `<div class="act">${a.running?'<span class="on-dot"></span> ':''}${esc(activity(a))}</div>`}${window.openChat ? `<button class="send" id="chat-open" style="display:block;width:100%;margin:10px 0 2px">💬 ${rt('Deschide chatul','Open the chat')}</button>` : ''}<button class="psec" id="tl-open" style="margin:8px 0 0">🕒 ${rt('Cronologie: ce a făcut, pas cu pas','Timeline: what it did, step by step')}</button> <button class="psec" id="rw-open" style="margin:8px 0 0">🔍 ${rt('Verifică munca: ce a schimbat','Check the work: what it changed')}</button><button class="psec" id="git-open" style="margin:8px 0 0">⑂ ${rt('Git: commit, trimitere, pull request','Git: commit, push, pull request')}</button>
       ${(() => { const ci = compactInfo(a); if (!ci) return '';
         if (ci.k === 'running') return `<div class="act cmp">${t('cmp_running')}</div>`;
         if (ci.k === 'done') return `<div class="act cmp">✅ ${t('cmp_done', {pre: Math.round((ci.c.pre || 0) / 1000), post: Math.round(a.usage.context / 1000)})}</div>`;
@@ -2978,6 +3001,7 @@ function renderPanel(){
   if ($('#chat-open')) $('#chat-open').onclick = () => openChat(a.id);
   P.querySelector('#tl-open').onclick = () => timelineModal(a.id);
   P.querySelector('#rw-open').onclick = () => reviewModal(a.id);
+  P.querySelector('#git-open').onclick = () => gitModal({sid: a.id});
   P.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => {     // fills the box: you still press Send
     box.value = quickCommands()[b.dataset.quick][1]; DRAFT[a.id] = box.value; box.focus();
   });

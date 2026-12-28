@@ -6,9 +6,9 @@ window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, 
   el.innerHTML = `<aside class="d-list" aria-label="${L('Agenți','Agents')}"><div class="d-find">${i('search', 15)}<input type="search" autocomplete="off" aria-label="${L('Caută un agent','Find an agent')}" placeholder="${L('Caută un agent…','Find an agent…')}"></div><div class="d-rows"></div></aside>
     <section class="d-main"><header class="d-head"></header><nav class="d-tabs" role="tablist"></nav><div class="d-body"></div></section>`;
   const $$ = s => el.querySelector(s), body = $$('.d-body');
-  const TABS = ['chat', 'changes', 'files', 'steps'];
+  const TABS = ['chat', 'changes', 'git', 'files', 'steps'];
   let id = null, tab = 'chat', find = 0, panes = {}, busy = false, lang = LANG;
-  const names = () => ({chat: L('Conversație','Conversation'), changes: L('Modificări','Changes'), files: L('Fișiere','Files'), steps: L('Pași','Steps')});
+  const names = () => ({chat: L('Conversație','Conversation'), changes: L('Modificări','Changes'), git: 'Git', files: L('Fișiere','Files'), steps: L('Pași','Steps')});
   const put = (node, html) => {                           // only when it changed; the button you were on keeps the focus
     if (node._html === html) return;
     const at = node.contains(document.activeElement) ? document.activeElement.dataset.act : null, top = node.scrollTop;
@@ -40,7 +40,7 @@ window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, 
       ${tag(a)}<div class="d-do">${mine?.state === 'review' ? button('task-done:' + mine.id, i('check') + L('Sarcină finalizată','Task done'), 's-primary', mine.title) : ''}${DATA.remote || a.wsl ? '' : button('desk-term', i('terminal') + (a.running && a.mode === 'terminal' ? L('Arată fereastra','Show window') : 'Terminal'), 's-button', L('Deschide-l într-o fereastră de terminal','Open it in a terminal window'))}
       ${a.running && !a.wsl && (a.engine === 'claude' || !a.engine || a.mode === 'background') ? button('desk-sleep', i('moon') + L('Culcă','Sleep'), 's-button', L('Oprește-l până îi scrii din nou. Conversația rămâne.','Stop it until you write again. The conversation stays.')) : ''}
       ${button('desk-more', i('sliders') + L('Setări','Settings'), 's-button', L('Model, cont, mutare, consum, detalii','Model, account, move, usage, details'))}</div>`);
-    put($$('.d-tabs'), TABS.map((k, n) => `<button role="tab" data-act="desk-tab:${k}" aria-selected="${k === tab}" title="Alt+${n + 1}" class="${k === tab ? 'chosen' : ''}">${i({chat: 'chat', changes: 'diff', files: 'folder', steps: 'clock'}[k], 15)}${names()[k]}</button>`).join(''));
+    put($$('.d-tabs'), TABS.map((k, n) => `<button role="tab" data-act="desk-tab:${k}" aria-selected="${k === tab}" title="Alt+${n + 1}" class="${k === tab ? 'chosen' : ''}">${i({chat: 'chat', changes: 'diff', git: 'branch', files: 'folder', steps: 'clock'}[k], 15)}${names()[k]}</button>`).join(''));
   }
 
   function show(){
@@ -51,6 +51,7 @@ window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, 
       body.appendChild(pane);
       if (tab === 'chat'){ openChat(id, find, pane); find = 0; }
       else if (tab === 'changes') reviewModal(id, undefined, pane);
+      else if (tab === 'git'){ pane.classList.add('git'); gitPane(pane, {sid: id}); }
       else if (tab === 'steps') timelineModal(id, pane);
       else filesPane(pane, id);
     }

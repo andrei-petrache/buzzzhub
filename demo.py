@@ -204,6 +204,26 @@ def git():
         repo("main", True, ["ops", "review"], [], 0, [commit("7aa0d52", 90000, "Checkout: new address form")])]}
 
 
+def repo(q):
+    """The made-up repository of the Git page."""
+    r, me = git()["repos"][0], review({})["repos"][0]
+    if "sid" in q:
+        return {"ok": True, "repos": [{k: r[k] for k in ("folder", "name", "branch", "main")}]}
+    if "file" in q:
+        return review(q)
+    if "commit" in q:
+        return {"ok": True, "files": me["files"][:1]}
+    if "hub" in q:
+        return {"ok": True, "github": "example/online-shop", "gh": "ok", "seen": "private", "base": "main", "pr": None}
+    files = [dict(f, stamp="1") for f in me["files"]] + [dict(me["files"][1], path=".env.local", hidden=True, stamp="1")]
+    return {"ok": True, "folder": r["folder"], "name": r["name"], "main": False, "branch": r["branch"], "head": "4be1c07", "doing": "", "conflicts": 0,
+            "files": files, "total": len(files), "last": r["commits"], "who": "You <you@example.com>", "base": "main", "agents": ["backend"],
+            "remote": {"name": "origin", "url": "https://github.com/example/online-shop.git", "github": "example/online-shop", "there": "91d2f3a", "behind": 0,
+                       "ahead": len(r["commits"]), "commits": r["commits"], "files": 3, "secret": []},
+            "back": {"home": "C:/work/online-shop", "into": "main", "n": len(r["commits"]), "commits": r["commits"], "copy": True, "busy": ["ops"],
+                     "left": [".env", "node_modules/"], "left_n": 2, "leads": False}}
+
+
 def btw(sid):
     """Two made-up side questions, one still open."""
     now = time.time()

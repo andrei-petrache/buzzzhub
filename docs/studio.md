@@ -21,6 +21,7 @@ Evaluarea este o inspecție a interfeței și a fluxurilor din cod. Nu am măsur
 2. Verifică blocajele și consumul. La o posibilă suprapunere de editări, compară căile complete. Detectorul folosește dosarul de lucru și numele raportat al fișierului. Două fișiere diferite pot avea același nume.
 3. Creează o sarcină direct sau pregătește o întrebare pentru Ollama. Poți ajusta textul înainte de trimitere.
 4. Pe tabloul de sarcini apasă **Pornește** și alege cine primește sarcina: un agent nou în folderul proiectului, un agent nou într-o copie separată (cu ramura lui) sau un agent pe care îl ai. Poți schimba textul înainte. Când agentul termină, sarcina trece singură la „De verificat”. Tu verifici și apeși **Finalizat**.
+   În fila **Git** a agentului faci commit, trimiți pe server și deschizi un pull request. Înainte de trimitere vezi exact ce pleacă și unde. Tot de acolo aduci o copie separată în ramura proiectului și apoi o ștergi.
 5. Pentru harta mesajelor, atelier și rapoarte detaliate, deschide interfața clasică.
 
 ## Limite și verificări

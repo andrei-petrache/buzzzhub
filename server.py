@@ -2667,6 +2667,63 @@ def project_git(name):
     return {"ok": True, "repos": gitinfo.project([_with_dirs(a, edits) for a in list(_latest.values()) if a["project"] == name])}
 
 
+def _agent_place(sid, a):
+    """The folders where an agent works now, and the repositories among them."""
+    cfg = load_config()                                 # where it works now, even if the folder has moved meanwhile
+    b = _with_dirs(a, _edits()) if a.get("wsl") else dict(a, cwd=_there(cfg.get("start_in", {}).get(sid), a.get("cwd"), a.get("cwd_start")), dirs=[
+        d for d in map(_there, _with_dirs(a, _edits())["dirs"]) if d])
+    repos = gitinfo.project([b])
+    found = browse.roots(sid, b, repos)
+    home = None if found or a.get("wsl") or a["project"] == OTHER else project_folder(a["project"], cfg)[0]      # it began in your home folder: its project's own
+    if home and (home := _there(str(home))):
+        b = dict(b, cwd=home, dirs=[])
+        repos = gitinfo.project([b])
+        found = browse.roots(sid, b, repos)
+    at = {r["folder"] for r in found}
+    return found, [r for r in repos if r["folder"] in at]
+
+
+def _at_work_in(folder):
+    """The agents that run in this folder now, without those in the separate copies kept inside it."""
+    at = os.path.normcase(os.path.normpath(folder)) + os.sep
+    copies = at + os.path.normcase(os.path.normpath(gitwork.HOLD)) + os.sep
+    here = lambda c: (os.path.normcase(os.path.normpath(c)) + os.sep).startswith(at)
+    apart = lambda c: (os.path.normcase(os.path.normpath(c)) + os.sep).startswith(copies)
+    return [a["title"] for a in list(_latest.values()) if a["running"] and not a.get("wsl")
+            and any(here(c) and not apart(c) for c in (a.get("cwd"), a.get("cwd_start")) if c)]
+
+
+def repo_look(q):
+    """For the Git page: the repositories of an agent, one repository, what changed in it, or what GitHub says about it."""
+    sid, folder, path, cid = (q.get(k, [""])[0] for k in ("sid", "folder", "file", "commit"))
+    if sid:
+        a = _latest.get(sid)
+        return {"ok": bool(a), "repos": [{k: r[k] for k in ("folder", "name", "branch", "main")} for r in _agent_place(sid, a)[1]] if a else []}
+    if folder not in gitinfo.seen:
+        return {"ok": False}
+    if path:
+        got = review.diff("", folder, path, cid)
+        return dict(got, ok=True) if got else {"ok": False}
+    if cid:
+        got = review.commit("", folder, cid, {})
+        return {"ok": got is not None, "files": got or []}
+    if "hub" in q:
+        return gitwork.hub(folder)
+    got = gitwork.state(folder)
+    if got and got.get("back"):
+        got["back"]["busy"] = _at_work_in(got["back"]["home"])
+        if got["back"]["copy"]:
+            names, leads = gitwork.left(folder)
+            got["back"].update(left=names[:12], left_n=len(names), leads=leads)
+    return dict(got, ok=True, agents=_at_work_in(folder)) if got else {"ok": False}
+
+
+def repo_act(d):
+    if d["op"] == "git_remove" and (who := _at_work_in(str(d.get("folder") or "?"))):
+        return False, "git_inuse", {"who": ", ".join(who[:4])}
+    return gitwork.act(d)
+
+
 def agent_files(q):
     """The folders of an agent, the files of one of them, or what is in one file."""
     sid, folder, path = (q.get(k, [""])[0] for k in ("sid", "folder", "file"))
@@ -2674,14 +2731,7 @@ def agent_files(q):
     if not a:
         return {"ok": False}
     if not folder:
-        cfg = load_config()                             # where it works now, even if the folder has moved meanwhile
-        b = _with_dirs(a, _edits()) if a.get("wsl") else dict(a, cwd=_there(cfg.get("start_in", {}).get(sid), a.get("cwd"), a.get("cwd_start")), dirs=[
-            d for d in map(_there, _with_dirs(a, _edits())["dirs"]) if d])
-        found = browse.roots(sid, b, gitinfo.project([b]))
-        home = None if found or a.get("wsl") or a["project"] == OTHER else project_folder(a["project"], cfg)[0]      # it began in your home folder: its project's own
-        if home and (home := _there(str(home))):
-            found = browse.roots(sid, dict(b, cwd=home, dirs=[]), gitinfo.project([dict(b, cwd=home, dirs=[])]))
-        return {"ok": True, "roots": found}
+        return {"ok": True, "roots": _agent_place(sid, a)[0]}
     got = browse.look(sid, folder, path) if path else browse.files(sid, folder)
     return dict(got, ok=True) if got else {"ok": False}
 
@@ -3278,7 +3328,7 @@ class H(BaseHTTPRequestHandler):
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
         if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css",
-                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/board.js", "/sw.js"):
+                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/board.js", "/repo.js", "/sw.js"):
             name = self.path.split("?")[0][1:]
             return self._send((HERE / name).read_bytes(),
                               ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
@@ -3320,6 +3370,12 @@ class H(BaseHTTPRequestHandler):
                 import demo
                 return self._json(demo.engines())
             return self._json({"ok": True, "engines": [dict(x, commands=engine_commands(x["id"])) for x in engines.listing(True)]})
+        if self.path.startswith("/api/repo?"):
+            q = parse_qs(self.path.split("?", 1)[1])
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.repo(q))
+            return self._json(repo_look(q))
         if self.path.startswith("/api/task?"):
             if "--demo" in sys.argv:
                 import demo
@@ -3598,6 +3654,10 @@ class H(BaseHTTPRequestHandler):
                     d["background"] = True
                 return self._result(agent_new(d, str(d.get("lang", "en")), window=not self.remote,
                                               accept=str(d.get("trust") or "") if self.remote else ""))
+            if op in gitwork.OPS:
+                if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                return self._result(repo_act(d))
             if op == "task_start":
                 if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
                     return self.send_error(403)

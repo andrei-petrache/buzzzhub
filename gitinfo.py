@@ -11,6 +11,7 @@ from pathlib import Path
 KEEP = 15                   # s: the same answer is given again
 FOLDERS, REPOS = 40, 8      # looked at for one project
 _cache = {}
+seen = {}                   # folder -> its .git: only a repository that was listed can be opened or changed (gitwork.py)
 _lock = threading.Lock()
 
 
@@ -88,6 +89,7 @@ def _repo(top, common):
             continue
         files.append([x[:2].strip(), x[3:]])
         skip = x[0] in "RC"
+    seen[top] = common
     ahead, behind = (re.search(w + r" (\d+)", head) for w in ("ahead", "behind"))
     log = _git(top, "log", "-6", "--format=%h%x1f%ct%x1f%s") or ""
     name = Path(common).parent.name if os.path.basename(common) == ".git" else Path(top).name

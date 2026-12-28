@@ -23,7 +23,7 @@ function startStudio(){
     stack:'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
     play:'M7 4l13 8-13 8z', stop:'M5 5h14v14H5z',
     terminal:'M3 4h18v16H3z M7 9l3 3-3 3 M12 15h5', moon:'M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z',
-    sliders:'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4', diff:'M6 3h9l4 4v14H6z M12.5 9v6 M9.5 12h6 M9.5 18h6',
+    sliders:'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4', branch:'M7 4v16 M7 15c0-5 10-2 10-8 M17 4v3 M5 4h4 M15 4h4 M5 20h4', diff:'M6 3h9l4 4v14H6z M12.5 9v6 M9.5 12h6 M9.5 18h6',
     file:'M6 3h8l5 5v13H6z M14 3v5h5', copy:'M9 9h11v11H9z M5 15H4V4h11v1'
   };
   const i=(name,size=17)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
@@ -90,12 +90,12 @@ function startStudio(){
     }
     if(!g.repos)return `<section class="s-card">${head('Git')}${empty(L('Se citește…','Reading…'))}</section>`;
     if(!g.repos.length)return '';
-    return `<section class="s-card">${head('Git')}${g.repos.map(r=>`<details class="s-repo" data-keep="${e(r.folder)}" ${g.open?.has(r.folder)?'open':''}><summary>
+    return `<section class="s-card">${head('Git')}${g.repos.map((r,k)=>`<details class="s-repo" data-keep="${e(r.folder)}" ${g.open?.has(r.folder)?'open':''}><summary>
         <span class="s-copy"><b>${e(r.name)}${r.main?'':' · worktree'}</b><small>${e(r.branch)}${r.agents.length?' · '+e(r.agents.slice(0,3).join(', '))+(r.agents.length>3?' +'+(r.agents.length-3):''):''}</small></span>
         ${r.conflicts?`<span class="s-tag stuck">${r.conflicts} ${L('conflicte','conflicts')}</span>`:''}<span class="s-tag ${r.changed?'asks':''}">${r.changed?r.changed+' '+L(r.changed===1?'fișier nesalvat în Git':'fișiere nesalvate în Git',r.changed===1?'uncommitted file':'uncommitted files'):L('curat','clean')}</span>
         ${r.ahead?`<span class="s-tag working">↑ ${r.ahead}</span>`:''}${r.behind?`<span class="s-tag stuck">↓ ${r.behind}</span>`:''}</summary>
         ${r.files.length?`<pre>${r.files.map(([s,f])=>e(s.padEnd(3)+f)).join('\n')}${r.changed>r.files.length?'\n… +'+(r.changed-r.files.length):''}</pre>`:''}
-        ${r.commits.map(c=>`<div class="s-commit"><code>${e(c.id)}</code><span>${e(c.text)}</span><small>${ago(DATA.now-c.t)}</small></div>`).join('')}</details>`).join('')}
+        ${r.commits.map(c=>`<div class="s-commit"><code>${e(c.id)}</code><span>${e(c.text)}</span><small>${ago(DATA.now-c.t)}</small></div>`).join('')}${button('repo:'+k,i('branch',14)+L('Commit, trimitere, pull request','Commit, push, pull request'),'s-button')}</details>`).join('')}
       <p class="s-foot">↑ ${L('netrimise pe server','not pushed')} · ↓ ${L('de adus; doar ce știe Git local, fără să întrebe serverul','to pull; only what the local Git knows, the server is not asked')}</p></section>`;
   }
   function issues(list){
@@ -476,6 +476,7 @@ function startStudio(){
     if(key.startsWith('desk-'))return desk.act(key,arg);
     if(key==='subs'){opened.has(arg)?opened.delete(arg):opened.add(arg);return paint();}
     if(key==='allsubs'){PSECS.add('subs');openAgent(arg);if(page!=='agent')closeChat();SEL=arg;LASTRES=null;pushLayer();return renderPanel();}
+    if(key==='repo'){const r=gits[PROJ]?.repos?.[arg];return r&&gitModal({folder:r.folder});}
     if(key==='new'||key==='task'||key.startsWith('task-')||key.startsWith('board-'))return board.act(key,arg);
     if(key==='lang')return setLang(LANG==='en'?'ro':'en');
     if(key==='theme'){root.dataset.studio=root.dataset.studio==='dark'?'light':'dark';store.set('studioMode',root.dataset.studio);return;}
