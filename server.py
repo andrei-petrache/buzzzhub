@@ -60,6 +60,7 @@ import asks  # noqa: E402
 import trust  # noqa: E402
 import timeline  # noqa: E402
 import gitinfo  # noqa: E402
+import gitwork  # noqa: E402
 import review  # noqa: E402
 import browse  # noqa: E402
 import reviews  # noqa: E402
@@ -2262,6 +2263,7 @@ def manage_project(op, d):
         save_config(cfg)
         if p["name"] != old:
             spent.rename(old, p["name"])
+            board.renamed(old, p["name"])
         return True, "proj_saved", {"name": p["name"]}
     if op == "proj_delete":
         projects.remove(cur)
@@ -2287,6 +2289,7 @@ def manage_project(op, d):
         projects.remove(cur)
         save_config(cfg)
         spent.rename(old, into)
+        board.renamed(old, into)
         return True, "proj_merged", {"name": old, "into": into}
     return False, "not_found", {}
 
@@ -2468,6 +2471,69 @@ def agent_new(d, lang="en", window=True, accept=""):
     if home and not ok:                              # raw client output may name the profile's folder
         params = {k: "" if k in ("out", "err") else v for k, v in params.items()}
     return ok, code, params
+
+
+# ---------------------------------------------------------------- a task from the board, given to an agent
+_giving, _giving_lock = set(), threading.Lock()
+
+
+def task_place(project):
+    """Where an agent of this project would begin, and whether it can have a separate copy."""
+    cfg = load_config()
+    if project not in [p["name"] for p in cfg.get("projects", [])]:
+        return {"ok": False}
+    folder, new = project_folder(project, cfg)
+    return {"ok": True, "folder": str(folder), "new": new and not folder.is_dir(), "git": gitwork.place(folder) if folder.is_dir() else None}
+
+
+def give_task(d, lang="en", window=True, accept=""):
+    """d: {id, revision, where: "new" | "copy" | "agent", agent, project, text, engine, account, model, effort}."""
+    task = board.get(str(d.get("id") or ""))
+    if not task or task["revision"] != d.get("revision"):
+        return False, "task_changed", {}
+    text = str(d.get("text") or "").strip() or "\n\n".join(filter(None, (task["title"], task["body"])))
+    with _giving_lock:                                  # two presses must not start two agents
+        if task["id"] in _giving:
+            return False, "task_twice", {}
+        _giving.add(task["id"])
+    try:
+        return _give_task(d, task, text, lang, window, accept)
+    finally:
+        _giving.discard(task["id"])
+
+
+def _give_task(d, task, text, lang, window, accept):
+    where, sent = d.get("where"), time.time()
+    if where == "agent":
+        a = _latest.get(str(d.get("agent") or ""))
+        if not a:
+            return False, "not_found", {}
+        ok, code, params = send(a["id"], text, lang)
+        if ok:
+            now = (load_config().get("copied") or {}).get(a["id"], a["id"])      # it may go on under another id
+            board.given(task["id"], now, sent)
+        return ok, code, params
+    if where not in ("new", "copy"):
+        return False, "not_found", {}
+    cfg, project = load_config(), str(d.get("project") or task["project"])
+    if project not in [p["name"] for p in cfg.get("projects", [])]:
+        return False, "task_project", {}
+    names = {a["title"].casefold() for a in list(_latest.values())}
+    base = short(task["title"], 56)
+    name = next(n for n in [base, *(f"{base} {k}" for k in range(2, 1000))] if n.casefold() not in names)
+    new, copy, branch = {k: d.get(k) for k in ("engine", "account", "model", "effort")}, None, ""
+    if where == "copy":
+        folder, copy, branch = gitwork.make(project_folder(project, cfg)[0], task["title"])
+        if not folder:
+            return False, "task_no_repo" if copy == "no_repo" else "task_copy", {"err": short(copy, 200)}
+        new["folder"] = folder
+    ok, code, params = agent_new(dict(new, name=name, project=project, text=text, background=True), lang, window, accept)
+    if not ok:
+        if copy:
+            gitwork.undo(Path(copy).parents[2], copy, branch)
+        return ok, code, params
+    board.given(task["id"], params.get("id") or "", sent, branch)
+    return True, "task_copy_ok" if branch and code == "agent_bg" else code, dict(params, branch=branch)
 
 
 def _transcript(sid):
@@ -3228,7 +3294,6 @@ class H(BaseHTTPRequestHandler):
             q = dict(re.findall(r"(from|to)=(\d+(?:\.\d+)?)", self.path))
             rng = usage_range(float(q.get("from", 0)), float(q.get("to", 0)), time.time())
             out = state(float(m.group(1)) if m else 3, rng)
-            out["tasks"] = board.read()
             out["automation"] = automation.snapshot()
             out["mcp"] = mcp_manager.snapshot()
             out["profiles"] = routing.options()
@@ -3240,6 +3305,7 @@ class H(BaseHTTPRequestHandler):
             out["asks"] = asks.snapshot()
             out["ask_windows"] = all(asks.installed(h) for h in [moving.MAIN] + moving.homes())
             asks.mark(a for p in out.get("projects", []) for a in p.get("agents", []))
+            out["tasks"] = board.follow([a for p in out.get("projects", []) for a in p.get("agents", [])], out.get("copied"))
             out["started"] = STARTED
             if self.remote:
                 out["remote"] = True                # the page hides what a phone may not do
@@ -3254,6 +3320,11 @@ class H(BaseHTTPRequestHandler):
                 import demo
                 return self._json(demo.engines())
             return self._json({"ok": True, "engines": [dict(x, commands=engine_commands(x["id"])) for x in engines.listing(True)]})
+        if self.path.startswith("/api/task?"):
+            if "--demo" in sys.argv:
+                import demo
+                return self._json(demo.place())
+            return self._json(task_place(parse_qs(self.path.split("?", 1)[1]).get("project", [""])[0]))
         if self.path.startswith("/api/btw?"):
             sid = parse_qs(self.path.split("?", 1)[1]).get("sid", [""])[0]
             if not re.fullmatch(r"[0-9a-f-]{36}", sid):
@@ -3526,6 +3597,11 @@ class H(BaseHTTPRequestHandler):
                 if self.remote:                     # nobody is at the computer to see a window
                     d["background"] = True
                 return self._result(agent_new(d, str(d.get("lang", "en")), window=not self.remote,
+                                              accept=str(d.get("trust") or "") if self.remote else ""))
+            if op == "task_start":
+                if self.headers.get("Origin") is None or self.headers.get_content_type() != "application/json":
+                    return self.send_error(403)
+                return self._result(give_task(d, str(d.get("lang", "en")), window=not self.remote,
                                               accept=str(d.get("trust") or "") if self.remote else ""))
             sid = str(d.get("id", ""))
             if not re.fullmatch(r"[0-9a-f-]{36}", sid):
