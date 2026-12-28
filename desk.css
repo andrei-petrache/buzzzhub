@@ -28,7 +28,7 @@ pre .add{color:#3d9a5b}pre .del{color:#e46565}
 .d-main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .d-head{display:flex;align-items:center;gap:13px;padding:14px 22px 10px;min-width:0;position:static;background:none;border:0}
 .d-name{flex:1;min-width:0}.d-name h1{font-size:17px;font-weight:640;letter-spacing:-.3px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.d-name p{margin:2px 0 0;font-size:12px;color:var(--muted);display:flex;overflow:hidden;white-space:nowrap}.d-name p span+span::before{content:"·";margin:0 7px}
+.d-name p{margin:2px 0 0;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;line-height:1.45;white-space:nowrap}.d-name p span:not(:last-child)::after{content:"·";margin:0 7px}
 .d-do{display:flex;gap:7px}#studio .d-do .s-button{padding:7px 11px;font-size:12.5px}
 .d-tabs{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid var(--line);flex:none}
 #studio .d-tabs button{padding:9px 11px 10px;font-size:13px;color:var(--muted);border-radius:8px 8px 0 0;gap:7px;position:relative}
@@ -78,7 +78,10 @@ pre .add{color:#3d9a5b}pre .del{color:#e46565}
 
 /* the settings of the agent, opened from its page: the conversation is already there */
 body.at-desk .panel :is(#chat-open,.compose>textarea,.compose .hint,.quick,#send,#term,#sleep,#tl-open,#rw-open,#git-open),body.at-desk .panel h4:has(+.compose){display:none!important}
-@media(max-width:1240px){#desk{grid-template-columns:232px minmax(0,1fr)}.d-files{grid-template-columns:220px minmax(0,1fr)}#studio .d-do .s-button{font-size:0;gap:0}.d-head .s-tag{display:none}}
+@media(max-width:1440px){#studio .d-do .s-button{font-size:0;gap:0}}
+@media(max-width:1240px){#desk{grid-template-columns:232px minmax(0,1fr)}.d-files{grid-template-columns:220px minmax(0,1fr)}.d-head .s-tag{display:none}}
+/* above the page, not over the message box or the bar of actions */
+:root[data-studio] .toast{top:12px;bottom:auto}
 @media(max-width:1040px){#desk{left:0}}
 @media(max-width:860px){#desk{grid-template-columns:minmax(0,1fr)}.d-list{display:none}}
 #studio .d-task{display:flex;align-items:center;gap:7px;min-width:0;max-width:260px;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:6px 11px}

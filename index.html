@@ -593,7 +593,7 @@ en: {
   trash_from:'from {p} · deleted {a}',
   moved_h:'Moved to another account ({n})', moved_sub:'Hidden from the list: the agent goes on, with the same name, on the new account.',
   moved_from:'from {p} · moved to {to} {a}', moved_show:'👁️ Show in the list',
-  ago_s:'{n}s ago', ago_m:'{n} min ago', ago_h:'{n} h ago', ago_d:'{n} days ago',
+  ago_s:'{n}s ago', ago_m:'{n} min ago', ago_h:'{n} h ago', ago_d1:'1 day ago', ago_d:'{n} days ago', ago_dd:'{n} days ago',
   robot:'🤖 dev robot · writes {l}', hobby:'hobby',
   animals:{cat:'cat', fox:'fox', bear:'bear', bunny:'bunny', frog:'frog', panda:'panda', owl:'owl', penguin:'penguin', dog:'puppy', hamster:'hamster'},
   hobbies:{headphones:'music', coffee:'coffee', laptop:'code', gamepad:'games', book:'reading', beret:'painting', chef:'cooking',
@@ -829,7 +829,7 @@ ro: {
   trash_from:'din {p} · șters {a}',
   moved_h:'Mutați pe alt cont ({n})', moved_sub:'Ascunși din listă: agentul continuă, cu același nume, pe contul nou.',
   moved_from:'din {p} · mutat pe {to} {a}', moved_show:'👁️ Arată în listă',
-  ago_s:'acum {n}s', ago_m:'acum {n} min', ago_h:'acum {n} h', ago_d:'acum {n} zile',
+  ago_s:'acum {n}s', ago_m:'acum {n} min', ago_h:'acum {n} h', ago_d1:'acum o zi', ago_d:'acum {n} zile', ago_dd:'acum {n} de zile',
   robot:'🤖 roboțel · scrie în {l}', hobby:'pasiune',
   animals:{cat:'pisică', fox:'vulpe', bear:'urs', bunny:'iepuraș', frog:'broscuță', panda:'panda', owl:'bufniță', penguin:'pinguin', dog:'cățel', hamster:'hamster'},
   hobbies:{headphones:'muzică', coffee:'cafea', laptop:'cod', gamepad:'jocuri', book:'citit', beret:'pictură', chef:'gătit',
@@ -1008,7 +1008,8 @@ function ago(sec){
   if (sec < 60) return t('ago_s', {n: Math.max(1, Math.round(sec))});
   if (sec < 3600) return t('ago_m', {n: Math.round(sec/60)});
   if (sec < 86400) return t('ago_h', {n: Math.round(sec/3600)});
-  return t('ago_d', {n: Math.round(sec/86400)});
+  const d = Math.round(sec/86400);
+  return d === 1 ? t('ago_d1') : t(d % 100 > 19 || d % 100 === 0 ? 'ago_dd' : 'ago_d', {n: d});
 }
 const hhmm = ts => ts ? new Date(ts).toLocaleTimeString(LANG === 'ro' ? 'ro-RO' : 'en-GB', {hour:'2-digit', minute:'2-digit'}) : '';
 const toolText = (tool, text) => `${I18N[LANG].verbs[tool] || tool} ${text || ''}`.trim();

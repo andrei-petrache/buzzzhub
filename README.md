@@ -61,8 +61,17 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 <p align="center"><img src="docs/usage.png" alt="The usage tab: tokens per hour, per agent and per model, context size per message, and suggestions"></p>
 <p align="center"><i>📊 Usage: tokens and API-equivalent cost per project and agent, live per hour, how big each agent's context is, and local suggestions to spend fewer tokens.</i></p>
 
-<p align="center"><img src="docs/agents.png" alt="A project's agents: who is working, who is waiting, who needs approval, plus the details panel"></p>
-<p align="center"><i>The agents of a project (here as animals with hobbies), each with its status. The side panel shows what the agent is doing; you can write to it, open it in a terminal, change its model and effort, give it a <b>BUZZ!</b> or put it to sleep.</i></p>
+<p align="center"><img src="docs/agents.png" alt="The Agents page: agents grouped by who needs you, pinned and working, with a search, an order and buttons to pin or archive one"></p>
+<p align="center"><i>Your agents, grouped by what they need from you. Pin the ones you use, archive the ones you do not, or select several at once.</i></p>
+
+<p align="center"><img src="docs/agent.png" alt="The page of one agent: the other agents beside it, its conversation, and tabs for changes, Git, files and steps"></p>
+<p align="center"><i>The page of an agent: its conversation, what it changed, Git, the files of its folder and its steps.</i></p>
+
+<p align="center"><img src="docs/tasks.png" alt="The task board: to do, in progress, review and done, each task with its agent and a Start button"></p>
+<p align="center"><i>Tasks: press Start and an agent takes it, in the project folder or in a separate copy with its own branch. A card moves to Review by itself when the agent is done.</i></p>
+
+<p align="center"><img src="docs/git.png" alt="The Git tab: files that are not committed, a commit message, and commits that are not pushed yet"></p>
+<p align="center"><i>Git: tick the files, commit, then push or open a pull request after you see exactly what leaves and where it goes.</i></p>
 
 <p align="center"><img src="docs/links.png" alt="The links map: who wrote to whom and how many messages"></p>
 <p align="center"><i>The links map (here with dev robots and the night theme): arrows show who wrote to whom, their thickness how many messages there were.</i></p>

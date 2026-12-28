@@ -2,7 +2,7 @@
 
 What changed in each version of BuzzzHub. The newest version is at the top.
 
-## Unreleased
+## 0.9.0 (2026-12-28): Studio, from task to pull request
 
 - **A page for each agent.** On a wide screen, an agent in Studio now opens on its own page instead of a side panel: the other agents beside it (who needs you, who works, who has a new answer), and tabs for its **Conversation**, **Changes**, **Files** and **Steps**. The model, the account, moving and usage are under **Settings**. The browser's Back button and a reload keep your place; `Alt+↑ / ↓` goes to the next agent, `Alt+1…4` changes the tab, and `Ctrl+K` now works while you write too. On a narrow screen an agent opens as a conversation.
 - **✅ Tasks that start agents.** Press Start on a task and choose each time: a new agent in the project folder, a new agent in a separate copy of the repository (its own Git worktree and branch, so agents do not get in each other's way), or an agent you already have. The card shows what its agent does now; the task moves to Review by itself when the agent has finished, with its last words and a button for its changes. Drag cards between columns, delete tasks. Also from the phone. The Inbox no longer asks whether a stopped agent's task is done.
@@ -10,25 +10,28 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 - **📌 A better list of agents.** Agents are grouped by what they need from you: who waits for you, pinned, at work, new answers, the others. Search by name, project, model, account or branch, or put them in order by time, name, tokens or context. **Pin** an agent to the top; **archive** one that is in the way, and it comes back by itself when it works again, needs you or says something new. **Select several** to pin, archive, put to sleep or move to another project at once. Computer and phone show the same pins and archive.
 - **📁 Files.** See the files of the folder where an agent works, without leaving BuzzzHub: a tree, a search, coloured code, pictures. Click a line number to put that line in your message. Only to look at: nothing can be changed there, files that Git ignores are left out, and what is in files with passwords or keys is not shown.
 - **Coloured code** in conversations, changes and files, with a Copy button on code blocks.
-- **n8n and Telegram** cards show only while n8n runs. Options → Show n8n and Telegram brings them back.
-- **Trust from the chat.** When a message sent from the phone is refused because the account does not trust the folder, the button to trust it is now in the conversation as well.
-- Fixed: the conversation stays at its end when pictures finish loading.
-- Fixed: `Alt+5` opens the last tab of an agent, now that there are five.
-- Fixed: the page's app manifest and icon were missing on the computer, so the browser could not keep BuzzzHub as an app.
 - **👤 AI accounts** is now a profile of everything you use, one card per account: email, plan (with its size, such as Max 5x), the 5-hour and weekly limits with the time left until each reset, a model's own weekly limit, when you subscribed, and how much its agents used. Write the price and a payment date once and it shows the next payment and what you pay a month in total. For Claude the next payment is estimated until you write it. The data comes from the official programs, with no tokens. OpenCode, Gemini CLI, Qwen Code and GitHub Copilot have a card too, filled in by you.
 - **ChatGPT limits are read every few minutes**, as for Claude, not only after a Codex session. Plans with one 30-day limit now show it.
-- **🔀 Move** says in the question how many tokens the new account will load.
-- **🔀 Move an agent from the phone** to another account or program (ⓘ in its chat → 🔀 Move), as on the computer. It goes on in the background, with no window. If the other account does not trust the folder yet, nothing is stopped or moved until you say so. An agent that was started in your home folder, where Claude starts nothing in the background, moves with its whole conversation too: it goes on in the folder of its project.
-- **Folders that moved.** If the folder of an old agent is gone (you moved it, or unplugged its disk), tell BuzzzHub the new place in `moved_folders` in `config.json`, and the agent continues there.
-- **🎤 Dictation on the phone** no longer stops at the first pause: it listens until you tap 🎤 again or send, starts again by itself if the browser stops or hangs, and does not lose the last words. A new RO / EN button chooses the language you speak.
-- **🔊 Listen to the progress.** In an agent's chat, 🔊 Listen plays how it stands, what it waits for and its last answer; on the Overview, the Inbox and Agents, who waits for you, who works and who finished. No tokens: a voice of Windows makes the sound on your computer. On a phone it should also go on with the screen off, or through the car.
 - **🧮 Tokens per project.** A project's overview shows what it used today, in 7 days, this month and in total, by day, week or month, and its biggest agents; the Usage page puts all projects side by side. An agent moved to another account or folder counts once, and the numbers stay after Claude Code deletes old transcripts.
-- **📁 A new project gets its own folder.** When you start an agent in a project and leave the folder empty, it works where the other agents of the project do; for the first one BuzzzHub makes a folder named after the project (`projects_dir` in `config.json`). From the phone, a missing first request is now said clearly.
 - **💬 Side questions.** In the chat of a Claude Code or Codex agent, 💬 Ask aside (or `/btw …` in the message box) asks about its work without interrupting it and without adding to its conversation. BuzzzHub keeps the questions and answers of each agent, also for the phone.
+- **🔊 Listen to the progress.** In an agent's chat, 🔊 Listen plays how it stands, what it waits for and its last answer; on the Overview, the Inbox and Agents, who waits for you, who works and who finished. No tokens: a voice of Windows makes the sound on your computer. On a phone it should also go on with the screen off, or through the car.
+- **🔀 Move an agent from the phone** to another account or program (ⓘ in its chat → 🔀 Move), as on the computer. It goes on in the background, with no window. If the other account does not trust the folder yet, nothing is stopped or moved until you say so. An agent that was started in your home folder, where Claude starts nothing in the background, moves with its whole conversation too: it goes on in the folder of its project.
+- **🔀 Move** says in the question how many tokens the new account will load.
 - **🔓 Trust a folder from the phone.** Claude Code starts in the background only in folders you trusted, separately for each account, and until now you could say so only at the computer. When you start or move an agent from the phone, BuzzzHub shows the folder and the account and asks you; **I trust it, go on** saves the answer in that account's `.claude.json` and goes on. Only a paired phone can do it, never an agent, and never for your home folder.
-- Fixed: a new agent of a project whose agents were started in the home folder got that folder too, where Claude does not start in the background.
-- Fixed: with two pages open at once (the computer and the phone), reading the usage could fail now and then.
-- Fixed: in the demo, moving an agent to another project was written to your real settings.
+- **Trust from the chat.** When a message sent from the phone is refused because the account does not trust the folder, the button to trust it is now in the conversation as well.
+- **🎤 Dictation on the phone** no longer stops at the first pause: it listens until you tap 🎤 again or send, starts again by itself if the browser stops or hangs, and does not lose the last words. A new RO / EN button chooses the language you speak.
+- **📁 A new project gets its own folder.** When you start an agent in a project and leave the folder empty, it works where the other agents of the project do; for the first one BuzzzHub makes a folder named after the project (`projects_dir` in `config.json`). From the phone, a missing first request is now said clearly.
+- **Folders that moved.** If the folder of an old agent is gone (you moved it, or unplugged its disk), tell BuzzzHub the new place in `moved_folders` in `config.json`, and the agent continues there.
+- **n8n and Telegram** cards show only while n8n runs. Options → Show n8n and Telegram brings them back.
+
+Fixed and changed:
+
+- The conversation stays at its end when pictures finish loading.
+- The page's app manifest and icon were missing on the computer, so the browser could not keep BuzzzHub as an app.
+- A new agent of a project whose agents were started in the home folder got that folder too, where Claude does not start in the background.
+- With two pages open at once (the computer and the phone), reading the usage could fail now and then.
+- In the demo, moving an agent to another project was written to your real settings.
+- Notices no longer cover the message box, and one day is written "1 day ago".
 
 ## 0.8.0 (2026-12-25): Any program, any model
 
