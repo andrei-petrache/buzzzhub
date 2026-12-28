@@ -253,6 +253,23 @@ def files(q):
     return {"ok": True, "roots": [{k: r[k] for k in ("folder", "name", "branch", "main")}]}
 
 
+def place():
+    return {"ok": True, "folder": "C:/work/online-shop", "new": False, "git": {"branch": "main", "changed": 3, "name": "online-shop"}}
+
+
+def tasks():
+    now = int(time.time())
+    row = lambda n, title, state, agent=0, body="", project="Online shop", **more: dict(
+        {"id": f"task-{n}", "title": title, "body": body, "project": project, "agent": _id(agent) if agent else "", "state": state,
+         "priority": "normal", "revision": 1, "updated": now - n * 600, "sent": now - n * 600}, **more)
+    return [row(1, "Coupons in the cart", "todo", body="One code per order. Show the discount before paying.", priority="high"),
+            row(2, "Send the invoice by email", "todo", body="A PDF, right after the payment."),
+            row(3, "Shorter text on the first page", "todo", project="Landing page"),
+            row(4, "Card payments and refunds", "doing", 2, "Partial refunds too. Done when the tests pass.", branch="task-card-payments"),
+            row(5, "Rules for online payments", "doing", 9), row(6, "The cart page", "review", 3, "It must work on a phone.", branch="task-the-cart-page"),
+            row(7, "German and French checkout", "review", 11), row(8, "Order numbers without gaps", "done"), row(9, "Faster product search", "done")]
+
+
 def state():
     P = "Online shop"
     tool = lambda name, text: {"k": "tool", "tool": name, "text": text}
@@ -380,7 +397,7 @@ def state():
     for a in agents:
         a["profile"] = {"claude": "Personal", "codex": "Studio"}.get(a["engine"])
     return {"now": time.time(), "profiles": profiles, "subs": {"@copilot": subscriptions.view(notes, "@copilot")}, "asks": asks, "projects": projects,
-            "overlaps": [{"file": "C:/work/online-shop/tests/test_refunds.py", "t": time.time() - 40, "agents": [
+            "tasks": tasks(), "overlaps": [{"file": "C:/work/online-shop/tests/test_refunds.py", "t": time.time() - 40, "agents": [
                 {"sid": _id(10), "t": time.time() - 40}, {"sid": _id(2), "t": time.time() - 1500}]}], "links": link_list, "live_ok": True, "codex": codex, "trash": [],
             "engines": [{k: x[k] for k in ("id", "name", "found", "sessions")} for x in engines()["engines"]], "reviewer": None,
             "range": {"from": time.time() - 86400, "to": time.time(), "step": 1800}}

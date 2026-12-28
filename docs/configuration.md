@@ -79,7 +79,8 @@ Upgrading from an older version? Its `proiecte.json` is copied into `config.json
 | `speech.py` | 🔊 Listen: turns the progress into words and, on Windows, into sound |
 | `spent.py` | tokens per project and day, kept also after the transcripts are gone |
 | `asides.py` | side questions to an agent (`/btw`), kept only by BuzzzHub |
-| `board.py` | the task board |
+| `board.py` / `board.js` | the task board: the tasks and how they follow their agents / the board in Studio |
+| `gitwork.py` | the separate copy (Git worktree) of a task |
 | `automation.py` / `remote_actions.py` | the commands that come through the local n8n, and their confirmations |
 | `schedules.py` | scheduled tasks: when they are due, which account starts them, what ran |
 | `local_chat.py` | the chat with a model in Ollama |

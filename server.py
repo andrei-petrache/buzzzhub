@@ -3278,7 +3278,7 @@ class H(BaseHTTPRequestHandler):
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
         if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css",
-                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/sw.js"):
+                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/board.js", "/sw.js"):
             name = self.path.split("?")[0][1:]
             return self._send((HERE / name).read_bytes(),
                               ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")

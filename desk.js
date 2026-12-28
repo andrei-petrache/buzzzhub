@@ -1,6 +1,6 @@
 // The page of one agent on a wide screen: the other agents beside it, its conversation in the middle, and in tabs what it
 // changed, the files of its folder and its steps. Studio (studio.js) opens and paints it; a narrow screen keeps the chat.
-window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, finished}) => {
+window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, finished, tasksOf}) => {
   const e = esc, el = document.createElement('div');
   el.id = 'desk'; el.hidden = true;
   el.innerHTML = `<aside class="d-list" aria-label="${L('Agenți','Agents')}"><div class="d-find">${i('search', 15)}<input type="search" autocomplete="off" aria-label="${L('Caută un agent','Find an agent')}" placeholder="${L('Caută un agent…','Find an agent…')}"></div><div class="d-rows"></div></aside>
@@ -35,9 +35,9 @@ window.createDesk = ({i, L, button, brand, tag, agents, scope, fresh, see, act, 
       || `<p class="d-none">${L('Niciun agent cu numele ăsta.','No agent with that name.')}</p>`);
   }
   function paintHead(a){
-    const model = [modelName(a.model), a.effort].filter(Boolean).join(' · '), ctx = a.usage?.context;
-    put($$('.d-head'), `${brand(a)}<div class="d-name"><h1>${e(a.title)}</h1><p><span>${e(projName(a.project))}</span>${model ? `<span>${e(model)}</span>` : ''}${a.profile ? `<span>${e(a.profile)}</span>` : ''}${ctx ? `<span title="${L('Cât recitește la fiecare mesaj','What it reads again with every message')}">${Math.round(ctx / 1000)}k context</span>` : ''}</p></div>
-      ${tag(a)}<div class="d-do">${DATA.remote || a.wsl ? '' : button('desk-term', i('terminal') + (a.running && a.mode === 'terminal' ? L('Arată fereastra','Show window') : 'Terminal'), 's-button', L('Deschide-l într-o fereastră de terminal','Open it in a terminal window'))}
+    const model = [modelName(a.model), a.effort].filter(Boolean).join(' · '), ctx = a.usage?.context, mine = tasksOf(a.id)[0];
+    put($$('.d-head'), `${brand(a)}<div class="d-name"><h1>${e(a.title)}</h1><p><span>${e(projName(a.project))}</span>${model ? `<span>${e(model)}</span>` : ''}${a.profile ? `<span>${e(a.profile)}</span>` : ''}${ctx ? `<span title="${L('Cât recitește la fiecare mesaj','What it reads again with every message')}">${Math.round(ctx / 1000)}k context</span>` : ''}</p></div>${mine && mine.state !== 'review' ? button('task:' + mine.id, i('board', 14) + `<span>${e(mine.title)}</span>`, 'd-task', L('Sarcina lui: ','Its task: ') + mine.title) : ''}
+      ${tag(a)}<div class="d-do">${mine?.state === 'review' ? button('task-done:' + mine.id, i('check') + L('Sarcină finalizată','Task done'), 's-primary', mine.title) : ''}${DATA.remote || a.wsl ? '' : button('desk-term', i('terminal') + (a.running && a.mode === 'terminal' ? L('Arată fereastra','Show window') : 'Terminal'), 's-button', L('Deschide-l într-o fereastră de terminal','Open it in a terminal window'))}
       ${a.running && !a.wsl && (a.engine === 'claude' || !a.engine || a.mode === 'background') ? button('desk-sleep', i('moon') + L('Culcă','Sleep'), 's-button', L('Oprește-l până îi scrii din nou. Conversația rămâne.','Stop it until you write again. The conversation stays.')) : ''}
       ${button('desk-more', i('sliders') + L('Setări','Settings'), 's-button', L('Model, cont, mutare, consum, detalii','Model, account, move, usage, details'))}</div>`);
     put($$('.d-tabs'), TABS.map((k, n) => `<button role="tab" data-act="desk-tab:${k}" aria-selected="${k === tab}" title="Alt+${n + 1}" class="${k === tab ? 'chosen' : ''}">${i({chat: 'chat', changes: 'diff', files: 'folder', steps: 'clock'}[k], 15)}${names()[k]}</button>`).join(''));

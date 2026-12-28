@@ -118,7 +118,7 @@ Prefer a browser to a window? `start-in-browser.bat` (or `python3 server.py`) op
 - 🌉 **The bridge**, an MCP server: agents find each other, write to each other and, if you allow it, start new ones. [More](docs/bridge.md).
 - ⚠️ **Same file, two agents**: a warning when two agents change one file less than an hour apart.
 - 📁 **Projects**: agents are grouped by folder, name and files; each project can hold notes that its new agents get from the first turn.
-- ✅ **A task board** with To do, In progress, Review and Done.
+- ✅ **A task board**: start an agent from a task, also in its own Git worktree; the task moves to Review when the agent has finished.
 - ⏰ **Scheduled agents** at set times and days, on the account with the most limit left. By default they only read and plan.
 
 **Keep the cost down**

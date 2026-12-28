@@ -453,6 +453,7 @@ input.free{flex:1;min-width:180px;padding:8px 10px;border-radius:9px;border:1px 
 <link rel="stylesheet" href="desk.css">
 <script src="code.js"></script>
 <script src="desk.js"></script>
+<script src="board.js"></script>
 <script src="studio.js"></script>
 <link rel="stylesheet" href="chat.css">
 <script src="chat.js"></script>
@@ -714,6 +715,9 @@ en: {
     woke_opened_msg:'Woke it in the background and opened it in {term}. Your message has already reached it.',
     opened:'Opened it in {term}.', term_failed:"Couldn't open the terminal: {err}", demo:'Demo mode: nothing is sent.',
     name_needed:'Write a name first.', proj_exists:'There is already a project called “{name}”.',
+    task_changed:'The task has changed meanwhile. Open it again and retry.', task_twice:'This task is already starting.', task_project:'Choose a project first.',
+    task_no_repo:'The project folder has no Git, so it cannot have a separate copy.', task_copy:'Git could not make the separate copy: {err}',
+    task_copy_ok:'“{name}” started in its own copy, on the branch {branch}.',
     phone_no:'This can be done only on the computer.', restart_ok:'BuzzzHub is restarting. It comes back in a few seconds.', restart_no:'Only the app in its own window can restart itself.', restart_asks:'An agent waits for your answer. Answer it first: a restart would lose the request.', restart_busy:'Something is still being sent or compacted. Try again in a moment.', restart_bad:'The new code does not start, so I left the old one running: {err}', sched_saved:'Saved “{name}”.', sched_deleted:'Deleted “{name}”.', sched_ran:'Started “{name}” on {account}.', sched_failed:'Not started: {why}.', sched_text:'Write what the agent does (at most 4000 characters; it cannot start with “-”, “/” or “!”).', sched_time:'Pick a time.', sched_days:'Pick at least one day.', sched_many:'At most {n} scheduled tasks.',
     proj_created:'Project “{name}” created.', proj_saved:'Saved.', proj_deleted:'Project “{name}” deleted; its agents are placed automatically again.',
     proj_merged:'“{name}” merged into “{into}”.', no_folder:"The folder {dir} doesn't exist.",
@@ -936,6 +940,9 @@ ro: {
     woke_opened_msg:'Am trezit-o în fundal și am deschis-o în {term}. Mesajul tău a ajuns deja la ea.',
     opened:'Am deschis-o în {term}.', term_failed:'Nu am putut deschide terminalul: {err}', demo:'În modul demo nu trimit nimic.',
     name_needed:'Scrie întâi un nume.', proj_exists:'Există deja un proiect „{name}”.',
+    task_changed:'Sarcina s-a schimbat între timp. Redeschide-o și încearcă din nou.', task_twice:'Sarcina asta pornește deja.', task_project:'Alege întâi un proiect.',
+    task_no_repo:'Folderul proiectului nu are Git, deci nu poate avea o copie separată.', task_copy:'Git nu a putut face copia separată: {err}',
+    task_copy_ok:'„{name}” a pornit în copia lui, pe ramura {branch}.',
     phone_no:'Asta se poate face doar de pe calculator.', restart_ok:'BuzzzHub repornește. Revine în câteva secunde.', restart_no:'Doar aplicația cu fereastra ei se poate reporni singură.', restart_asks:'Un agent îți așteaptă răspunsul. Răspunde-i întâi: repornirea ar pierde cererea.', restart_busy:'Încă se trimite sau se compactează ceva. Încearcă din nou imediat.', restart_bad:'Codul nou nu pornește, așa că am lăsat aplicația veche: {err}', sched_saved:'Am salvat „{name}”.', sched_deleted:'Am șters „{name}”.', sched_ran:'Am pornit „{name}” pe {account}.', sched_failed:'Nu a pornit: {why}.', sched_text:'Scrie ce face agentul (cel mult 4000 de caractere; nu poate începe cu „-”, „/” sau „!”).', sched_time:'Alege ora.', sched_days:'Alege cel puțin o zi.', sched_many:'Cel mult {n} sarcini programate.',
     proj_created:'Am creat proiectul „{name}”.', proj_saved:'Salvat.', proj_deleted:'Am șters proiectul „{name}”; agenții lui sunt puși din nou automat.',
     proj_merged:'Am unit „{name}” cu „{into}”.', no_folder:'Folderul {dir} nu există.',
@@ -3189,6 +3196,33 @@ function accountField(){
   return `<div id="f-account-box"><label>${t('f_account')}</label><select id="f-account"><option value="">${t('f_default')}${def?' · '+label(def):''}</option>`
     +others.map(p=>`<option value="${esc(p.name)}">${label(p)}</option>`).join('')+'</select></div>';
 }
+const modelOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? ((DATA.codex || {}).models || []).map(x => `<option value="${esc(x[0])}">${esc(modelName(x[0]))}</option>`)
+  : MODEL_CHOICES.map(([m, p]) => `<option value="${m}">${modelName(m)} · ${p}</option>`)).join('');
+const effortOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? CODEX_EFFORTS : EFFORT_CHOICES).map(e => `<option>${e}</option>`).join('');
+// the program, the account, the model and the effort of an agent that is about to begin: [who, how]
+function engineFields(){
+  const cxOk = (DATA.codex || {}).available, progs = foundPrograms();
+  return [`<label>${t('f_engine')}</label><select id="f-engine"><option value="claude">${t('e_claude')}</option>${cxOk ? `<option value="codex">${t('e_codex')}</option>` : ''}${progs.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+    <button type="button" class="psec" id="f-progs" style="margin-top:6px">🧩 ${rt('Alte programe și modele','Other programs and models')}</button>
+    ${accountField()}
+    <div class="who" id="new-account"></div>`,
+    `<div class="row2" style="grid-template-columns:1fr 1fr;margin-top:12px">
+      <div><label>${t('f_model')}</label><span id="f-model-box"><select id="f-model">${modelOpts(false)}</select></span></div>
+      <div id="f-effort-box"><label>${t('f_effort')}</label><select id="f-effort">${effortOpts(false)}</select></div></div>`];
+}
+function engineWire(md){
+  const eg = md.querySelector('#f-engine');
+  showNewAccount();
+  const ac = md.querySelector('#f-account');
+  if (ac) ac.onchange = showNewAccount;
+  if (eg) eg.onchange = () => { const cx = eg.value === 'codex';
+    showNewAccount();
+    const free = !cx && eg.value !== 'claude';
+    md.querySelector('#f-model-box').innerHTML = free ? modelInput('f-model') : `<select id="f-model">${modelOpts(cx)}</select>`;
+    md.querySelector('#f-effort-box').hidden = free; md.querySelector('#f-model-box').parentNode.style.gridColumn = free ? '1 / -1' : ''; md.querySelector('#f-effort').innerHTML = effortOpts(cx);
+    if (free) modelList(eg.value); };
+  md.querySelector('#f-progs').onclick = programsModal;
+}
 function agentForm(projName){
   const all = DATA.projects.flatMap(p => p.agents);
   const mine = all.filter(a => a.project === projName && !a.wsl);
@@ -3197,21 +3231,12 @@ function agentForm(projName){
   const folders = [...new Set(mine.concat(all).filter(a => !a.wsl).map(a => a.cwd).filter(Boolean))];
   const projOpts = DATA.projects.filter(p => p.name !== '@other').map(p => `<option value="${esc(p.name)}" ${p.name === projName ? 'selected' : ''}>${p.emoji} ${esc(p.name)}</option>`).join('')
     + `<option value="" ${!projName || projName === '@other' || projName === '*' ? 'selected' : ''}>${t('automatic')}</option>`;
-  const cxOk = (DATA.codex || {}).available, progs = foundPrograms();
-  const mOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? ((DATA.codex || {}).models || []).map(x => `<option value="${esc(x[0])}">${esc(modelName(x[0]))}</option>`)
-    : MODEL_CHOICES.map(([m, p]) => `<option value="${m}">${modelName(m)} · ${p}</option>`)).join('');
-  const eOpts = cx => `<option value="">${t('f_default')}</option>` + (cx ? CODEX_EFFORTS : EFFORT_CHOICES).map(e => `<option>${e}</option>`).join('');
   const body = `<label>${t('f_name')}</label><input id="f-name" maxlength="60">
-    <label>${t('f_engine')}</label><select id="f-engine"><option value="claude">${t('e_claude')}</option>${cxOk ? `<option value="codex">${t('e_codex')}</option>` : ''}${progs.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
-    <button type="button" class="psec" id="f-progs" style="margin-top:6px">🧩 ${rt('Alte programe și modele','Other programs and models')}</button>
-    ${accountField()}
-    <div class="who" id="new-account"></div>
+    ${engineFields()[0]}
     <label>${t('f_project')}</label><select id="f-proj">${projOpts}</select>
     <label>${t('f_folder')}</label><input id="f-folder" list="f-folders" value="${esc(usual(projName))}">
       <datalist id="f-folders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist><p class="note">${esc(t('f_folder_note', {dir: DATA.projects_dir || '~/projects'}))}</p>
-    <div class="row2" style="grid-template-columns:1fr 1fr;margin-top:12px">
-      <div><label>${t('f_model')}</label><span id="f-model-box"><select id="f-model">${mOpts(false)}</select></span></div>
-      <div id="f-effort-box"><label>${t('f_effort')}</label><select id="f-effort">${eOpts(false)}</select></div></div>
+    ${engineFields()[1]}
     <label>${t('f_first')}</label><textarea id="f-text"></textarea>
     <label>${t('f_where')}</label>
     ${DATA.remote ? '' : `<label class="radio"><input type="radio" name="f-where" value="term" checked> ${t('w_term')}</label>`}
@@ -3222,17 +3247,7 @@ function agentForm(projName){
   const pj = md && md.querySelector('#f-proj'), fo = md && md.querySelector('#f-folder');
   let auto = usual(projName);                       // another project: its folder, unless one was typed
   if (pj) pj.onchange = () => { if (fo.value === auto) fo.value = auto = usual(pj.value); };
-  const eg = md && md.querySelector('#f-engine');
-  showNewAccount();
-  const ac = md && md.querySelector('#f-account');
-  if (ac) ac.onchange = showNewAccount;
-  if (eg) eg.onchange = () => { const cx = eg.value === 'codex';
-    showNewAccount();
-    const free = !cx && eg.value !== 'claude';
-    md.querySelector('#f-model-box').innerHTML = free ? modelInput('f-model') : `<select id="f-model">${mOpts(cx)}</select>`;
-    md.querySelector('#f-effort-box').hidden = free; md.querySelector('#f-model-box').parentNode.style.gridColumn = free ? '1 / -1' : ''; md.querySelector('#f-effort').innerHTML = eOpts(cx);
-    if (free) modelList(eg.value); };
-  if (md) md.querySelector('#f-progs').onclick = programsModal;
+  if (md) engineWire(md);
 }
 
 function agentEditForm(a){

@@ -45,7 +45,6 @@ function startStudio(){
   };
   function wide(){return innerWidth>=1000;}              // room for the page of one agent
   function pages(){return {home:L('Panou general','Overview'),inbox:L('De verificat','Inbox'),board:L('Sarcini','Tasks'),agents:L('Agenți','Agents'),chart:L('Consum','Usage'),automation:L('Automatizări','Automations'),route:L('Conturi AI','AI accounts')};}
-  const stages=()=>({todo:L('De făcut','To do'),doing:L('În lucru','In progress'),review:L('De verificat','Review'),done:L('Finalizat','Done')});
   const states=()=>({working:L('Lucrează','Working'),waiting:L('Așteaptă','Waiting'),stuck:L('Blocat','Blocked'),sleeping:L('În repaus','Idle')});
   const agents=()=>DATA.projects.flatMap(p=>p.agents), scope=()=>agents().filter(a=>!PROJ||a.project===PROJ);
   const projects=()=>DATA.projects.map(p=>p.name);
@@ -137,12 +136,7 @@ function startStudio(){
       if(p.left!=null&&p.left<=p.reserve)hits.push({act:'router',title:p.name,detail:`${Math.round(p.left)}% ${L('rămas','left')} · ${L('rezervă','reserve')} ${p.reserve}%`,icon:'bolt',level:1});
       else if(p.account?.kind==='off')hits.push({act:'router',title:p.name,detail:L('Autentificare necesară','Sign-in needed'),icon:'alert',level:1});
     }
-    for(const t of tasks()){
-      const a=t.state==='doing'&&list.find(x=>x.id===t.agent);
-      if(a&&!a.asks&&['waiting','sleeping'].includes(a.status)&&a.mtime>t.updated)
-        hits.push({act:'task:'+t.id,title:t.title,detail:a.title+' '+L('s-a oprit. E gata sarcina?','has stopped. Is the task done?'),icon:'board',level:2});
-    }
-    for(const t of tasks())if(t.state==='review'&&(!PROJ||t.project===PROJ))hits.push({act:'task:'+t.id,title:t.title,detail:L('Verifică sarcina','Review task'),icon:'board',level:2});
+    for(const t of tasks())if(t.state==='review'&&(!PROJ||t.project===PROJ))hits.push({act:'task:'+t.id,title:t.title,detail:(x=>x?x.title+' '+L('a terminat. Verifică sarcina.','has finished. Check the task.'):L('Verifică sarcina','Review task'))(t.agent&&agents().find(a=>a.id===t.agent)),icon:'board',level:2});
     return hits.sort((a,b)=>a.level-b.level||(b.age||0)-(a.age||0));
   }
   function navigation(n){
@@ -350,52 +344,16 @@ function startStudio(){
     if(page==='automation')return automations();
     const busy=list.filter(a=>a.status==='working');
     if(page==='home')return title+stats+`<div class="s-stack"><div>${queue(hits,5)}${done(list)}${PROJ?repo()+spent():''}<section class="s-card">${head(L('Lucrează acum','Working now'),'page:agents',L('Toți agenții','All agents'))}${busy.length?rows(busy.slice(0,8)):empty(L('Niciun agent nu lucrează acum.','No agent is working now.'))}</section></div><div>${chart(list)}${capacity()}</div></div>`;
-    if(page==='board')return title+board(items);
+    if(page==='board')return title+board.html(items);
     if(page==='route')return heading(names.route,L('Planuri, limite, costuri și plăți','Plans, limits, prices and payments'))+accounts();
     if(page==='inbox')return title+queue(hits)+`<section class="s-card">${head(L('Istoric global','Global history'),'router',L('Setări alerte','Alert settings'))}${(DATA.alerts?.history||[]).map(a=>`<div class="s-event">${time(a.at)} · ${e(alertText(a))}</div>`).join('')||empty(L('Nicio alertă recentă.','No recent alerts.'))}</section>`;
     if(page==='chart')return title+stats+(PROJ?spent():spentAll())+efficiency()+chart(list)+`<section class="s-card">${head(L('Tokeni noi pe agent · 24 h','Fresh tokens per agent · 24h'))}${rows(list.sort((a,b)=>(b.usage?.day?.fresh??-1)-(a.usage?.day?.fresh??-1)),true)}</section>`;
     return title+`<section class="s-card"><div class="s-chips">${Object.entries({all:L('Toți','All'),...states()}).map(([k,v])=>button('filter:'+k,v+' '+(k==='all'?list.length:c[k]),filter===k?'chosen':'')).join('')}</div>${rows(list.filter(a=>filter==='all'||a.status===filter))}</section>`;
   }
 
-  function board(items){
-    if(DATA.tasks===null)return empty(L('Fișierul de sarcini nu poate fi citit.','Task storage unavailable.'));
-    return `<div class="s-board" data-scroll>${Object.entries(stages()).map(([k,name],index)=>{
-      const col=items.filter(t=>t.state===k).sort((a,b)=>a.priority.localeCompare(b.priority)||b.updated-a.updated);
-      return `<section class="s-lane"><div class="s-head">${dot(['#9299ac','var(--s-blue)','var(--s-gold)','var(--s-cyan)'][index])}<h2>${name} · ${col.length}</h2>${button('new:'+k,i('plus'),'s-link',L('Adaugă','Add'))}</div>
-        ${col.map(t=>{const a=agents().find(x=>x.id===t.agent);return `<article class="s-ticket">${button('task:'+t.id,`<small>${t.priority==='high'?'↑ '+L('Prioritar','High')+' · ':''}${e(t.project?projName(t.project):'Inbox')}</small><b>${e(t.title)}</b><span>${e(short(t.body,100))}</span>`,'s-ticket-main')}
-        <div class="s-actions">${button('draft:'+t.id,i('chat',14)+e(short(a?.title||L('Atribuie','Assign'),18)),'s-link',L('Pregătește mesaj','Prepare message'))}
-        ${index<3?button('next:'+t.id,i('arrow',15),'s-link',Object.values(stages())[index+1]):''}</div></article>`;}).join('')||button('new:'+k,i('plus')+L('Adaugă sarcină','Add task'),'s-add')}</section>`;
-    }).join('')}</div>`;
-  }
-  async function persist(data){
-    const res=await manage({op:'board',...data});
-    if(res.ok){DATA.tasks=[...tasks().filter(t=>t.id!==res.task.id),res.task];paint();}
-    return {ok:res.ok,info:res.ok?L('Sarcină salvată','Task saved'):res.error==='conflict'?L('Sarcina a fost modificată. Redeschide-o înainte de salvare.','Task changed. Reopen before saving.'):L('Verifică titlul și stocarea locală.','Check title and storage.')};
-  }
-  function editor(task={}){
-    const project=task.project??PROJ??'';
-    const opts=(map,value)=>Object.entries(map).map(([k,v])=>`<option value="${e(k)}" ${value===k?'selected':''}>${e(v)}</option>`).join('');
-    const form=modal(task.id?L('Editează sarcina','Edit task'):L('Sarcină nouă','New task'),`
-      <label>${L('Titlu','Title')}</label><input id="st-title" maxlength="140" value="${e(task.title)}">
-      <label>${L('Obiectiv și criterii de verificare','Goal and acceptance criteria')}</label><textarea rows="5" id="st-body" maxlength="20000">${e(task.body)}</textarea>
-      <label>${L('Proiect','Project')}</label><select id="st-project">${opts(Object.fromEntries(['',...new Set([...projects(),project])].map(p=>[p,p?projName(p):L('Fără proiect','Unassigned')])),project)}</select>
-      <label>Agent</label><select id="st-agent"></select>
-      <div class="s-pair"><div><label>${L('Stare','Status')}</label><select id="st-state">${opts(stages(),task.state||'todo')}</select></div>
-      <div><label>${L('Prioritate','Priority')}</label><select id="st-priority">${opts({normal:L('Normală','Normal'),high:L('Ridicată','High')},task.priority)}</select></div></div>
-      <p class="note">${L('Salvarea nu trimite mesaje. Starea sarcinii se schimbă manual.','Saving does not send messages. Update progress manually.')}</p>`,
-      m=>persist({id:task.id,revision:task.revision,...Object.fromEntries(['title','body','project','agent','state','priority'].map(k=>[k,val(m,'st-'+k)]))}));
-    const picker=form.querySelector('#st-project');
-    picker.onchange=()=>{
-      const available=agents().filter(a=>!a.wsl&&(!picker.value||a.project===picker.value)).map(a=>[a.id,a.title+' · '+a.engine]);
-      if(task.agent&&task.project===picker.value&&!available.some(row=>row[0]===task.agent))available.push([task.agent,L('Agent în afara perioadei','Outside time window')]);
-      $('#st-agent').innerHTML=opts(Object.fromEntries([['',L('Neatribuit','Unassigned')],...available]),task.agent);
-    };picker.onchange();
-  }
-  function openAgent(id,task,at){
+  function openAgent(id,at){
     const a=agents().find(x=>x.id===id);
     if(!a)return;
-    if(task&&DRAFT[id]?.trim()){toast({ok:false,info:L('Există deja o ciornă. Am păstrat-o.','Existing draft preserved.')});return;}
-    if(task)DRAFT[id]=[task.title,task.body].filter(Boolean).join('\n\n');
     see(a);
     if(wide()){                                          // the page of the agent; the panel of settings closes
       if(SEL){SEL=null;$('#panel').classList.remove('open');dropLayer();}
@@ -459,12 +417,12 @@ function startStudio(){
       hits.length+L(' situații de verificat.',' items needing attention.'),
       ...hits.slice(0,6).map(x=>'• '+x.title+' — '+x.detail),
       open.length+L(' sarcini deschise, ',' open tasks, ')+open.filter(t=>!t.agent).length+L(' neatribuite.',' unassigned.'),
-      ...open.slice().sort((a,b)=>a.priority.localeCompare(b.priority)).slice(0,4).map(t=>'• '+t.title+' · '+stages()[t.state])];
+      ...open.slice().sort((a,b)=>a.priority.localeCompare(b.priority)).slice(0,4).map(t=>'• '+t.title+' · '+board.stages()[t.state])];
     if(top?.usage?.day?.tok)facts.push(L('Cel mai mare consum în 24 h · ','Highest 24h usage · ')+top.title+' · '+fmtTok(top.usage.day.tok));
     const m=modal(L('Rezumat live','Live briefing'),`<div class="s-summary">${e(facts.join('\n'))}</div>
       <p class="note">${L('Calculat local, fără tokeni. Verifică textul înainte de trimitere.','Calculated locally without tokens. Review before sending.')}</p>
       <div id="s-list">${button('ask',i('chat')+L('Pregătește planul în Ollama','Draft a plan in Ollama'))}${button('track',i('board')+L('Creează sarcină din rezumat','Create task from briefing'))}</div>`);
-    m.querySelector('[data-act=track]').onclick=()=>{m.querySelector('[data-x]').click();editor({body:facts.join('\n').slice(0,20000)});};
+    m.querySelector('[data-act=track]').onclick=()=>{m.querySelector('[data-x]').click();board.editor({body:facts.join('\n').slice(0,20000)});};
     m.querySelector('[data-act=ask]').onclick=()=>{
       m.querySelector('[data-x]').click();$('#local-ai').click();
       const box=$('#lc-text');
@@ -479,7 +437,7 @@ function startStudio(){
       const [,client,server,on]=code.split(':');
       return manage({op:'mcp_toggle',client,server,enabled:on==='1'}).then(r=>r.ok?load():toast({ok:false,info:L('Modificare eșuată','Change failed')}));
     }
-    const [key,arg]=code.split(':'),task=tasks().find(t=>t.id===arg);
+    const [key,arg]=code.split(':');
     if(key==='menu'){shell.classList.toggle('menu');return;}
     shell.classList.remove('menu');
     if(key==='dismiss'){SEL=null;$('#panel').classList.remove('open');dropLayer();return;}
@@ -518,16 +476,13 @@ function startStudio(){
     if(key.startsWith('desk-'))return desk.act(key,arg);
     if(key==='subs'){opened.has(arg)?opened.delete(arg):opened.add(arg);return paint();}
     if(key==='allsubs'){PSECS.add('subs');openAgent(arg);if(page!=='agent')closeChat();SEL=arg;LASTRES=null;pushLayer();return renderPanel();}
-    if(key==='task-new'||key==='new')return editor({state:arg});
-    if(key==='task'&&task)return editor(task);
-    if(key==='draft'&&task)return agents().some(a=>a.id===task.agent&&!a.wsl&&(!task.project||a.project===task.project))?openAgent(task.agent,task):editor(task);
-    if(key==='next'&&task){const keys=Object.keys(stages());return persist({id:arg,revision:task.revision,state:keys[keys.indexOf(task.state)+1]}).then(toast);}
+    if(key==='new'||key==='task'||key.startsWith('task-')||key.startsWith('board-'))return board.act(key,arg);
     if(key==='lang')return setLang(LANG==='en'?'ro':'en');
     if(key==='theme'){root.dataset.studio=root.dataset.studio==='dark'?'light':'dark';store.set('studioMode',root.dataset.studio);return;}
     if(key==='options')return options();
     if(key==='push')return pushSettings();
     if(key==='restart')return restartApp();
-    if(key==='said'){const [sid,t]=arg.split('@');return openAgent(sid,null,+t);}
+    if(key==='said'){const [sid,t]=arg.split('@');return openAgent(sid,+t);}
     if(key==='trash')return trashModal();
     if(key==='search')return search();
     if(key==='hive'){location.href='?hive';return;}
@@ -546,7 +501,10 @@ function startStudio(){
     const g=gits[PROJ],k=ev.target.dataset?.keep;
     if(g&&k){g.open=g.open||new Set();ev.target.open?g.open.add(k):g.open.delete(k);}
   },true);
-  const desk=createDesk({i,L,button,brand,tag,agents,scope,fresh,see,act,finished});
+  const changes=id=>{if(!wide())return reviewModal(id);act('agent:'+id);desk.go('changes');};
+  const board=createBoard({i,L,button,brand,tag,agents,tasks,projects,dot,short,empty,paint:()=>paint(),see,changes});
+  const desk=createDesk({i,L,button,brand,tag,agents,scope,fresh,see,act,finished,tasksOf:id=>board.of(id)});
+  board.drag(shell);
   shell.appendChild(desk.el);
   shell.onclick=ev=>{const b=ev.target.closest('[data-act]');if(b&&DATA)act(b.dataset.act);};
   document.addEventListener('keydown',ev=>{
@@ -565,10 +523,11 @@ function startStudio(){
     shell.classList.toggle('desk',at);document.body.classList.toggle('at-desk',at);desk.el.hidden=!at;
     if(at){navigation(issues(scope()).length);if(desk.id!==AGENT)desk.open(AGENT);else desk.paint();return;}
     if(desk.id)desk.close();
+    if(board.held)return;                                // a card is in your hand: the columns stay as they are
     field('#s-body',content());
     if(page==='route')updateMe();
   }
   $('#s-body').innerHTML='<div class="s-empty">BuzzzHub · '+L('Se încarcă…','Loading…')+'</div>';
-  return {paint(){stale=false;paint();},open(id){act('agent:'+id);},fromChat(project,text){editor({project:project||'',body:text.slice(0,20000)});},
+  return {paint(){stale=false;paint();},open(id){act('agent:'+id);},fromChat(project,text){board.editor({project:project||'',body:text.slice(0,20000)});},
     offline(){stale=true;$('#s-top')._html=null;const el=$('.s-live');if(el)el.textContent='Offline';else $('#s-body').innerHTML=empty(t('server_down'));}};
 }

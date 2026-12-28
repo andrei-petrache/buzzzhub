@@ -20,7 +20,7 @@ Evaluarea este o inspecție a interfeței și a fluxurilor din cod. Nu am măsur
 1. Alege proiectul și deschide **Rezumat live**. Rezumatul se calculează local din datele afișate, fără apel la un model.
 2. Verifică blocajele și consumul. La o posibilă suprapunere de editări, compară căile complete. Detectorul folosește dosarul de lucru și numele raportat al fișierului. Două fișiere diferite pot avea același nume.
 3. Creează o sarcină direct sau pregătește o întrebare pentru Ollama. Poți ajusta textul înainte de trimitere.
-4. Pe tabloul de sarcini alege agentul și deschide ciorna. Verifică instrucțiunile înainte de trimitere. Actualizează manual etapa după ce verifici rezultatul.
+4. Pe tabloul de sarcini apasă **Pornește** și alege cine primește sarcina: un agent nou în folderul proiectului, un agent nou într-o copie separată (cu ramura lui) sau un agent pe care îl ai. Poți schimba textul înainte. Când agentul termină, sarcina trece singură la „De verificat”. Tu verifici și apeși **Finalizat**.
 5. Pentru harta mesajelor, atelier și rapoarte detaliate, deschide interfața clasică.
 
 ## Limite și verificări
