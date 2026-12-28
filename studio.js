@@ -536,5 +536,5 @@ function startStudio(){
   }
   $('#s-body').innerHTML='<div class="s-empty">BuzzzHub · '+L('Se încarcă…','Loading…')+'</div>';
   return {paint(){stale=false;paint();},open(id){act('agent:'+id);},fromChat(project,text){board.editor({project:project||'',body:text.slice(0,20000)});},
-    offline(){stale=true;$('#s-top')._html=null;const el=$('.s-live');if(el)el.textContent='Offline';else $('#s-body').innerHTML=empty(t('server_down'));}};
+    offline(){stale=true;$('#s-top')._html=null;const el=$('.s-live');if(el)el.textContent='Offline';else $('#s-body').innerHTML=empty(farText());}};
 }

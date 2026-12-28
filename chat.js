@@ -249,9 +249,9 @@
     const me = C;
     if (!me || me.busy) return;
     me.busy = true;
-    me.stop = new AbortController();
+    const stop = me.stop = new AbortController(), timer = setTimeout(() => stop.abort(), me.more ? 60000 : 15000);      // a hung request must not hold the chat
     try{
-      const more = me.more, r = await fetch(`/api/chat?sid=${encodeURIComponent(me.id)}&sig=${encodeURIComponent(me.sig)}${more ? '&more=1' : ''}`, {cache:'no-store', signal: me.stop.signal});
+      const more = me.more, r = await fetch(`/api/chat?sid=${encodeURIComponent(me.id)}&sig=${encodeURIComponent(me.sig)}${more ? '&more=1' : ''}`, {cache:'no-store', signal: stop.signal});
       if (r.status === 401) return location.reload();     // this phone was disconnected: the pairing page
       const d = r.ok ? await r.json() : {ok:false, old:r.status === 404};
       if (C !== me) return;
@@ -267,7 +267,7 @@
       if (!d.same || first || st !== me.st){ me.st = st; paintList(); }
       paintHead(); paintAsks();
     }catch(e){ if (C === me) me.el.classList.add('c-off'); }
-    finally{ me.busy = false; if (C === me && me.more && !me.hadMore) setTimeout(pull, 0); }
+    finally{ clearTimeout(timer); me.busy = false; if (C === me && me.more && !me.hadMore) setTimeout(pull, 0); }
   }
 
   async function send(){

@@ -9,6 +9,7 @@ The API is language-neutral: statuses, activities and action results are codes w
 and index.html turns them into English or Romanian text.
 """
 import gzip
+import hashlib
 import hmac
 import json
 import os
@@ -3213,16 +3214,35 @@ def restart():
 
 
 # ---------------------------------------------------------------- HTTP
+# The page and its parts. A browser may keep a part for good, because its address changes with its content (?v=…); of the
+# page itself it asks each time only whether it changed. On a phone, opening BuzzzHub is then one short question.
+PARTS = ("studio.js", "studio.css", "hive.js", "hive-gl.js", "hive.css", "chat.js", "chat.css", "code.js", "desk.js",
+         "desk.css", "board.js", "repo.js", "roster.js")
+
+
+def _mark(b):
+    return hashlib.sha256(b).hexdigest()[:12]
+
+
+def app_page():
+    """(the page as it is sent, its version). The version covers the parts too, by their addresses."""
+    s = (HERE / "index.html").read_text(encoding="utf-8")
+    s = re.sub(r'(src|href)="(' + "|".join(map(re.escape, PARTS)) + r')"',
+               lambda m: f'{m[1]}="{m[2]}?v={_mark((HERE / m[2]).read_bytes())}"', s)
+    build = _mark(s.encode("utf-8"))
+    return s.replace("<head>", f'<head>\n<meta name="build" content="{build}">', 1).encode("utf-8"), build
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     remote = False          # the request came from a phone, through Tailscale (phone.py)
 
-    def _send(self, b, kind, code=200, headers=()):
+    def _send(self, b, kind, code=200, headers=(), cache="no-store"):
         self.send_response(code)
         self.send_header("Content-Type", kind)
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         if self.remote:
             for k, v in (("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"),
                          ("Referrer-Policy", "no-referrer")):
@@ -3337,11 +3357,11 @@ class H(BaseHTTPRequestHandler):
             return
         if self.remote and self._phone_get(self.path.split("?")[0]):
             return
-        if self.path.split("?")[0] in ("/studio.js", "/studio.css", "/hive.js", "/hive-gl.js", "/hive.css",
-                                           "/chat.js", "/chat.css", "/code.js", "/desk.js", "/desk.css", "/board.js", "/repo.js", "/roster.js", "/sw.js"):
-            name = self.path.split("?")[0][1:]
-            return self._send((HERE / name).read_bytes(),
-                              ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8")
+        name, _, asked = self.path[1:].partition("?")
+        if name in PARTS or name == "sw.js":
+            b = (HERE / name).read_bytes()
+            return self._send(b, ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8",
+                              cache="private, max-age=31536000, immutable" if asked == "v=" + _mark(b) else "no-store")
         if self.path == "/manifest.json":               # the browser on the computer can keep it as an app too
             return self._send(json.dumps(phone.MANIFEST).encode("utf-8"), "application/manifest+json")
         if self.path == "/buzzzhub.png":
@@ -3350,7 +3370,7 @@ class H(BaseHTTPRequestHandler):
             m = re.search(r"days=(\d+(?:\.\d+)?)", self.path)
             if "--demo" in sys.argv:
                 import demo
-                return self._json(demo.state())
+                return self._json(dict(demo.state(), build=app_page()[1]))
             q = dict(re.findall(r"(from|to)=(\d+(?:\.\d+)?)", self.path))
             rng = usage_range(float(q.get("from", 0)), float(q.get("to", 0)), time.time())
             out = state(float(m.group(1)) if m else 3, rng)
@@ -3368,6 +3388,7 @@ class H(BaseHTTPRequestHandler):
             out["tasks"] = board.follow([a for p in out.get("projects", []) for a in p.get("agents", [])], out.get("copied"))
             marks.follow([a for p in out.get("projects", []) for a in p.get("agents", [])], out.get("copied"))
             out["started"] = STARTED
+            out["build"] = app_page()[1]
             if self.remote:
                 out["remote"] = True                # the page hides what a phone may not do
             else:
@@ -3472,7 +3493,15 @@ class H(BaseHTTPRequestHandler):
                 return self._json(demo.timeline() if "sid" in q else demo.git())
             return self._json(agent_timeline(q["sid"][0]) if "sid" in q else project_git(q.get("project", [""])[0]))
         if self.path.split("?")[0].split("#")[0] in ("/", "/index.html"):
-            return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+            b, build = app_page()
+            tag = f'W/"{build}"'
+            if tag in (self.headers.get("If-None-Match") or ""):
+                self.send_response(304)
+                for k, v in (("ETag", tag), ("Cache-Control", "private, no-cache"), ("X-BuzzzHub-Build", build)):
+                    self.send_header(k, v)
+                return self.end_headers()
+            return self._send(b, "text/html; charset=utf-8", headers=(("ETag", tag), ("X-BuzzzHub-Build", build)),
+                              cache="private, no-cache")
         self.send_error(404)
 
     def _upload(self, n):

@@ -1,3 +1,20 @@
+// Opens BuzzzHub also when the way to the computer is slow or closed: the last page is kept on the phone, only the page
+// itself, never your data or conversations. A phone that is no longer paired gets the pairing page, and the copy goes.
+self.addEventListener('fetch', ev => {
+  const u = new URL(ev.request.url);
+  if (ev.request.mode !== 'navigate' || u.origin !== location.origin || u.pathname !== '/') return;
+  const fresh = (async () => {
+    const r = await fetch('/', {cache:'no-cache', credentials:'same-origin'}), box = await caches.open('page');
+    if (r.ok) await (r.headers.get('X-BuzzzHub-Build') ? box.put('/', r.clone()) : box.delete('/'));
+    return r;
+  })();
+  ev.waitUntil(fresh.catch(() => {}));
+  ev.respondWith((async () => {
+    const kept = await (await caches.open('page')).match('/');
+    if (!kept) return fresh;
+    return Promise.race([fresh.then(r => r.status < 500 ? r : kept, () => kept), new Promise(ok => setTimeout(ok, 1500, kept))]);
+  })());
+});
 // Shows BuzzzHub's notifications on the phone. The push itself is empty: the text is asked from your computer.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', ev => ev.waitUntil(self.clients.claim()));

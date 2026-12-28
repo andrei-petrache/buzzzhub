@@ -1850,11 +1850,30 @@ $('#local-ai').onclick=async()=>{
   model.onchange=()=>store.set('chatModel',model.value);
   paint();input.focus();
 };
+// On a weak network a request can hang for minutes: after a while it is given up and asked again.
+const AWAY = !['127.0.0.1', 'localhost'].includes(location.hostname);        // this page is on the phone
+const farText = () => AWAY ? rt('Nu ajung la calculator. Vezi dacă Tailscale e pornit pe telefon și calculatorul e deschis. Încerc din nou…','I cannot reach the computer. Check that Tailscale is on on this phone and the computer is on. Trying again…') : t('server_down');
+function away(on){
+  let bar = document.getElementById('away');
+  if (!on || !AWAY) return bar?.remove();
+  if (!bar){ bar = document.createElement('div'); bar.id = 'away'; bar.setAttribute('role', 'status'); document.body.appendChild(bar); }
+  bar.textContent = farText();
+}
+let ASKED = 0, SHOWN = 0, WAITS = 0, FAR = false;
 async function load(){
+  const n = ++ASKED, stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  WAITS++;
   try{
-    const r = await fetch('/api/state?days=' + $('#days').value + rangeQuery(), {cache:'no-store'});
+    const r = await fetch('/api/state?days=' + $('#days').value + rangeQuery(), {cache:'no-store', signal:stop.signal});
     if (r.status === 401) return location.reload();           // this phone was disconnected: the pairing page
-    DATA = await r.json();
+    const got = await r.json();
+    if (n < SHOWN) return;                               // a newer answer is already on the screen
+    SHOWN = n; DATA = got; FAR = false; away(false);
+    const mine = document.querySelector('meta[name=build]')?.content;
+    if (mine && DATA.build && DATA.build !== mine && sessionStorage.getItem('build') !== DATA.build && !document.querySelector('.chat:not(.in)') && !document.querySelector('.modal-bg')){
+      sessionStorage.setItem('build', DATA.build); return location.reload();                // the page kept on the phone is older; once
+    }
+    if (DATA.remote && !window.KEEPS){ window.KEEPS = true; navigator.serviceWorker?.register('/sw.js').catch(() => {}); }
     if (DATA.copied?.[SEL]) SEL = DATA.copied[SEL];       // the agent goes on under another id
     window.chatFollow?.(DATA.copied || {});
     if (window.STARTED && DATA.started && window.STARTED !== DATA.started && !document.querySelector('.chat:not(.in)') && !document.querySelector('.modal-bg')) return location.reload();   // restarted: the page may be newer too
@@ -1865,7 +1884,8 @@ async function load(){
     document.title = (waiting ? `(${waiting}) ✋ ` : '') + 'BuzzzHub';
     $('#upd').textContent = 'live · ' + new Date().toLocaleTimeString(LANG === 'ro' ? 'ro-RO' : 'en-GB');
     render();
-  }catch(e){ $('#upd').textContent = t('server_down'); window.studio?.offline(); }
+  }catch(e){ if (n < SHOWN) return; FAR = true; $('#upd').textContent = t('server_down'); window.studio?.offline(); away(true); }
+  finally{ clearTimeout(timer); WAITS--; }
 }
 
 const rt = (ro,en) => LANG === 'ro' ? ro : en;
@@ -3372,8 +3392,9 @@ if(!window.studio && window.startStudio){
 }
 setLang(LANG);
 let TICK = 0;                                   // a phone pays for its data: every 12 s, and at once when it is opened again
-load(); setInterval(() => { if (!document.hidden && !document.querySelector('#move:focus') && !(DATA?.remote && ++TICK % 4)) load(); }, 3000);
+load(); setInterval(() => { if (!document.hidden && !document.querySelector('#move:focus') && !WAITS && !(DATA?.remote && ++TICK % 4 && !FAR)) load(); }, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && DATA?.remote) load(); });
+addEventListener('online', () => load());
 </script>
 </body>
 </html>

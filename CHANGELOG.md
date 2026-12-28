@@ -6,6 +6,7 @@ What changed in each version of BuzzzHub. The newest version is at the top.
 
 - **Faster chats, above all on the phone.** A conversation you opened recently shows at once, and only what is new is loaded. When you go to another chat, the loading of the old one stops.
 - **Small pictures on the phone.** Big pictures in a chat are loaded as small copies, made on your computer (Windows) and kept in `cache/small` for 30 days; a tap opens the original.
+- **📱 The phone on a weak network.** The page stays on the phone (only the page, never your data), so opening BuzzzHub asks one short question instead of loading 16 files. A request that hangs is given up after 15 seconds and asked again; before, it could hold a chat for minutes. When the computer cannot be reached, the phone says so and what to check; before, it kept showing old data without a word.
 
 ## 0.9.0 (2026-12-28): Studio, from task to pull request
 

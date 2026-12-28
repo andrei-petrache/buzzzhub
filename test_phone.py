@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import os
 import tempfile
 import threading
@@ -125,6 +126,27 @@ class Requests(Base):
             r = json.loads(self.ask("GET", "/api/state", dict(VIA, Cookie=cookie)).text)
         self.assertTrue(r["remote"])
         self.assertNotIn("phone", r)
+
+    def test_the_phone_asks_only_whether_the_page_changed(self):
+        h = dict(VIA, Cookie=self.paired())
+        r = self.ask("GET", "/", h)
+        tag, build = r.getheader("ETag"), r.getheader("X-BuzzzHub-Build")
+        self.assertIn(f'<meta name="build" content="{build}">', r.text)
+        self.assertEqual(r.getheader("Cache-Control"), "private, no-cache")
+        again = self.ask("GET", "/", dict(h, **{"If-None-Match": tag}))
+        self.assertEqual((again.status, again.text, again.getheader("ETag")), (304, "", tag))
+        parts = re.findall(r'(?:src|href)="([\w-]+\.(?:js|css)[^"]*)"', r.text)
+        self.assertEqual(sorted(p.split("?")[0] for p in parts), sorted(server.PARTS))
+        self.assertIn("immutable", self.ask("GET", "/" + parts[0], h).getheader("Cache-Control"))
+        for p in ("/studio.js", "/studio.js?v=0123456789ab", "/sw.js"):                    # not this version: never kept
+            self.assertEqual(self.ask("GET", p, h).getheader("Cache-Control"), "no-store", p)
+        with mock.patch.object(server, "state", return_value={}), mock.patch.object(server.accounts, "attach"):
+            self.assertEqual(json.loads(self.ask("GET", "/api/state", h).text)["build"], build)
+        # a phone that is no longer paired never gets "nothing changed", but the pairing page, which is not kept
+        out = self.ask("GET", "/", dict(VIA, **{"If-None-Match": tag}))
+        self.assertEqual((out.status, out.text, out.getheader("Cache-Control")), (200, phone.LOGIN, "no-store"))
+        self.assertIsNone(out.getheader("X-BuzzzHub-Build"))
+        self.assertEqual(self.ask("GET", "/" + parts[0], VIA).status, 401)
 
     def test_what_a_phone_may_not_do(self):
         h = dict(PAGE, Cookie=self.paired())
